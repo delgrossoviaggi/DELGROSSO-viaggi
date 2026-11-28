@@ -34,7 +34,12 @@
     if(assignment.seats.length!==Number(b.posti||0))throw Error('Numero persone/posti discordante per '+(b.cliente_nome||b.cliente||b.id)+'.');
     return {...b,sedili:assignment.seats};
    });
-   const plan=resolve.buildPlan({layout:bus.layout,bookings:bus.bookings,seatRows:rows,capacity:count,strict:true});
+   bus.reservedBookings=(bus.reservedBookings||[]).map(b=>{
+    const assignment=sourceSeats(b,rows);
+    if(assignment.mismatch||assignment.seats.length!==Number(b.posti||0))throw Error('Riserva aziendale con posti discordanti: '+(b.cliente||b.id));
+    return {...b,sedili:assignment.seats};
+   });
+   const plan=resolve.buildPlan({layout:bus.layout,bookings:[...bus.bookings,...bus.reservedBookings],seatRows:rows,capacity:count,strict:true});
    if(plan.warnings.length)throw Error(plan.warnings.join(' | '));
   }
   return groups;

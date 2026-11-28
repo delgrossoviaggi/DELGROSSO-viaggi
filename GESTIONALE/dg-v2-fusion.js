@@ -117,6 +117,7 @@ function groups(data,{id='',includeArchived=false}={}){
   const related=all.filter(t=>root(t)===key).sort((a,b)=>Number(a.bis_numero||0)-Number(b.bis_numero||0));const main=byId.get(key)||related[0];
   const buses=related.map((t,i)=>{
    const booked=data.bookings.filter(b=>String(b.viaggio_id)===String(t.id)&&validActive(b));
+   const reservedBookings=data.bookings.filter(b=>String(b.viaggio_id)===String(t.id)&&b.riserva_aziendale===true&&!/annull|cancell|cancel|eliminat|storn|rimborsat/i.test(String(b.stato||''))).map(b=>({...b,cliente_nome:b.cliente||b.cliente_nome||'DELGROSSO VIAGGI'}));
    const byBooking=new Map();for(const s of data.seatrows.filter(x=>String(x.viaggio_id)===String(t.id))){const key=String(s.prenotazione_id);if(!byBooking.has(key))byBooking.set(key,[]);byBooking.get(key).push(String(s.posto));}
    const rows=booked.map(b=>{
     const both=[...new Set([...seatNumbers(b.posti_selezionati),...(byBooking.get(String(b.id))||[])])].sort((x,y)=>Number(x)-Number(y));
@@ -142,7 +143,7 @@ function groups(data,{id='',includeArchived=false}={}){
    const missingStops=rows.filter(b=>!String(b.fermata_partenza||'').trim()).length;if(missingStops)warnings.push(missingStops+' prenotazioni senza fermata di salita.');
    const seatMap=new Map(layout?.rows.flatMap(r=>r.cells||[]).filter(c=>c.type==='seat').map(c=>[String(c.id),c])||[]);
    for(const [seat,b] of expected){if(!seatMap.has(seat))warnings.push('Posto '+seat+' prenotato ma assente dalla geometria disponibile.');else if(seatMap.get(seat).status!=='available')warnings.push('Posto '+seat+' prenotato ma segnalato come bloccato.');}
-   return {trip:t,seatRows:data.seatrows.filter(x=>String(x.viaggio_id)===String(t.id)),layoutSource:officialTrip?'viaggio':officialBus?'autobus':null,layoutVersion:saved?.versione||null,name:(t.bis_parent_id?'BUS BIS '+(t.bis_numero||i+1):'BUS 1')+' · '+busName(data.fleet.find(f=>String(f.id)===String(t.autobus_id))||{titolo:t.autobus}),bookings:rows,layout,official,warnings};
+   return {trip:t,seatRows:data.seatrows.filter(x=>String(x.viaggio_id)===String(t.id)),layoutSource:officialTrip?'viaggio':officialBus?'autobus':null,layoutVersion:saved?.versione||null,name:(t.bis_parent_id?'BUS BIS '+(t.bis_numero||i+1):'BUS 1')+' · '+busName(data.fleet.find(f=>String(f.id)===String(t.autobus_id))||{titolo:t.autobus}),bookings:rows,reservedBookings,layout,official,warnings};
   });
   answer.push({trip:main,title:(main.titolo||main.destinazione||'Viaggio')+' · '+date(main.data_partenza),buses});
  }
@@ -154,7 +155,8 @@ function renderStops(groupsArr){
   const list=bus.bookings,people=list.reduce((n,b)=>n+Math.max(0,num(b.posti)),0),stops=new Map();
   for(const b of list){const s=String(b.fermata_partenza||'NON INDICATA').trim()||'NON INDICATA';if(!stops.has(s))stops.set(s,[]);stops.get(s).push(b)}
   const grouped=[...stops].sort((a,b)=>a[0].localeCompare(b[0],'it'));
-  return `<div class="dg33-bus"><h4>${h(bus.name)}</h4><p class="dg33-muted">${list.length} prenotazioni · ${people} passeggeri · ${bus.official?'Piantina ufficiale pubblicata':'Piantina V2 indicativa / non pubblicata'}</p>
+  return `<div class="dg33-bus"><h4>${h(bus.name)}</h4><p class="dg33-muted">${list.length} prenotazioni · ${people} passeggeri · ${(bus.reservedBookings||[]).reduce((n,b)=>n+num(b.posti),0)} posti riservati · ${bus.official?'Piantina ufficiale pubblicata':'Piantina V2 indicativa / non pubblicata'}</p>
+   ${(bus.reservedBookings||[]).map(b=>`<p><b>${h(b.cliente_nome||b.cliente||'DELGROSSO VIAGGI')} — RISERVA AZIENDALE</b> · Posti ${h(seatNumbers(b.posti_selezionati).join(', '))}</p>`).join('')}
    ${bus.warnings.length?`<p class="dg33-alert">⚠️ ${h(bus.warnings.slice(0,5).join(' | '))}</p>`:''}
    ${grouped.map(([s,bookings])=>`<details class="dg33-stop" open><summary><b>🚏 ${h(s)}</b> — ${bookings.reduce((n,b)=>n+num(b.posti),0)} persone, ${bookings.length} prenotazioni</summary><div class="dg33-table-scroll"><table><thead><tr><th>Referente</th><th>Persone</th><th>Posti</th><th>Check-in</th></tr></thead><tbody>${bookings.map(b=>`<tr><td>${h(b.cliente_nome||b.cliente||'NON INDICATO')}</td><td>${num(b.posti)}</td><td>${h((b.sedili||[]).join(', ')||'DA VERIFICARE')}</td><td>${b.checkin_effettuato?'✓':'—'}</td></tr>`).join('')}</tbody></table></div></details>`).join('')||'<p>Non risultano prenotati attivi.</p>'}</div>`;
  }).join('')}</article>`).join('');

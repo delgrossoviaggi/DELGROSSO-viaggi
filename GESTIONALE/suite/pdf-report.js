@@ -313,7 +313,7 @@ function makeOperationalPdf(groups,opts={}){
  doc.paragraph('Un colore e un codice G per ciascuna prenotazione. Le persone nella stessa prenotazione condividono lo stesso colore.');
  doc.paragraph('I nominativi sono i REFERENTI della prenotazione, non i nomi dei singoli passeggeri. Documento aziendale riservato.');
  const slim=(v,n)=>text(String(v??'').trim()||'-').slice(0,n);
- let totalPeople=0,totalBookings=0;
+ let totalPeople=0,totalBookings=0,totalReserved=0;
  let groupByBooking=new Map();
  function lineHeader(){
   doc.ensure(28);doc.box(42,doc.y-10,W-84,23,[.86,.91,.97]);
@@ -338,13 +338,14 @@ function makeOperationalPdf(groups,opts={}){
   doc.paragraph('Data: '+slim(group.trip?.data_partenza,20)+' - Autobus: '+(group.buses||[]).length);
   for(const bus of group.buses||[]){
    const list=bus.bookings||[],people=list.reduce((a,b)=>a+Math.max(0,Number(b.posti)||0),0);
-   totalPeople+=people;totalBookings+=list.length;
+   const reserves=(bus.reservedBookings||[]).filter(b=>!list.some(x=>String(x.id)===String(b.id))),reserved=reserves.reduce((n,b)=>n+Math.max(0,Number(b.posti)||0),0),reservedIds=new Set(reserves.map(b=>String(b.id)));
+   totalPeople+=people;totalBookings+=list.length;totalReserved+=reserved;
    doc.ensure(67);doc.heading(slim(bus.name||bus.trip?.titolo||'AUTOBUS',62));
-   doc.paragraph('Prenotazioni: '+list.length+' | Passeggeri: '+people+' | Capienza viaggio: '+(bus.trip?.posti_totali??'-'));
+   doc.paragraph('Prenotazioni: '+list.length+' | Passeggeri: '+people+' | Riservati: '+reserved+' | Capienza: '+(bus.trip?.posti_totali??'-'));
    let plan=null;
    if(bus.layout?.rows?.length && bus.official){
     // Never fabricate or renumber a seat: identical layout snapshot used on the booking site.
-    plan=resolver.buildPlan({layout:bus.layout,bookings:list,seatRows:bus.seatRows||[],
+    plan=resolver.buildPlan({layout:bus.layout,bookings:[...list,...reserves],seatRows:bus.seatRows||[],
       capacity:bus.trip?.posti_totali,strict:true});
     if(plan.warnings.length){
      doc.heading('ATTENZIONE - ASSEGNAZIONI DA RICONCILIARE');
@@ -368,14 +369,15 @@ function makeOperationalPdf(groups,opts={}){
      row.cells.forEach((cell,column)=>{
       const x=42+column*pitch,seat=cell.type==='seat'?cell.id:null;
       const occ=seat?plan.bySeat.get(seat):null;
-      const tint=occ?occ.pdf:cell.type==='seat'&&cell.status!=='available'?[.98,.87,.82]:
+      const isReserve=occ&&reservedIds.has(occ.id);
+      const tint=isReserve?[.78,.83,.90]:occ?occ.pdf:cell.type==='seat'&&cell.status!=='available'?[.98,.87,.82]:
        cell.type==='seat'?[.87,.95,.90]:cell.type==='door'?[.99,.89,.73]:[.95,.96,.98];
       doc.box(x,y,boxWidth,cellH,tint);
       if(seat){
        const compact=cellH<28;
        doc.label('POSTO '+slim(seat,3),x+3,y+(compact?10:11),rowCols>=7?6.5:7.8,true,[.09,.19,.30]);
        if(occ){
-        doc.label(occ.number,x+3,y+(compact?22:21),rowCols>=7?7:8.8,true,[.06,.15,.24]);
+        doc.label(isReserve?'RISERVATO':occ.number,x+3,y+(compact?22:21),isReserve?6.6:rowCols>=7?7:8.8,true,[.06,.15,.24]);
         if(!compact)doc.label(slim(occ.name,labelMax),x+3,y+31,rowCols>=7?5.3:6.4,false,[.07,.14,.20]);
        }else doc.label(cell.status==='available'?'LIBERO':'BLOCCATO',x+3,y+(compact?22:25),rowCols>=7?5.6:7);
       }else{
@@ -391,8 +393,8 @@ function makeOperationalPdf(groups,opts={}){
     for(const [i,g] of plan.groups.entries()){
      doc.ensure(24);
      if(i%2===0)doc.box(42,doc.y-8,W-84,23,[.97,.98,.99]);
-     doc.box(47,doc.y-5,25,17,g.pdf);
-     doc.label(g.number,49,doc.y+7,8,true);
+     doc.box(47,doc.y-5,25,17,reservedIds.has(g.id)?[.78,.83,.90]:g.pdf);
+     doc.label(reservedIds.has(g.id)?'RIS':g.number,49,doc.y+7,8,true);
      doc.label(slim(g.name,31),79,doc.y+7,8,true);
      doc.label(slim('POSTI '+(g.seats.join(', ')||'DA ASSEGNARE'),38),294,doc.y+7,7.4);
      doc.y+=24;
@@ -419,10 +421,10 @@ function makeOperationalPdf(groups,opts={}){
     }
    }
    if(!list.length)doc.paragraph('Nessun passeggero registrato su questo autobus.');
-   doc.ensure(25);doc.paragraph('Totale BUS: '+people+' persone | '+list.length+' prenotazioni','bold');
+   doc.ensure(25);doc.paragraph('Totale BUS: '+people+' clienti + '+reserved+' riservati = '+(people+reserved)+' posti occupati','bold');
   }
  }
- doc.heading('TOTALI');doc.paragraph('Partenze: '+groups.length+' | Prenotazioni: '+totalBookings+' | Passeggeri: '+totalPeople,'bold');
+ doc.heading('TOTALI');doc.paragraph('Partenze: '+groups.length+' | Prenotazioni: '+totalBookings+' | Clienti: '+totalPeople+' | Riservati: '+totalReserved+' | Occupati: '+(totalPeople+totalReserved),'bold');
  doc.paragraph('Documento operativo riservato, generato dai dati autenticati. Non modifica prenotazioni né pagamenti.');
  return doc.finish();
 }
