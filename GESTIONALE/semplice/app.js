@@ -91,7 +91,7 @@ async function ensureToken(){
 }
 function friendly(m){
   const s=String(m||'');
-  const map={IMPORTO_SUPERIORE_AL_RESIDUO:'L’importo supera quanto resta da pagare.',IMPORTO_NON_VALIDO:'Importo non valido.',POSTI_INSUFFICIENTI:'Non ci sono abbastanza posti liberi su questo viaggio.',DATI_PRENOTAZIONE_NON_VALIDI:'Mancano dati della prenotazione (nome o fermata).',OPERATORE_NON_AUTORIZZATO:'Operatore non autorizzato.',AUTH_REQUIRED:'Accesso richiesto.',PRENOTAZIONE_NON_TROVATA:'Prenotazione non trovata: aggiorna.',RIMBORSO_SUPERIORE_AL_PAGATO:'Il rimborso supera quanto ha pagato il cliente.',QUOTA_INSUFFICIENTE:'La quota disponibile è cambiata: aggiorna (↻) e riprova.',INCASSATORE_NON_ATTRIBUITO:'Un pagamento non ha l’incassatore: sistemalo con «Modifica incassatore».',PAGAMENTO_NON_TRASFERIBILE:'Un pagamento non si può trasferire (annullato o rimborso).',RICHIESTA_GIA_UTILIZZATA:'Operazione già registrata.',OPERATORE_NICOLA_RAFFAELE_NON_VALIDO:'Le quote si passano solo tra Nicola e Raffaele.',DATI_TRASFERIMENTO_NON_VALIDI:'Dati del passaggio non validi.',IMPORTO_SUPERIORE_AL_TOTALE:'Con questo importo il cliente pagherebbe più del prezzo del viaggio.',VIAGGIO_CHIUSO_CONTABILMENTE:'Il viaggio è chiuso: prima va riaperto dalla versione web.',VIAGGIO_GIA_CHIUSO:'Il viaggio è già chiuso.',VIAGGIO_CHIUSO:'Il viaggio è chiuso: per cambiare i posti va prima riaperto dalla versione web.',CONFERMA_ANOMALIE_RICHIESTA:'Ci sono avvisi da confermare prima di chiudere.',CHECKIN_GIA_EFFETTUATO:'Qualcuno risulta già salito a bordo: il viaggio non si può annullare.',MOTIVO_OBBLIGATORIO:'Scrivi il motivo (almeno 8 lettere).',CONFERMA_ESPLICITA_OBBLIGATORIA:'Scrivi ANNULLA VIAGGIO per confermare.',VIAGGIO_NON_DISPONIBILE:'Viaggio non disponibile.',BUS_NON_TROVATO_O_NON_ATTIVO:'Questo bus non è disponibile.',BUS_BIS_OBBLIGATORIO:'Scegli il bus da aggiungere.',SELEZIONA_ALMENO_UN_POSTO:'Scegli almeno un posto.',SELEZIONA_ALMENO_UNA_PRENOTAZIONE:'Scegli almeno una prenotazione.',SPOSTAMENTO_CONSENTITO_SOLO_TRA_BUS_DELLO_STESSO_VIAGGIO_BIS:'Si può spostare solo tra i bus dello stesso viaggio.',GRUPPO_MULTI_ORIGINE_NON_CONSENTITO:'Scegli prenotazioni dello stesso bus.',POSTI_ORIGINE_INCOERENTI_NEL_GRUPPO:'Una prenotazione ha i posti in disordine: aprila, tocca «Cambia posti» e salva, poi riprova.',SELEZIONA_ESATTAMENTE:'Il numero di posti non corrisponde alle persone.',UNO_O_PIU_POSTI_DESTINAZIONE_NON_VALIDI:'Posti non validi sul bus di arrivo.',POSTI_NON_VALIDI:'Uno o più posti non sono validi.',OPERAZIONE_NON_AUTORIZZATA:'Operazione non autorizzata.',TIPO_PAGAMENTO_NON_VALIDO:'Tipo di pagamento non valido.',PAGAMENTO_NON_TROVATO:'Pagamento non trovato: aggiorna.',VIAGGIO_ANNULLATO:'Il viaggio è annullato.',VIAGGIO_NON_TROVATO:'Viaggio non trovato: aggiorna.'};
+  const map={IMPORTO_SUPERIORE_AL_RESIDUO:'L’importo supera quanto resta da pagare.',IMPORTO_NON_VALIDO:'Importo non valido.',POSTI_INSUFFICIENTI:'Non ci sono abbastanza posti liberi su questo viaggio.',DATI_PRENOTAZIONE_NON_VALIDI:'Mancano dati della prenotazione (nome o fermata).',OPERATORE_NON_AUTORIZZATO:'Operatore non autorizzato.',AUTH_REQUIRED:'Accesso richiesto.',PRENOTAZIONE_NON_TROVATA:'Prenotazione non trovata: aggiorna.',RIMBORSO_SUPERIORE_AL_PAGATO:'Il rimborso supera quanto ha pagato il cliente.',TOTALE_INFERIORE_AL_PAGATO:'Il totale non può scendere sotto a quanto già pagato.',QUOTA_INSUFFICIENTE:'La quota disponibile è cambiata: aggiorna (↻) e riprova.',INCASSATORE_NON_ATTRIBUITO:'Un pagamento non ha l’incassatore: sistemalo con «Modifica incassatore».',PAGAMENTO_NON_TRASFERIBILE:'Un pagamento non si può trasferire (annullato o rimborso).',RICHIESTA_GIA_UTILIZZATA:'Operazione già registrata.',OPERATORE_NICOLA_RAFFAELE_NON_VALIDO:'Le quote si passano solo tra Nicola e Raffaele.',DATI_TRASFERIMENTO_NON_VALIDI:'Dati del passaggio non validi.',IMPORTO_SUPERIORE_AL_TOTALE:'Con questo importo il cliente pagherebbe più del prezzo del viaggio.',VIAGGIO_CHIUSO_CONTABILMENTE:'Il viaggio è chiuso: prima va riaperto dalla versione web.',VIAGGIO_GIA_CHIUSO:'Il viaggio è già chiuso.',VIAGGIO_CHIUSO:'Il viaggio è chiuso: per cambiare i posti va prima riaperto dalla versione web.',CONFERMA_ANOMALIE_RICHIESTA:'Ci sono avvisi da confermare prima di chiudere.',CHECKIN_GIA_EFFETTUATO:'Qualcuno risulta già salito a bordo: il viaggio non si può annullare.',MOTIVO_OBBLIGATORIO:'Scrivi il motivo (almeno 8 lettere).',CONFERMA_ESPLICITA_OBBLIGATORIA:'Scrivi ANNULLA VIAGGIO per confermare.',VIAGGIO_NON_DISPONIBILE:'Viaggio non disponibile.',BUS_NON_TROVATO_O_NON_ATTIVO:'Questo bus non è disponibile.',BUS_BIS_OBBLIGATORIO:'Scegli il bus da aggiungere.',SELEZIONA_ALMENO_UN_POSTO:'Scegli almeno un posto.',SELEZIONA_ALMENO_UNA_PRENOTAZIONE:'Scegli almeno una prenotazione.',SPOSTAMENTO_CONSENTITO_SOLO_TRA_BUS_DELLO_STESSO_VIAGGIO_BIS:'Si può spostare solo tra i bus dello stesso viaggio.',GRUPPO_MULTI_ORIGINE_NON_CONSENTITO:'Scegli prenotazioni dello stesso bus.',POSTI_ORIGINE_INCOERENTI_NEL_GRUPPO:'Una prenotazione ha i posti in disordine: aprila, tocca «Cambia posti» e salva, poi riprova.',SELEZIONA_ESATTAMENTE:'Il numero di posti non corrisponde alle persone.',UNO_O_PIU_POSTI_DESTINAZIONE_NON_VALIDI:'Posti non validi sul bus di arrivo.',POSTI_NON_VALIDI:'Uno o più posti non sono validi.',OPERAZIONE_NON_AUTORIZZATA:'Operazione non autorizzata.',TIPO_PAGAMENTO_NON_VALIDO:'Tipo di pagamento non valido.',PAGAMENTO_NON_TROVATO:'Pagamento non trovato: aggiorna.',VIAGGIO_ANNULLATO:'Il viaggio è annullato.',VIAGGIO_NON_TROVATO:'Viaggio non trovato: aggiorna.'};
   if(s.includes('CHIUSURA_BLOCCATA'))return 'Non si può chiudere: '+s.replace(/^.*CHIUSURA_BLOCCATA:\s*/,'');
   for(const k in map)if(s.includes(k))return map[k];
   if(/POSTI_.*OCCUPAT/i.test(s))return 'Uno o più posti sono già occupati: scegline altri.';
@@ -546,6 +546,47 @@ function tripFormSheet(id){
 let seatPick=null;
 function bookingBody(b,over){return {viaggio_id:b.viaggio_id,fermata_partenza:b.fermata_partenza||'Non indicata',giorni_acconto:num(b.giorni_acconto)||2,cliente:nameOf(b),cliente_nome:nameOf(b),telefono:b.telefono||null,email:b.email||null,posti:num(b.posti)||1,totale:num(b.totale),stato:b.stato||'In attesa acconto',note:b.note||null,...over}}
 const currentSeats=b=>{const xs=S.seats.filter(s=>s.prenotazione_id===b.id).map(s=>String(s.posto));return xs.length?xs:seatsOf(b)};
+/* DG97 · Segna assenti: la prenotazione si riduce a chi si è presentato, si liberano i posti
+   e la quota degli assenti non è più dovuta (senza restituire quanto già pagato). */
+let absDraft=null;
+function absentSheet(b){
+  const tot=num(b.posti),paid=r2(num(b.pagato)),t=tripById(b.viaggio_id),price=num(t&&t.prezzo)||r2(num(b.totale)/Math.max(1,tot));
+  const seats=currentSeats(b).slice().sort((x,y)=>num(x)-num(y)||String(x).localeCompare(String(y)));
+  if(!absDraft||absDraft.id!==b.id)absDraft={id:b.id,pres:tot-1,free:null,totEdited:false,tot:0};
+  const D=absDraft,abs=tot-D.pres;
+  if(!D.free||D.free.size!==abs)D.free=new Set(seats.slice(seats.length-abs));
+  const suggested=r2(Math.max(paid,num(b.totale)-abs*price));
+  if(!D.totEdited)D.tot=suggested;
+  sheet(`<h3>Segna assenti</h3><span class="muted">${esc(nameOf(b))} · prenotati ${tot} · pagato ${eur(paid)} su ${eur(b.totale)}</span>
+  <div class="ab-step"><span>Quanti si sono presentati?</span><div class="ab-ctl"><button class="btn light" id="abMinus" aria-label="Uno in meno" ${D.pres<=1?'disabled':''}>−</button><b id="abPres" aria-live="polite">${D.pres}</b><button class="btn light" id="abPlus" aria-label="Uno in più" ${D.pres>=tot-1?'disabled':''}>+</button></div></div>
+  <div class="line"><span>Assenti</span><b>${abs}</b></div>
+  ${seats.length?`<b style="font-size:15px">Posti da liberare: scegline ${abs}</b><div class="chips">${seats.map(x=>`<button class="chip ${D.free.has(x)?'on':''}" data-abseat="${esc(x)}" aria-pressed="${D.free.has(x)}">n. ${esc(x)}</button>`).join('')}</div>`:''}
+  <label class="f">Nuovo totale della prenotazione (€)<input id="abTot" type="number" inputmode="decimal" min="0" step="0.01" value="${D.tot.toFixed(2)}"></label>
+  <div class="line"><span>Non più dovuti</span><b id="abOff">${eur(Math.max(0,r2(num(b.totale)-D.tot)))}</b></div>
+  <div class="line"><span>Resta da pagare</span><b id="abLeft">${eur(Math.max(0,r2(D.tot-paid)))}</b></div>
+  <span class="small muted">Proposta: gli assenti non pagano la loro quota (${eur(price)} a testa), ma quello che è già stato pagato non si restituisce. Puoi cambiare il totale. Sulla prenotazione resta una nota con il motivo.</span>
+  <button class="btn" id="abOk">Conferma: ${D.pres} presenti su ${tot}</button><button class="btn light" id="abNo">Annulla</button>`);
+  const upd=()=>{const v=r2($('#abTot').value);$('#abOff').textContent=eur(Math.max(0,r2(num(b.totale)-v)));$('#abLeft').textContent=eur(Math.max(0,r2(v-paid)))};
+  $('#abMinus').onclick=()=>{if(D.pres>1){D.pres--;D.free=null;D.totEdited=false;absentSheet(b)}};
+  $('#abPlus').onclick=()=>{if(D.pres<tot-1){D.pres++;D.free=null;D.totEdited=false;absentSheet(b)}};
+  $('#abTot').oninput=()=>{D.tot=r2($('#abTot').value);D.totEdited=true;upd()};
+  document.querySelectorAll('#sheet [data-abseat]').forEach(x=>x.onclick=()=>{const v=x.dataset.abseat;D.free.has(v)?D.free.delete(v):D.free.add(v);const on=D.free.has(v);x.classList.toggle('on',on);x.setAttribute('aria-pressed',on)});
+  $('#abNo').onclick=()=>{absDraft=null;bookingSheet(b.id)};
+  $('#abOk').onclick=e=>guard(e.currentTarget,async()=>{
+    const newTot=r2($('#abTot').value),pres=D.pres,absent=tot-pres;
+    if(!(pres>=1&&pres<tot))throw new Error('Numero di presenti non valido.');
+    if(seats.length&&D.free.size!==absent)throw new Error('Scegli '+absent+(absent===1?' posto':' posti')+' da liberare (ora '+D.free.size+').');
+    if(!(newTot>=0))throw new Error('Scrivi il nuovo totale.');
+    if(newTot<paid-0.004)throw new Error('Il totale non può scendere sotto a quanto già pagato ('+eur(paid)+'). Per restituire soldi usa «Registra un rimborso».');
+    const off=Math.max(0,r2(num(b.totale)-newTot));
+    const d=new Date().toLocaleDateString('it-IT',{day:'2-digit',month:'2-digit',year:'numeric',timeZone:'Europe/Rome'});
+    const who=(S.operators.find(o=>o.user_id===me.user_id)||{}).nome||'operatore';
+    const line=d+': presenti '+pres+' su '+tot+'. '+absent+(absent===1?' assente':' assenti')+': '+eur(off)+' non dovuti, prenotazione ridotta a '+pres+(pres===1?' persona':' persone')+' e '+eur(newTot)+' (deciso da '+who+').';
+    const keep=seats.filter(x=>!D.free.has(x));
+    await rpc('dg_save_booking_v13',{p_id:b.id,p_data:bookingBody(b,{posti:pres,totale:newTot,note:[b.note,line].filter(Boolean).join(' ')}),p_seats:keep});
+    absDraft=null;toast('Fatto: '+pres+' presenti, totale '+eur(newTot));await loadAll();bookingSheet(b.id);
+  });
+}
 function bookingSheet(id){
   const b=S.bookings.find(x=>x.id===id);if(!b)return toast('Prenotazione non trovata: aggiorna.',true);
   const t=tripById(b.viaggio_id),r=residuo(b),wa=waNumber(b.telefono);
@@ -559,6 +600,7 @@ function bookingSheet(id){
   <button class="action" id="bsSeats">${SVG(IC.seat)}Cambia posti</button>
   <button class="action" id="bsMove">${SVG(IC.move)}Sposta viaggio</button>
   <button class="action" id="bsPdf">${SVG(IC.doc)}Conferma PDF</button>
+  ${num(b.posti)>1?`<button class="action wide" id="bsAbsent">${SVG(IC.user)}Segna assenti (si sono presentati in meno)</button>`:''}
   </div>
   <div id="bsPays" class="small muted">Carico i pagamenti…</div>
   ${num(b.pagato)>0?`<button class="action" id="bsRefund">${SVG(IC.coins)}Registra un rimborso</button>`:''}
@@ -572,6 +614,7 @@ function bookingSheet(id){
   $('#bsPdf').onclick=()=>shareConfirmationSheet(b);
   $('#bsSeats').onclick=()=>{seatPick={id:b.id,trip:b.viaggio_id,sel:new Set(currentSeats(b)),need:num(b.posti)};seatSheet()};
   $('#bsMove').onclick=()=>moveSheet(b);
+  if($('#bsAbsent'))$('#bsAbsent').onclick=()=>{absDraft=null;absentSheet(b)};
   $('#bsCancel').onclick=()=>cancelSheet(b);
 }
 function editBookingSheet(b){
