@@ -333,3 +333,9 @@ button.eco:active{background:var(--fondo)}
 .sheet .eco{padding-left:0;padding-right:0}
 .sheet .box>*{flex-shrink:0}
 .sheet .chips{flex-wrap:wrap;overflow:visible}
+/* quote per viaggio */
+.qv .row{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.qv-ops{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.qv-ops span{background:var(--fondo);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
+.qv-ops small{font-size:13px;color:var(--grigio)}
+.qv-ops b{font-size:17px;font-variant-numeric:tabular-nums}

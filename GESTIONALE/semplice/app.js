@@ -91,7 +91,7 @@ async function ensureToken(){
 }
 function friendly(m){
   const s=String(m||'');
-  const map={IMPORTO_SUPERIORE_AL_RESIDUO:'L’importo supera quanto resta da pagare.',IMPORTO_NON_VALIDO:'Importo non valido.',POSTI_INSUFFICIENTI:'Non ci sono abbastanza posti liberi su questo viaggio.',DATI_PRENOTAZIONE_NON_VALIDI:'Mancano dati della prenotazione (nome o fermata).',OPERATORE_NON_AUTORIZZATO:'Operatore non autorizzato.',AUTH_REQUIRED:'Accesso richiesto.',PRENOTAZIONE_NON_TROVATA:'Prenotazione non trovata: aggiorna.',RIMBORSO_SUPERIORE_AL_PAGATO:'Il rimborso supera quanto ha pagato il cliente.',IMPORTO_SUPERIORE_AL_TOTALE:'Con questo importo il cliente pagherebbe più del prezzo del viaggio.',VIAGGIO_CHIUSO_CONTABILMENTE:'Il viaggio è chiuso: prima va riaperto dalla versione web.',VIAGGIO_GIA_CHIUSO:'Il viaggio è già chiuso.',VIAGGIO_CHIUSO:'Il viaggio è chiuso: per cambiare i posti va prima riaperto dalla versione web.',CONFERMA_ANOMALIE_RICHIESTA:'Ci sono avvisi da confermare prima di chiudere.',CHECKIN_GIA_EFFETTUATO:'Qualcuno risulta già salito a bordo: il viaggio non si può annullare.',MOTIVO_OBBLIGATORIO:'Scrivi il motivo (almeno 8 lettere).',CONFERMA_ESPLICITA_OBBLIGATORIA:'Scrivi ANNULLA VIAGGIO per confermare.',VIAGGIO_NON_DISPONIBILE:'Viaggio non disponibile.',BUS_NON_TROVATO_O_NON_ATTIVO:'Questo bus non è disponibile.',BUS_BIS_OBBLIGATORIO:'Scegli il bus da aggiungere.',SELEZIONA_ALMENO_UN_POSTO:'Scegli almeno un posto.',SELEZIONA_ALMENO_UNA_PRENOTAZIONE:'Scegli almeno una prenotazione.',SPOSTAMENTO_CONSENTITO_SOLO_TRA_BUS_DELLO_STESSO_VIAGGIO_BIS:'Si può spostare solo tra i bus dello stesso viaggio.',GRUPPO_MULTI_ORIGINE_NON_CONSENTITO:'Scegli prenotazioni dello stesso bus.',POSTI_ORIGINE_INCOERENTI_NEL_GRUPPO:'Una prenotazione ha i posti in disordine: aprila, tocca «Cambia posti» e salva, poi riprova.',SELEZIONA_ESATTAMENTE:'Il numero di posti non corrisponde alle persone.',UNO_O_PIU_POSTI_DESTINAZIONE_NON_VALIDI:'Posti non validi sul bus di arrivo.',POSTI_NON_VALIDI:'Uno o più posti non sono validi.',OPERAZIONE_NON_AUTORIZZATA:'Operazione non autorizzata.',TIPO_PAGAMENTO_NON_VALIDO:'Tipo di pagamento non valido.',PAGAMENTO_NON_TROVATO:'Pagamento non trovato: aggiorna.',VIAGGIO_ANNULLATO:'Il viaggio è annullato.',VIAGGIO_NON_TROVATO:'Viaggio non trovato: aggiorna.'};
+  const map={IMPORTO_SUPERIORE_AL_RESIDUO:'L’importo supera quanto resta da pagare.',IMPORTO_NON_VALIDO:'Importo non valido.',POSTI_INSUFFICIENTI:'Non ci sono abbastanza posti liberi su questo viaggio.',DATI_PRENOTAZIONE_NON_VALIDI:'Mancano dati della prenotazione (nome o fermata).',OPERATORE_NON_AUTORIZZATO:'Operatore non autorizzato.',AUTH_REQUIRED:'Accesso richiesto.',PRENOTAZIONE_NON_TROVATA:'Prenotazione non trovata: aggiorna.',RIMBORSO_SUPERIORE_AL_PAGATO:'Il rimborso supera quanto ha pagato il cliente.',QUOTA_INSUFFICIENTE:'La quota disponibile è cambiata: aggiorna (↻) e riprova.',INCASSATORE_NON_ATTRIBUITO:'Un pagamento non ha l’incassatore: sistemalo con «Modifica incassatore».',PAGAMENTO_NON_TRASFERIBILE:'Un pagamento non si può trasferire (annullato o rimborso).',RICHIESTA_GIA_UTILIZZATA:'Operazione già registrata.',OPERATORE_NICOLA_RAFFAELE_NON_VALIDO:'Le quote si passano solo tra Nicola e Raffaele.',DATI_TRASFERIMENTO_NON_VALIDI:'Dati del passaggio non validi.',IMPORTO_SUPERIORE_AL_TOTALE:'Con questo importo il cliente pagherebbe più del prezzo del viaggio.',VIAGGIO_CHIUSO_CONTABILMENTE:'Il viaggio è chiuso: prima va riaperto dalla versione web.',VIAGGIO_GIA_CHIUSO:'Il viaggio è già chiuso.',VIAGGIO_CHIUSO:'Il viaggio è chiuso: per cambiare i posti va prima riaperto dalla versione web.',CONFERMA_ANOMALIE_RICHIESTA:'Ci sono avvisi da confermare prima di chiudere.',CHECKIN_GIA_EFFETTUATO:'Qualcuno risulta già salito a bordo: il viaggio non si può annullare.',MOTIVO_OBBLIGATORIO:'Scrivi il motivo (almeno 8 lettere).',CONFERMA_ESPLICITA_OBBLIGATORIA:'Scrivi ANNULLA VIAGGIO per confermare.',VIAGGIO_NON_DISPONIBILE:'Viaggio non disponibile.',BUS_NON_TROVATO_O_NON_ATTIVO:'Questo bus non è disponibile.',BUS_BIS_OBBLIGATORIO:'Scegli il bus da aggiungere.',SELEZIONA_ALMENO_UN_POSTO:'Scegli almeno un posto.',SELEZIONA_ALMENO_UNA_PRENOTAZIONE:'Scegli almeno una prenotazione.',SPOSTAMENTO_CONSENTITO_SOLO_TRA_BUS_DELLO_STESSO_VIAGGIO_BIS:'Si può spostare solo tra i bus dello stesso viaggio.',GRUPPO_MULTI_ORIGINE_NON_CONSENTITO:'Scegli prenotazioni dello stesso bus.',POSTI_ORIGINE_INCOERENTI_NEL_GRUPPO:'Una prenotazione ha i posti in disordine: aprila, tocca «Cambia posti» e salva, poi riprova.',SELEZIONA_ESATTAMENTE:'Il numero di posti non corrisponde alle persone.',UNO_O_PIU_POSTI_DESTINAZIONE_NON_VALIDI:'Posti non validi sul bus di arrivo.',POSTI_NON_VALIDI:'Uno o più posti non sono validi.',OPERAZIONE_NON_AUTORIZZATA:'Operazione non autorizzata.',TIPO_PAGAMENTO_NON_VALIDO:'Tipo di pagamento non valido.',PAGAMENTO_NON_TROVATO:'Pagamento non trovato: aggiorna.',VIAGGIO_ANNULLATO:'Il viaggio è annullato.',VIAGGIO_NON_TROVATO:'Viaggio non trovato: aggiorna.'};
   if(s.includes('CHIUSURA_BLOCCATA'))return 'Non si può chiudere: '+s.replace(/^.*CHIUSURA_BLOCCATA:\s*/,'');
   for(const k in map)if(s.includes(k))return map[k];
   if(/POSTI_.*OCCUPAT/i.test(s))return 'Uno o più posti sono già occupati: scegline altri.';
@@ -639,7 +639,7 @@ function cancelSheet(b){
 let accTab='me';
 async function ensureAcc(force){
   if(S.acc&&!force)return;
-  const [pays,rent,tr,eco,cl,comp,liq,prof,trips]=await Promise.all([
+  const [pays,rent,tr,eco,cl,comp,liq,prof,trips,qt]=await Promise.all([
     get('pagamenti',{select:'id,prenotazione_id,viaggio_id,cliente,importo,tipo,stato,metodo,metodo_pagamento,data_pagamento,created_at,incassato_da_user_id,incassato_da,receipt_number,receipt_professional_path,receipt_professional_generated_at',order:'data_pagamento.desc,created_at.desc',limit:'10000'}),
     get('noleggi_bus_pagamenti',{select:'id,importo,tipo,metodo,data_pagamento,created_at,incassato_da_user_id,incassato_da',limit:'5000'}).catch(()=>[]),
     get('cassa_trasferimenti',{select:'id,da_operatore_user_id,a_operatore_user_id,importo,stato,data_trasferimento,note,created_at',order:'created_at.desc',limit:'5000'}),
@@ -648,9 +648,10 @@ async function ensureAcc(force){
     get('dg_compensi_nicola',{select:'id,data_compenso,viaggio_id,descrizione,importo_compenso,note',order:'data_compenso.desc'}).catch(()=>[]),
     get('dg_compensi_nicola_liquidazioni',{select:'id,compenso_id,trasferimento_id,importo'}).catch(()=>[]),
     get('dg_viaggi_redditivita',{select:'viaggio_id,titolo,data_partenza,posti_occupati,entrate,uscite,margine',order:'data_partenza.desc',limit:'500'}).catch(()=>[]),
-    get('viaggi',{select:'id,titolo,destinazione,data_partenza,bis_numero,bis_parent_id',limit:'2000'}).catch(()=>[])
+    get('viaggi',{select:'id,titolo,destinazione,data_partenza,bis_numero,bis_parent_id',limit:'2000'}).catch(()=>[]),
+    get('dg_quote_transfers_v61',{select:'id,tipo_origine,pagamento_id,da_operatore_user_id,a_operatore_user_id,importo,nota,created_at',order:'created_at.desc',limit:'5000'}).catch(()=>[])
   ]);
-  S.acc={pays:pays||[],rent:rent||[],tr:(tr||[]).filter(x=>x.stato==='Confermato'),eco:eco||[],cl:cl||[],comp:comp||[],liq:liq||[],prof:prof||[],trips:trips||[]};
+  S.acc={qt:qt||[],pays:pays||[],rent:rent||[],tr:(tr||[]).filter(x=>x.stato==='Confermato'),eco:eco||[],cl:cl||[],comp:comp||[],liq:liq||[],prof:prof||[],trips:trips||[]};
 }
 const isCash=m=>/contant/i.test(String(m||''));
 const isRefund=p=>/rimbors/i.test(String(p.tipo||''));
@@ -674,9 +675,10 @@ function ledger(uid){
 function viewConti(){
   if(!S.acc){ensureAcc().then(render).catch(e=>{S.error=e.message;render()});return '<div class="empty">Carico la contabilità…</div>'}
   const ops=S.operators;
-  const chips=[...ops.map(o=>[o.user_id,o.nome||o.username]),['compenso','Compenso Nicola'],['viaggi','Guadagno viaggi']];
+  const chips=[...ops.map(o=>[o.user_id,o.nome||o.username]),['quote','Quote per viaggio'],['compenso','Compenso Nicola'],['viaggi','Guadagno viaggi']];
   if(accTab==='me')accTab=me.user_id;
   let h=`<div class="chips">${chips.map(([k,l])=>`<button class="chip ${accTab===k?'on':''}" data-act="accTab" data-v="${esc(k)}">${esc(l)}</button>`).join('')}<button class="chip" data-act="accReload">↻</button></div>`;
+  if(accTab==='quote')return h+viewQuote();
   if(accTab==='compenso')return h+viewCompenso();
   if(accTab==='viaggi')return h+viewGuadagno();
   const L=ledger(accTab),lastC=S.acc.cl.find(c=>c.operatore_user_id===accTab),official=accTab===me.user_id?cashInHand():null;
@@ -687,6 +689,53 @@ function viewConti(){
   <section class="card"><h2>Movimenti</h2>${L.rows.slice(0,S.accMore?2000:60).map(r=>{const t=r.trip&&tripOfAcc(r.trip);return `<div class="line"><span>${esc(dateShort(r.d))} · <b>${esc(r.kind)}</b>${r.who?' · '+esc(r.who):''}${t?' · '+esc(tripLabel(t))+' '+esc(dateShort(t.data_partenza)):''}${r.cash?'':' <span class="tag warn">'+esc(r.method||'non contanti')+'</span>'}${r.pid?` <button class="link small" style="padding:0" data-act="receipt" data-id="${r.pid}">PDF</button>`:''}${r.ck?collectorBtn(r.ck,r.cp,true):''}</span><b style="white-space:nowrap;color:${r.v<0?'var(--bad)':'var(--ok)'}">${r.v<0?'− ':'+ '}${eur(Math.abs(r.v))}</b></div>`}).join('')||'<span class="muted">Nessun movimento.</span>'}
   ${L.rows.length>60&&!S.accMore?`<button class="link" data-act="accMore">Mostra tutti (${L.rows.length})</button>`:''}</section>`;
   return h;
+}
+/* DG96 · Quote per viaggio: a chi sono attribuite le quote di ogni viaggio, e passaggio delle proprie quote al collega.
+   Stessa regola della versione web (dg_transfer_quote_v61): non è un nuovo pagamento e non sposta contanti. */
+const quoteOps=()=>S.operators.filter(o=>/^(nicola|raffaele)$/i.test(String(o.username||'')));
+function quotePays(){
+  const A=S.acc,bad=p=>/annull|storn|rimbors|rifiutat|failed/i.test(String(p.tipo||'')+' '+String(p.stato||''))||!(num(p.importo)>0);
+  const tx=new Map();for(const t of A.qt.filter(t=>t.tipo_origine==='viaggio')){if(!tx.has(t.pagamento_id))tx.set(t.pagamento_id,[]);tx.get(t.pagamento_id).push(t)}
+  return A.pays.filter(p=>!bad(p)&&p.incassato_da_user_id).map(p=>{const por={};por[p.incassato_da_user_id]=r2(num(p.importo));
+    for(const t of tx.get(p.id)||[]){por[t.da_operatore_user_id]=r2((por[t.da_operatore_user_id]||0)-num(t.importo));por[t.a_operatore_user_id]=r2((por[t.a_operatore_user_id]||0)+num(t.importo))}
+    const b=p.viaggio_id?null:S.bookings.find(x=>x.id===p.prenotazione_id);return {p,trip:p.viaggio_id||(b&&b.viaggio_id)||'',por}});
+}
+function quoteByTrip(){const m=new Map();for(const q of quotePays()){if(!q.trip)continue;if(!m.has(q.trip))m.set(q.trip,[]);m.get(q.trip).push(q)}return m}
+function viewQuote(){
+  const ops=quoteOps(),other=ops.find(o=>o.user_id!==me.user_id),mine=ops.some(o=>o.user_id===me.user_id);
+  if(ops.length<2)return '<div class="empty">Servono Nicola e Raffaele attivi.</div>';
+  const groups=[...quoteByTrip()].map(([tid,list])=>{const tot={};for(const o of ops)tot[o.user_id]=r2(list.reduce((a,q)=>a+(q.por[o.user_id]||0),0));return {tid,t:tripOfAcc(tid),list,tot}})
+    .filter(g=>ops.some(o=>g.tot[o.user_id]>0.004)).sort((a,b)=>String(b.t&&b.t.data_partenza||'').localeCompare(String(a.t&&a.t.data_partenza||'')));
+  const all={};for(const o of ops)all[o.user_id]=r2(groups.reduce((a,g)=>a+g.tot[o.user_id],0));
+  const hist=S.acc.qt.slice(0,15);
+  return `<div class="grid2">${ops.map(o=>`<div class="kpi"><span>Quote di ${esc(o.nome||o.username)}</span><b>${eur(all[o.user_id])}</b></div>`).join('')}</div>
+  <p class="small muted" style="margin:0">Qui vedi a chi sono attribuite le quote di ogni viaggio. Passare le quote al collega non registra un nuovo pagamento e non sposta i contanti: per consegnare i soldi usa «Consegna contanti» in Cassa.</p>
+  ${groups.map(g=>{const my=mine?g.tot[me.user_id]:0;return `<section class="card qv"><div class="row"><b>${esc(g.t?tripLabel(g.t):'Viaggio')}${g.t&&num(g.t.bis_numero)>1?' · bus '+num(g.t.bis_numero):(g.t&&S.acc.trips.some(x=>x.bis_parent_id===g.t.id)?' · bus 1':'')}</b><span class="small muted">${g.t?esc(dateShort(g.t.data_partenza)):''}</span></div>
+    <div class="qv-ops">${ops.map(o=>`<span><small>${esc(o.nome||o.username)}</small><b>${eur(g.tot[o.user_id])}</b></span>`).join('')}</div>
+    ${my>0.004&&other?`<button class="btn light" data-act="quoteTrip" data-id="${g.tid}">${SVG(IC.swap)}Passa le mie quote a ${esc(other.nome||other.username)} · ${eur(my)}</button>`:''}</section>`}).join('')||'<div class="empty">Nessuna quota da mostrare.</div>'}
+  ${hist.length?`<section class="card"><h2>Ultimi passaggi di quote</h2>${hist.map(t=>`<div class="line"><span>${esc(dateShort(String(t.created_at).slice(0,10)))} · <b>${esc(opName(t.da_operatore_user_id))} → ${esc(opName(t.a_operatore_user_id))}</b>${t.nota?'<br><span class="small muted">'+esc(t.nota)+'</span>':''}</span><b>${eur(t.importo)}</b></div>`).join('')}</section>`:''}`;
+}
+function quoteTripSheet(tid){
+  const ops=quoteOps(),other=ops.find(o=>o.user_id!==me.user_id);if(!other)return;
+  const t=tripOfAcc(tid),list=(quoteByTrip().get(tid)||[]).map(q=>({q,avail:r2(q.por[me.user_id]||0)})).filter(x=>x.avail>0.004);
+  const max=r2(list.reduce((a,x)=>a+x.avail,0));if(!(max>0))return toast('Non hai quote su questo viaggio.',true);
+  sheet(`<h3>Passa le quote a ${esc(other.nome||other.username)}</h3><span class="muted">${esc(t?tripLabel(t)+(num(t.bis_numero)>1?' · bus '+num(t.bis_numero):'')+' · '+dateShort(t.data_partenza):'Viaggio')}</span>
+  <div class="line"><span>Le tue quote su questo viaggio</span><b>${eur(max)}</b></div>
+  <label class="f">Quanto passi (€)<input id="qtImp" type="number" inputmode="decimal" min="0.01" step="0.01" value="${max.toFixed(2)}"></label>
+  <label class="f">Nota (facoltativa)<input id="qtNote" placeholder="es. quote del viaggio consegnate a ${esc(other.nome||other.username)}"></label>
+  <span class="small muted">Non è un nuovo pagamento e non sposta i contanti: cambia solo a chi sono attribuite le quote.</span>
+  <button class="btn" id="qtOk">Passa le quote</button><button class="btn light" id="qtNo">Annulla</button>`);
+  $('#qtNo').onclick=closeSheet;
+  $('#qtOk').onclick=e=>{const btn=e.currentTarget;guard(btn,async()=>{
+    const amount=r2($('#qtImp').value);if(!(amount>0))throw new Error('Scrivi l’importo.');if(amount>max+0.004)throw new Error('Puoi passare al massimo '+eur(max)+'.');
+    const note=$('#qtNote').value.trim()||('Quote viaggio '+(t?tripLabel(t)+' '+dateShort(t.data_partenza):''));
+    let moved=0,done=0;
+    try{for(const x of list){const left=r2(amount-moved);if(left<=0.004)break;const part=r2(Math.min(x.avail,left));btn.textContent='Passo le quote… '+(done+1)+'/'+list.length;
+      await rpc('dg_transfer_quote_v61',{p_tipo_origine:'viaggio',p_pagamento_id:x.q.p.id,p_da_operatore_user_id:me.user_id,p_a_operatore_user_id:other.user_id,p_importo:part,p_nota:note,p_request_id:crypto.randomUUID()});
+      moved=r2(moved+part);done++}
+    }catch(err){await ensureAcc(true).catch(()=>{});render();throw new Error((moved?'Passati '+eur(moved)+' su '+eur(amount)+'. ':'')+err.message)}
+    closeSheet();toast('Passate quote per '+eur(moved)+' a '+(other.nome||other.username));await ensureAcc(true);render();
+  })};
 }
 function viewCompenso(){
   const A=S.acc,nic=S.operators.find(o=>/nicola/i.test(o.username)),raf=S.operators.find(o=>/raffaele/i.test(o.username));
@@ -1795,6 +1844,7 @@ document.addEventListener('click',e=>{
     case 'docOpen':docSheet(id);break;
     case 'docCat':docCat=a.dataset.v;render();break;
     case 'busOpen':busSheet(id);break;
+    case 'quoteTrip':quoteTripSheet(id);break;
     case 'site':siteAction(id,a.dataset.v);break;
     case 'poster':posterSheet(id);break;
     case 'bis':bisSheet(id);break;
