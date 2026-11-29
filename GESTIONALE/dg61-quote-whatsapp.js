@@ -7,7 +7,8 @@ const WA_BUSINESS='393208815899';
 const $=id=>document.getElementById(id);
 const escapeHtml=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const euro=n=>new Intl.NumberFormat('it-IT',{style:'currency',currency:'EUR'}).format(Number(n)||0);
-const canManage=()=>typeof can==='function'&&can('cassa','write');
+/* DG96: «can» non è globale (vive nel modulo 7.1 ed è esposto come window.dgRoleCan): prima il controllo falliva sempre. Il server ricontrolla comunque i permessi. */
+const canManage=()=>{if(typeof window.dgRoleCan==='function')return !!window.dgRoleCan('cassa','write');try{return typeof can==='function'&&!!can('cassa','write')}catch(_){return false}};
 const activeOperators=()=> (state.operatori||[]).filter(o=>o.attivo!==false && ['nicola','raffaele'].includes(String(o.username||'').toLowerCase()));
 const ownerId=p=>p.incassato_da_user_id||activeOperators().find(o=>[o.nome,o.username].some(v=>String(v||'').toLowerCase()===String(p.incassato_da||'').toLowerCase()))?.user_id||null;
 const opName=id=>activeOperators().find(o=>o.user_id===id)?.nome||'Da attribuire';
@@ -18,7 +19,7 @@ function eligiblePayments(){
  const rentalMap=new Map((state.noleggi||[]).map(v=>[v.id,v]));
  const travel=(state.pagamenti||[]).filter(p=>!rejected(p)).map(p=>{
    let id=p.viaggio_id||bookMap.get(p.prenotazione_id)?.viaggio_id;
-   return {id:p.id,tipo:'viaggio',amount:Number(p.importo),owner:ownerId(p),label:'🚌 '+(tripMap.get(id)?.titolo||tripMap.get(id)?.destinazione||p.viaggio||'Gita')+' · '+(p.cliente||bookMap.get(p.prenotazione_id)?.cliente||'Cliente')+' · '+euro(p.importo)};
+   return {id:p.id,tipo:'viaggio',tripId:id||'',amount:Number(p.importo),owner:ownerId(p),label:'🚌 '+(tripMap.get(id)?.titolo||tripMap.get(id)?.destinazione||p.viaggio||'Gita')+' · '+(p.cliente||bookMap.get(p.prenotazione_id)?.cliente||'Cliente')+' · '+euro(p.importo)};
  });
  const rentals=(state.noleggiPagamenti||[]).filter(p=>!rejected(p)).map(p=>{
    const n=rentalMap.get(p.noleggio_id);return {id:p.id,tipo:'noleggio',amount:Number(p.importo),owner:ownerId(p),label:'🚐 '+(n?.tratta_partenza||'Noleggio')+' → '+(n?.tratta_destinazione||'')+' · '+(n?.referente||n?.azienda||'Cliente')+' · '+euro(p.importo)};
@@ -81,6 +82,72 @@ window.dg61SaveQuoteTransfer=async function(){
    window.__dg61RequestId=null;closeModal();toast('Quota trasferita e registrata.');await loadAll(true);
    if(state.page==='contabilitaquote')dgQuoteRender();else renderTransfers();
  }catch(e){toast('Trasferimento non eseguito: '+(e.message||e),false)}finally{btn.disabled=false;btn.textContent='Registra trasferimento'}
+};
+/* DG96 · Trasferimento delle quote di un intero viaggio (es. tutte le quote di Nicola sul Napoli 29/11 a Raffaele).
+   Usa la stessa funzione sicura del server, un pagamento alla volta: ogni passaggio è atomico e registrato. */
+const r2=n=>Math.round((Number(n)||0)*100)/100;
+function tripLabel(t){if(!t)return 'Viaggio';const iso=String(t.data_partenza||'').slice(0,10),d=iso.split('-').reverse().join('/'),title=String(t.titolo||t.destinazione||'Viaggio');const has=d&&(title.includes(d)||title.includes(d.replace(/\//g,'-'))||title.includes(d.slice(0,5)));return title+(d&&!has?' · '+d:'')+(Number(t.bis_numero)>1?' · bus '+t.bis_numero:'')}
+function tripQuotes(tid,from){return eligiblePayments().filter(p=>p.tipo==='viaggio'&&p.tripId===tid).map(p=>({p,avail:r2(portions(p)[from]||0)})).filter(x=>x.avail>0.004)}
+window.dg61OpenTripTransfer=function(){
+ if(!canManage())return toast('Servono i permessi di scrittura Cassa.',false);
+ const ops=activeOperators();if(ops.length<2)return toast('Nicola e Raffaele non risultano entrambi attivi.',false);
+ const trips=new Map((state.viaggi||[]).map(v=>[v.id,v]));
+ const ids=[...new Set(eligiblePayments().filter(p=>p.tipo==='viaggio'&&p.tripId&&p.owner).map(p=>p.tripId))]
+   .sort((a,b)=>String(trips.get(b)?.data_partenza||'').localeCompare(String(trips.get(a)?.data_partenza||'')));
+ if(!ids.length)return toast('Nessun viaggio con quote da trasferire.',false);
+ const me=(typeof authSession!=='undefined'&&authSession?.user?.id)||'';
+ const from0=ops.some(o=>o.user_id===me)?me:ops[0].user_id;
+ const opt=ops.map(o=>'<option value="'+o.user_id+'">'+escapeHtml(o.nome)+'</option>').join('');
+ const today=new Date().toISOString().slice(0,10);
+ const first=ids.find(id=>String(trips.get(id)?.data_partenza||'')<=today)||ids[0];
+ openModal('⇄ Trasferisci le quote di un viaggio',
+ '<div class="statusline info">Sposta in un colpo solo le quote di un viaggio da un operatore all’altro. Il totale incassato non cambia e non si registrano nuovi pagamenti. Per consegnare fisicamente i contanti usa «Trasferisci cassa».</div><div class="form-grid">'+
+ '<div class="field full"><label>Viaggio</label><select id="dg61TtTrip" onchange="dg61TripMax()">'+ids.map(id=>'<option value="'+id+'"'+(id===first?' selected':'')+'>'+escapeHtml(tripLabel(trips.get(id)))+'</option>').join('')+'</select></div>'+
+ '<div class="field"><label>Da</label><select id="dg61TtFrom" onchange="dg61TripMax()">'+opt+'</select></div>'+
+ '<div class="field"><label>A</label><select id="dg61TtTo" onchange="dg61TripMax()">'+opt+'</select></div>'+
+ '<div class="field"><label>Quote disponibili</label><div class="dg61-amount" id="dg61TtMax">—</div></div>'+
+ '<div class="field"><label>Importo da trasferire €</label><input id="dg61TtAmount" type="number" min="0.01" step="0.01" inputmode="decimal"></div>'+
+ '<div class="field full"><label>Nota (facoltativa)</label><textarea id="dg61TtNote" maxlength="400" placeholder="Es. quote del viaggio consegnate a Raffaele"></textarea></div></div>',
+ '<button class="btn btn-secondary" onclick="closeModal()">Annulla</button><button class="btn btn-primary" id="dg61TtSave" onclick="dg61SaveTripTransfer()">Trasferisci</button>');
+ $('dg61TtFrom').value=from0;$('dg61TtTo').value=ops.find(o=>o.user_id!==from0)?.user_id||ops[1].user_id;
+ dg61TripMax(true);
+};
+window.dg61TripMax=function(fill){
+ const tid=$('dg61TtTrip')?.value,from=$('dg61TtFrom')?.value;
+ if($('dg61TtFrom').value===$('dg61TtTo').value)$('dg61TtTo').value=activeOperators().find(o=>o.user_id!==from)?.user_id||'';
+ const list=tripQuotes(tid,from),max=r2(list.reduce((a,x)=>a+x.avail,0));
+ $('dg61TtMax').textContent=euro(max)+(list.length?' · '+list.length+(list.length===1?' pagamento':' pagamenti'):'');
+ const inp=$('dg61TtAmount');if(inp&&(fill===true||!inp.value||Number(inp.value)>max))inp.value=max?max.toFixed(2):'';
+};
+window.dg61SaveTripTransfer=async function(){
+ if(!canManage())return toast('Operazione non autorizzata.',false);
+ const tid=$('dg61TtTrip')?.value,from=$('dg61TtFrom')?.value,to=$('dg61TtTo')?.value;
+ const amount=r2($('dg61TtAmount')?.value);
+ const list=tripQuotes(tid,from),max=r2(list.reduce((a,x)=>a+x.avail,0));
+ const trip=(state.viaggi||[]).find(v=>v.id===tid);
+ if(!tid||!from||!to||from===to)return toast('Scegli viaggio e operatori diversi.',false);
+ if(!(amount>0))return toast('Scrivi l’importo da trasferire.',false);
+ if(amount>max+0.004)return toast('Puoi trasferire al massimo '+euro(max)+'.',false);
+ if(!confirm('Trasferire '+euro(amount)+' di quote del viaggio '+tripLabel(trip)+' da '+opName(from)+' a '+opName(to)+'?'))return;
+ const btn=$('dg61TtSave');btn.disabled=true;
+ const note=($('dg61TtNote')?.value||'').trim()||('Quote viaggio '+tripLabel(trip));
+ let moved=0,done=0;
+ try{
+   for(const x of list){
+     const left=r2(amount-moved);if(left<=0.004)break;
+     const part=r2(Math.min(x.avail,left));
+     btn.textContent='Trasferisco… '+(done+1)+'/'+list.length;
+     await rpc('dg_transfer_quote_v61',{p_tipo_origine:'viaggio',p_pagamento_id:x.p.id,p_da_operatore_user_id:from,p_a_operatore_user_id:to,p_importo:part,p_nota:note,p_request_id:crypto.randomUUID()});
+     moved=r2(moved+part);done++;
+   }
+   closeModal();toast('Trasferite quote per '+euro(moved)+' a '+opName(to)+' ('+done+(done===1?' pagamento':' pagamenti')+').');
+ }catch(e){
+   toast('Trasferimento interrotto: fatti '+euro(moved)+' su '+euro(amount)+'. '+(e.message||e),false);
+ }finally{
+   btn.disabled=false;btn.textContent='Trasferisci';
+   try{await loadAll(true)}catch(_){}
+   if(state.page==='contabilitaquote'&&typeof dgQuoteRender==='function')dgQuoteRender();else renderTransfers();
+ }
 };
 const priorCash=window.renderCash7;
 window.renderCash7=function(){if(typeof priorCash==='function')priorCash();renderTransfers()};
