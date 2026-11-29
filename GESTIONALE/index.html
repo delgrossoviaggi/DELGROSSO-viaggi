@@ -4412,9 +4412,9 @@ function injectPages(){
  <div class="detail-grid"><div class="card"><div class="card-head"><h3>🏢 Fornitori</h3></div><div class="card-body" id="supplier7List"></div></div><div class="card"><div class="card-head"><h3>💰 Redditività viaggi</h3></div><div class="card-body" id="profit7List"></div></div></div>
 </section>
 <section class="page" id="page-cassa">
- <div class="section-title"><div><h2>Economia & Cassa Operatori</h2><p class="section-subtitle">Incassi, rimborsi, noleggi e denaro fisicamente in carico a ciascun operatore.</p></div><div class="quick-actions"><button class="btn btn-primary" data-dg-write="cassa:write" onclick="openCashTransfer7()">⇄ Trasferisci cassa</button><button class="btn btn-primary" onclick="dg61OpenQuoteTransfer()">⇄ Trasferisci quote gite/noleggi</button><button class="btn btn-secondary" onclick="go('pagamenti')">Pagamenti</button><button class="btn btn-secondary" onclick="go('economia')">Movimenti</button><button class="btn btn-secondary" onclick="go('fornitori')">Fornitori & costi</button></div></div>
+ <div class="section-title"><div><h2>Economia & Cassa Operatori</h2><p class="section-subtitle">Incassi, rimborsi, noleggi e denaro fisicamente in carico a ciascun operatore.</p></div><div class="quick-actions"><button class="btn btn-primary" data-dg-write="cassa:write" onclick="openCashTransfer7()">⇄ Trasferisci cassa</button><button class="btn btn-primary" onclick="dg61OpenTripTransfer()">⇄ Trasferisci quote di un viaggio</button><button class="btn btn-secondary" onclick="dg61OpenQuoteTransfer()">⇄ Trasferisci una singola quota</button><button class="btn btn-secondary" onclick="go('pagamenti')">Pagamenti</button><button class="btn btn-secondary" onclick="go('economia')">Movimenti</button><button class="btn btn-secondary" onclick="go('fornitori')">Fornitori & costi</button></div></div>
  <div class="optional-grid" id="cash7Cards"></div>
- <div class="card dg61-quote-card" style="margin-top:12px"><div class="card-head"><h3>⇄ Quote Nicola / Raffaele · gite e noleggi</h3><button class="btn btn-secondary btn-sm" onclick="dg61OpenQuoteTransfer()">+ Nuovo trasferimento quota</button></div><div class="card-body" id="dg61QuoteTransfersPanel"></div></div>
+ <div class="card dg61-quote-card" style="margin-top:12px"><div class="card-head"><h3>⇄ Quote Nicola / Raffaele · gite e noleggi</h3><button class="btn btn-primary btn-sm" onclick="dg61OpenTripTransfer()">⇄ Quote di un viaggio</button> <button class="btn btn-secondary btn-sm" onclick="dg61OpenQuoteTransfer()">+ Singola quota</button></div><div class="card-body" id="dg61QuoteTransfersPanel"></div></div>
  <div class="detail-grid" style="margin-top:12px"><div class="card"><div class="card-head"><h3>⇄ Trasferimenti tra operatori</h3></div><div class="card-body" id="cash7Transfers"></div></div><div class="card"><div class="card-head"><h3>📊 Controllo finanziario</h3></div><div class="card-body" id="cash7Finance"></div></div></div>
 </section>
 <section class="page" id="page-sentinella">
@@ -8062,7 +8062,7 @@ html body.dg44-ready.dg44-authenticated #app.app.on > main.main #page-dashboard.
  let checks=0;const timer=setInterval(function(){guard();if(++checks>=12)clearInterval(timer)},450);
 })();
 </script>
-<script src="dg61-quote-whatsapp.js?v=62" defer></script>
+<script src="dg61-quote-whatsapp.js?v=63" defer></script>
 <script src="dg62-whatsapp-cloud.js?v=62" defer></script>
 <script src="dg63-whatsapp-gratis.js?v=63" defer></script>
 <script src="dg64-whatsapp-actions.js?v=66" defer></script>
