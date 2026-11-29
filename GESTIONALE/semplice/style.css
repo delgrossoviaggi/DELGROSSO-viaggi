@@ -339,3 +339,9 @@ button.eco:active{background:var(--fondo)}
 .qv-ops span{background:var(--fondo);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
 .qv-ops small{font-size:13px;color:var(--grigio)}
 .qv-ops b{font-size:17px;font-variant-numeric:tabular-nums}
+/* segna assenti */
+.ab-step{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--fondo);border-radius:14px;padding:10px 12px}
+.ab-step>span{font-weight:700;font-size:15px}
+.ab-ctl{display:flex;align-items:center;gap:12px}
+.ab-ctl .btn{width:48px;min-height:48px;padding:0;font-size:24px}
+.ab-ctl b{font-size:24px;min-width:2ch;text-align:center;font-variant-numeric:tabular-nums}
