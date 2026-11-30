@@ -47,6 +47,7 @@ const phoneDigits=p=>String(p||'').replace(/[^\d]/g,'');
 const waNumber=p=>{let d=phoneDigits(p);if(!d)return '';if(d.startsWith('00'))d=d.slice(2);if(d.length===10&&d.startsWith('3'))d='39'+d;return d};
 const uuid=()=>crypto.randomUUID?crypto.randomUUID():'10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16));
 const tripLabel=t=>String(t&&(t.titolo||t.destinazione)||'Viaggio').replace(/\d{1,2}[\/-]\d{1,2}[\/-]\d{2,4}/g,' ').replace(/[—–]\s*BIS.*$/i,' ').replace(/\s{2,}/g,' ').replace(/[\s\-–—·]+$/,'').trim();
+const bookingMatch=(b,q)=>{if(!q)return true;const seats=(typeof currentSeats==='function'?currentSeats(b):seatsOf(b)).map(String);if(fold([nameOf(b),b.fermata_partenza].join(' ')).includes(q))return true;const d=q.replace(/\D/g,'');if(!/[a-z]/.test(q)&&d){if(d.length>=4)return String(b.telefono||'').replace(/\D/g,'').includes(d);return seats.includes(d)}return false};
 const fold=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
 
 /* ---------- sessione e API ---------- */
@@ -325,13 +326,15 @@ function viewIncassi(){
   const t=tripById(S.incTrip);
   let h=`<div class="chips" role="tablist" aria-label="Viaggio">${trips.map(x=>`<button class="chip ${x.id===S.incTrip?'on':''}" data-act="incTrip" data-id="${x.id}"><b>${esc(dateShort(x.data_partenza))}</b> ${esc(titleCase(tripLabel(x)))}${x.bis_parent_id?' · bus '+esc(x.bis_numero||2):''}</button>`).join('')}</div>`;
   if(!t)return h+'<div class="empty">Nessun saldo da incassare. Ottimo!</div>';
-  const st=tripStats(t),due=st.bs.filter(b=>residuo(b)>0).sort((a,b)=>nameOf(a).localeCompare(nameOf(b),'it'));
+  const st=tripStats(t),iq=fold(S.incQ||'').trim(),due=st.bs.filter(b=>residuo(b)>0&&bookingMatch(b,iq)).sort((a,b)=>nameOf(a).localeCompare(nameOf(b),'it'));
+  const paidMatch=iq?st.bs.filter(b=>residuo(b)<=0&&bookingMatch(b,iq)).sort((a,b)=>nameOf(a).localeCompare(nameOf(b),'it')):[];
   const doneToday=S.paysToday.filter(p=>p.viaggio_id===t.id);
   const incToday=doneToday.reduce((a,p)=>a+num(p.importo),0);
   h+=`<div class="hero"><div style="display:flex;flex-direction:column;gap:3px"><b style="font-size:18px">${esc(titleCase(tripLabel(t)))}${t.bis_parent_id?' · bus '+esc(t.bis_numero||2):''}</b><span class="small" style="color:#C9D6E6">${esc(dateLong(t.data_partenza))}</span><span>Incassati oggi <b>${eur(incToday)}</b></span></div><div style="text-align:right"><span class="big-n">${eur(st.res)}</span><div class="small" style="color:#C9D6E6">${due.length} da saldare</div></div></div>
   <p class="small muted" style="margin:0">Tocca il pulsante quando il passeggero ti paga. Viene registrato in contanti a nome tuo. Nessun messaggio al cliente.</p>`;
   if(S.lastPayment&&S.lastPayment.tripId===t.id)h+=`<div class="note row"><span>Registrato: ${esc(S.lastPayment.name)} ${eur(S.lastPayment.amount)}</span><span style="display:flex;gap:14px">${S.lastPayment.id?`<button class="link" data-act="shareRcpt" data-id="${S.lastPayment.id}" data-b="${S.lastPayment.bookingId}">Invia ricevuta</button>`:''}<button class="link" data-act="undoPay">Annulla</button></span></div>`;
-  h+='<div class="list2">'+due.map(b=>{const r=residuo(b),seats=seatsOf(b);return `<div class="pax"><div class="who"><b>${esc(nameOf(b))}</b><span>${num(b.posti)} ${num(b.posti)===1?'posto':'posti'}${seats.length?' · '+esc(seats.slice(0,8).join(', '))+(seats.length>8?'…':''):''}${num(b.pagato)<=0?' · nessun acconto':''}</span><button class="link small" data-act="payOther" data-id="${b.id}">Importo diverso</button></div><button class="pay" data-act="pay" data-id="${b.id}">Incassato ${eur(r)}</button></div>`}).join('')+'</div>'+(due.length?'':'<div class="empty">Tutti hanno pagato su questo viaggio.</div>');
+  h+=`<input class="search" type="search" placeholder="Cerca chi ha pagato: nome, telefono o posto" value="${esc(S.incQ||'')}" data-input="incQ" aria-label="Cerca passeggero">`;
+  h+='<div class="list2">'+due.map(b=>{const r=residuo(b),seats=seatsOf(b);return `<div class="pax"><div class="who"><b>${esc(nameOf(b))}</b><span>${num(b.posti)} ${num(b.posti)===1?'posto':'posti'}${seats.length?' · '+esc(seats.slice(0,8).join(', '))+(seats.length>8?'…':''):''}${num(b.pagato)<=0?' · nessun acconto':''}</span><button class="link small" data-act="payOther" data-id="${b.id}">Importo diverso</button></div><button class="pay" data-act="pay" data-id="${b.id}">Incassato ${eur(r)}</button></div>`}).join('')+paidMatch.map(b=>{const seats=seatsOf(b);return `<div class="pax"><div class="who"><b>${esc(nameOf(b))}</b><span>${num(b.posti)} ${num(b.posti)===1?'posto':'posti'}${seats.length?' · '+esc(seats.slice(0,8).join(', '))+(seats.length>8?'…':''):''} · pagato ${eur(b.pagato)} su ${eur(b.totale)}</span><button class="link small" data-act="openBooking" data-id="${b.id}">Vedi pagamenti e ricevute</button></div><span class="tag ok">Ha pagato tutto</span></div>`}).join('')+'</div>'+(due.length||paidMatch.length?'':iq?'<div class="empty">Nessun passeggero trovato su questo viaggio.</div>':'<div class="empty">Tutti hanno pagato su questo viaggio.</div>');
   if(doneToday.length)h+=`<section class="card"><h2>Incassati oggi su questo viaggio</h2>${doneToday.map(p=>`<div class="line"><span>${esc(p.cliente||'')}</span><b>${eur(p.importo)}</b></div>`).join('')}</section>`;
   return h;
 }
@@ -1019,7 +1022,8 @@ function viewRiepilogo(){
   const data=rpBookings(t);
   if(!data)return h+'<div class="empty">Carico le prenotazioni…</div>';
   const bs=data.list,sum=(xs,f)=>r2(xs.reduce((a,b)=>a+f(b),0));
-  const G={none:[],acc:[],ok:[]};for(const b of bs.slice().sort((a,b)=>nameOf(a).localeCompare(nameOf(b),'it')))G[payState(b)].push(b);
+  const rq=fold(S.rpQ||'').trim();
+  const G={none:[],acc:[],ok:[]};for(const b of bs.slice().sort((a,b)=>nameOf(a).localeCompare(nameOf(b),'it')))if(bookingMatch(b,rq))G[payState(b)].push(b);
   const tot=sum(bs,b=>num(b.totale)),paid=sum(bs,b=>num(b.pagato)),due=sum(bs,residuo),pax=bs.reduce((a,b)=>a+num(b.posti),0);
   const ris=data.ris.reduce((a,b)=>a+num(b.posti),0),future=t.data_partenza>=today(),canOpen=!!tripById(t.id);
   h+=`<div class="hero"><div style="display:flex;flex-direction:column;gap:3px;min-width:0"><b style="font-size:18px">${esc(titleCase(tripLabel(t)))}${t.bis_parent_id?' · bus '+esc(t.bis_numero||2):''}</b><span class="small" style="color:#C9D6E6">${esc(dateLong(t.data_partenza))} · ${bs.length} prenotazioni, ${pax} persone</span><span>Incassati <b>${eur(paid)}</b> su ${eur(tot)}</span></div><div style="text-align:right"><span class="big-n">${eur(due)}</span><div class="small" style="color:#C9D6E6">ancora da incassare</div></div></div>
@@ -1027,8 +1031,10 @@ function viewRiepilogo(){
   ${soldiHtml(t,bs)}
   <div class="pdfs"><button class="btn gold" data-act="rpPdf" data-v="due">${SVG(IC.doc)}PDF di chi deve ancora pagare</button><button class="btn light" data-act="rpPdf" data-v="all">${SVG(IC.doc)}PDF riepilogo completo</button></div>
   ${ris?`<p class="small muted" style="margin:0">Non conteggiati: ${ris} posti riservati DELGROSSO.</p>`:''}
-  ${S.rpFilter?`<button class="link" data-act="rpFilter" data-v="${S.rpFilter}">Mostra tutte le prenotazioni</button>`:''}`;
+  ${S.rpFilter?`<button class="link" data-act="rpFilter" data-v="${S.rpFilter}">Mostra tutte le prenotazioni</button>`:''}
+  <input class="search" type="search" placeholder="Cerca chi ha pagato: nome, telefono o posto" value="${esc(S.rpQ||'')}" data-input="rpQ" aria-label="Cerca prenotazione">`;
   if(!bs.length)return h+'<div class="empty">Nessuna prenotazione su questo viaggio.</div>';
+  if(rq&&!G.none.length&&!G.acc.length&&!G.ok.length)return h+'<div class="empty">Nessuna prenotazione trovata.</div>';
   for(const k of ['none','acc','ok']){
     if(S.rpFilter&&S.rpFilter!==k)continue;
     const list=G[k];if(!list.length&&!S.rpFilter)continue;
@@ -1841,7 +1847,7 @@ document.addEventListener('click',e=>{
     case 'openTrip':S.tab='viaggi';S.tripId=id;S.search='';render();window.scrollTo(0,0);break;
     case 'backTrips':S.tripId=null;render();break;
     case 'bookTrip':S.tab='prenota';S.book=newBook(id);render();window.scrollTo(0,0);break;
-    case 'incTrip':S.incTrip=id;S.lastPayment=null;render();break;
+    case 'incTrip':S.incTrip=id;S.lastPayment=null;S.incQ='';render();break;
     case 'pay':{const b=S.bookings.find(x=>x.id===id);if(b)askPay(b,residuo(b),false);break}
     case 'payOther':{const b=S.bookings.find(x=>x.id===id);if(b)askPay(b,residuo(b),true);break}
     case 'undoPay':undoPay();break;
@@ -1918,6 +1924,7 @@ document.addEventListener('click',e=>{
 document.addEventListener('input',e=>{
   const k=e.target.dataset&&e.target.dataset.input;if(!k)return;const v=e.target.value,B=S.book;
   if(k==='clientQ'){S.clientQ=v;const pos=e.target.selectionStart;render();const s=document.querySelector('[data-input="clientQ"]');if(s){s.focus();try{s.setSelectionRange(pos,pos)}catch{}}return}
+  if(k==='incQ'||k==='rpQ'){S[k]=v;const pos=e.target.selectionStart;render();const el=document.querySelector('[data-input="'+k+'"]');if(el){el.focus();try{el.setSelectionRange(pos,pos)}catch{}}return}
   if(k==='docQ'){docQ=v;const pos=e.target.selectionStart;render();const s=document.querySelector('[data-input="docQ"]');if(s){s.focus();try{s.setSelectionRange(pos,pos)}catch{}}return}
   if(k==='search'){S.search=v;const pos=e.target.selectionStart;render();const s=document.querySelector('[data-input="search"]');if(s){s.focus();try{s.setSelectionRange(pos,pos)}catch{}}return}
   if(k==='bkNome'||k==='bkTel'){B[k==='bkNome'?'nome':'tel']=v;const pos=e.target.selectionStart;render();const s=document.querySelector(`[data-input="${k}"]`);if(s){s.focus();try{s.setSelectionRange(pos,pos)}catch{}}return}
@@ -1929,7 +1936,7 @@ document.addEventListener('input',e=>{
 document.addEventListener('change',e=>{
   const k=e.target.dataset&&e.target.dataset.input;
   if(k==='bkTrip'){S.book.tripId=e.target.value;S.book.totale=null;S.book.fermata='';render()}
-  if(k==='rpTrip'){S.rpTrip=e.target.value;S.rpFilter='';render()}
+  if(k==='rpTrip'){S.rpTrip=e.target.value;S.rpFilter='';S.rpQ='';render()}
   if(k==='ecoMonth'){ecoMonth=e.target.value;render()}
   if(k==='bkTot'||k==='bkAccAltro')render();
 });
