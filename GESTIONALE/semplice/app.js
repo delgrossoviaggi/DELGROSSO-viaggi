@@ -133,7 +133,7 @@ async function loadAll(){
     const inList='in.('+ids.join(',')+')';
     /* clienti, flotta e piantine cambiano di rado: li riscarico solo ogni 10 minuti o con ↻ */
     const fresh=!S.staticAt||Date.now()-S.staticAt>600000;
-    const [bookings,seats,stops,cash,spese,pays,closes,customers,fleet,tl,bl,chiusure]=await Promise.all([
+    const [bookings,seats,stops,cash,spese,pays,closes,customers,fleet,tl,bl,chiusure,ext]=await Promise.all([
       ids.length?get('prenotazioni',{select:'id,viaggio_id,cliente,cliente_nome,telefono,posti,totale,pagato,stato,posti_selezionati,fermata_partenza,giorni_acconto,created_at,note,email,checkin_effettuato,checked_in_at,checkin_stato,riserva_aziendale',viaggio_id:inList,limit:'3000'}):[],
       ids.length?get('prenotazione_posti',{select:'viaggio_id,prenotazione_id,posto',viaggio_id:inList,limit:'6000'}):[],
       ids.length?get('viaggi_fermate',{select:'viaggio_id,nome,orario,ordine,attiva',viaggio_id:inList}).catch(()=>[]):[],
@@ -145,9 +145,10 @@ async function loadAll(){
       fresh?get('flotta',{select:'id,titolo,marca,modello,posti,targa,stato,attivo',order:'titolo.asc'}).catch(()=>null):null,
       ids.length?get('dg28_trip_layouts',{select:'viaggio_id,autobus_id,configurazione',viaggio_id:inList}).catch(()=>[]):[],
       fresh?get('dg28_bus_layouts',{select:'autobus_id,configurazione'}).catch(()=>null):null,
-      ids.length?get('dg_viaggi_chiusure',{select:'viaggio_id,chiusa_at,chiusa_da_nome',viaggio_id:inList,stato_chiusura:'eq.CHIUSA'}).catch(()=>[]):[]
+      ids.length?get('dg_viaggi_chiusure',{select:'viaggio_id,chiusa_at,chiusa_da_nome',viaggio_id:inList,stato_chiusura:'eq.CHIUSA'}).catch(()=>[]):[],
+      ids.length?get('dg3_autobus_esterni_viaggio',{select:'viaggio_id,posti_totali,configurazione',viaggio_id:inList,attivo:'eq.true'}).catch(()=>[]):[]
     ]);
-    S.bookings=bookings||[];S.seats=seats||[];S.stops=stops||[];S.cash=cash;S.spese=spese||[];S.paysToday=pays||[];S.lastClose=(closes||[])[0]||null;if(customers)S.customers=customers;if(fleet)S.fleet=fleet.filter(f=>f.attivo!==false);S.tripLayouts=tl||[];if(bl)S.busLayouts=bl;if(fresh&&customers&&fleet&&bl)S.staticAt=Date.now();S.closures=chiusure||[];S.allBookings=null;S.acc=null;S.extra=null;S.rpB={};S.rpPay={};
+    S.bookings=bookings||[];S.seats=seats||[];S.stops=stops||[];S.cash=cash;S.spese=spese||[];S.paysToday=pays||[];S.lastClose=(closes||[])[0]||null;if(customers)S.customers=customers;if(fleet)S.fleet=fleet.filter(f=>f.attivo!==false);S.tripLayouts=tl||[];if(bl)S.busLayouts=bl;if(fresh&&customers&&fleet&&bl)S.staticAt=Date.now();S.closures=chiusure||[];S.extLayouts=ext||[];S.allBookings=null;S.acc=null;S.extra=null;S.rpB={};S.rpPay={};
   }catch(e){S.error=e.message}
   S.loading=false;render();
   setTimeout(pollNotifiche,1500);
@@ -429,7 +430,9 @@ const busName=id=>{const f=S.fleet.find(x=>x.id===id);return f?(f.titolo||[f.mar
 function layoutFor(t){
   const tl=S.tripLayouts.find(x=>x.viaggio_id===t.id&&(!t.autobus_id||!x.autobus_id||x.autobus_id===t.autobus_id));
   const bl=t.autobus_id&&S.busLayouts.find(x=>x.autobus_id===t.autobus_id);
-  const rows=(tl&&tl.configurazione&&tl.configurazione.rows)||(bl&&bl.configurazione&&bl.configurazione.rows);
+  /* autobus esterno (di un collega): piantina registrata per quel viaggio */
+  const ex=!t.autobus_id&&(S.extLayouts||[]).find(x=>x.viaggio_id===t.id);
+  const rows=(tl&&tl.configurazione&&tl.configurazione.rows)||(ex&&ex.configurazione&&ex.configurazione.rows)||(bl&&bl.configurazione&&bl.configurazione.rows);
   if(Array.isArray(rows)&&rows.length)return rows;
   const out=[],n=num(t.posti_totali);// piantina generica 2+2
   for(let i=1;i<=n;i+=4){const c=[];for(let k=0;k<4;k++){if(k===2)c.push({type:'aisle'});const v=i+k;c.push(v<=n?{type:'seat',id:String(v)}:{type:'empty'})}out.push({cells:c})}
