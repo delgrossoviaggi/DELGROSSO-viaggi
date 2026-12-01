@@ -345,3 +345,29 @@ button.eco:active{background:var(--fondo)}
 .ab-ctl{display:flex;align-items:center;gap:12px}
 .ab-ctl .btn{width:48px;min-height:48px;padding:0;font-size:24px}
 .ab-ctl b{font-size:24px;min-width:2ch;text-align:center;font-variant-numeric:tabular-nums}
+/* DG100 · Avvisa i clienti su WhatsApp */
+.wa-row{flex-wrap:wrap;row-gap:10px}
+.wa-row .who{flex:1 1 55%}
+.wa-row.sent{background:#F4F7FA;box-shadow:inset 0 0 0 1px var(--linea)}
+.wa-row.sent .who b{color:var(--grigio)}
+.wa-row .who .sent-l{color:var(--pagato);font-weight:700}
+.wa-go{display:inline-flex;align-items:center;gap:7px;min-height:48px;padding:0 18px;border-radius:12px;background:var(--pagato);color:#fff;font-weight:700;font-size:16px;text-decoration:none;flex:0 0 auto}
+.wa-go svg{width:20px;height:20px}
+.wa-go.again{background:#EEF3F9;color:var(--notte3);font-size:14.5px;min-height:42px;padding:0 14px}
+.wa-go:active{transform:scale(.97)}
+.wa-stop{flex-basis:100%;padding:0;color:var(--grigio);font-weight:500}
+.yn{flex-basis:100%;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.yn button{border:0;border-radius:12px;min-height:44px;font-size:14.5px;font-weight:600;background:var(--carta);box-shadow:inset 0 0 0 1px var(--linea);color:var(--strada)}
+.wa-msg summary{display:flex;flex-direction:column;gap:2px;cursor:pointer;list-style:none}
+.wa-msg summary::-webkit-details-marker{display:none}
+.wa-msg summary b::after{content:" ›";color:var(--grigio)}
+.wa-msg[open] summary b::after{content:" ⌄"}
+.wa-msg textarea{font-size:15.5px;line-height:1.45}
+.wa-count{display:grid;grid-template-columns:auto 1fr;gap:6px 8px;align-items:baseline}
+.wa-count b{font-family:var(--f-titolo);font-size:22px}
+.wa-count span{color:var(--grigio);font-size:14.5px}
+.wa-count .bar{grid-column:1/-1}
+.wa-count .bar i{background:var(--pagato)}
+.chk{display:flex;gap:12px;align-items:center;font-weight:600;min-height:48px;cursor:pointer}
+.chk input{width:24px;height:24px;accent-color:var(--notte);flex:0 0 auto;margin:0}
+.wa-card .row{gap:10px;flex-wrap:wrap}
