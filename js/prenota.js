@@ -37,7 +37,7 @@ function normalize(bus,trip){
   return tpl.rows.map(r=>({cells:r.map(c=>typeof c==='number'?{type:'seat',id:String(c),label:String(c),status:'available'}:{type:c})}));
 }
 
-const S={trips:[],trip:null,rows:[],booked:new Set(),sel:[],max:0,stops:[],step:1,form:{nome:'',cognome:'',telefono:'',email:'',note:'',fermata:''},token:0,busName:''};
+const S={trips:[],trip:null,rows:[],booked:new Set(),sel:[],max:0,stops:[],step:1,form:{nome:'',cognome:'',telefono:'',email:'',note:'',fermata:'',waGite:false},token:0,busName:''};
 
 function setStep(n){S.step=n;stepper.querySelectorAll('li').forEach(li=>{if(Number(li.dataset.s)<=n)li.dataset.on='';else delete li.dataset.on});window.scrollTo({top:0,behavior:'smooth'})}
 function bar(html){let b=$('#bookBar');if(!html){if(b)b.remove();document.body.classList.remove('has-bar');return}if(!b){b=document.createElement('div');b.id='bookBar';b.className='bar';document.body.appendChild(b)}b.innerHTML=html;document.body.classList.add('has-bar')}
@@ -155,14 +155,15 @@ function viewData(){
     </fieldset>
     <label class="field">E-mail <small>(facoltativa)</small><input name="email" type="email" autocomplete="email" value="${esc(f.email)}"></label>
     <label class="field">Note <small>(facoltative: esigenze, bambini, posti vicini…)</small><textarea name="note" rows="3">${esc(f.note)}</textarea></label>
+    <label style="display:flex;gap:12px;align-items:flex-start;font-weight:500;line-height:1.45;cursor:pointer"><input type="checkbox" name="waGite" ${f.waGite?'checked':''} style="width:22px;height:22px;margin:2px 0 0;flex:0 0 auto;accent-color:#FFB547"><span>Voglio ricevere su WhatsApp le nuove gite di DELGROSSO Viaggi. <small class="muted">Facoltativo: per smettere basta rispondere STOP.</small></span></label>
     <p class="err" id="dataErr" hidden></p>
     <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn btn-chiaro" type="button" data-a="back1">Indietro</button><button class="btn btn-oro" type="submit" style="flex:1">Rivedi e conferma</button></div>
-    <p class="muted small">I dati servono solo per gestire la prenotazione.</p>
+    <p class="muted small">I dati servono per gestire la prenotazione. Le nuove gite te le scriviamo solo se spunti la casella qui sopra.</p>
    </form></div>
    <aside class="card summary stack">${miniSum()}</aside></div>`;
 }
 const miniSum=()=>`<h2 style="font-size:1.25rem">Riepilogo</h2><div><div class="sum-line"><span>Posti</span><b>${S.sel.slice().sort((a,b)=>a-b).join(', ')}</b></div><div class="sum-line"><span>Persone</span><b>${S.sel.length}</b></div>${S.form.fermata?`<div class="sum-line"><span>Fermata</span><b>${esc(nice(S.form.fermata))}</b></div>`:''}</div><div class="sum-total">${eur(total())}</div>`;
-function readForm(){const fm=$('#dataForm');if(!fm)return;const d=new FormData(fm);['nome','cognome','telefono','email','note'].forEach(k=>S.form[k]=String(d.get(k)||'').trim())}
+function readForm(){const fm=$('#dataForm');if(!fm)return;const d=new FormData(fm);['nome','cognome','telefono','email','note'].forEach(k=>S.form[k]=String(d.get(k)||'').trim());S.form.waGite=d.get('waGite')!=null}
 function checkData(){
   readForm();const f=S.form,err=$('#dataErr');
   const bad=!f.nome?'Scrivi il nome.':!f.cognome?'Scrivi il cognome.':String(f.telefono).replace(/\D/g,'').length<9?'Scrivi un numero di telefono valido.':!f.fermata&&S.stops.length?'Scegli la fermata da cui sali.':f.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email)?'L’e-mail non sembra corretta (puoi anche lasciarla vuota).':'';
@@ -205,6 +206,7 @@ async function send(){
     btn.textContent='Registro la prenotazione…';requested=true;
     const result=await createGestionaleBooking({viaggioId:id,nome:f.nome,cognome:f.cognome,telefono:f.telefono,email:f.email||null,note:f.note,posti:seats,fermataPartenza:f.fermata});
     if(!result||!result.success){requested=false;throw new Error((result&&result.error)||'Prenotazione non accettata')}
+    if(f.waGite)saveWaConsent(result);
     done(result,t,seats);
   }catch(e){
     console.error(e);sending=false;
@@ -214,6 +216,16 @@ async function send(){
     }else{err.textContent=(e&&e.message)||'Non è stato possibile completare la prenotazione. Riprova.';btn.disabled=false;btn.textContent='Conferma la prenotazione'}
     err.hidden=false;
   }
+}
+
+/* casella «nuove gite su WhatsApp»: registra il sì nel gestionale (serve il token della prenotazione appena fatta).
+   Se non riesce, la prenotazione resta valida: nessun messaggio all'utente. */
+function saveWaConsent(result){
+  const bookingId=String(result&&result.id||'').trim(),token=String(result&&result.token||'').trim();
+  if(!bookingId||!token)return;
+  fetch('https://chkuayhbmitdmzmmvona.supabase.co/rest/v1/rpc/dg_public_whatsapp_consenso_v1',{method:'POST',
+    headers:{apikey:'sb_publishable_H29K1BV5ZE1rT8xo0PIzVA_wF6zC7je','Content-Type':'application/json','Accept':'application/json'},
+    body:JSON.stringify({p_booking_id:bookingId,p_token:token}),cache:'no-store',keepalive:true}).catch(e=>console.warn('Consenso WhatsApp non registrato',e));
 }
 
 /* ---------- fatto: codice, PDF, acconto ---------- */

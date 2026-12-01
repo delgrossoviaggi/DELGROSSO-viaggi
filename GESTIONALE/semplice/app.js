@@ -4,7 +4,7 @@
  * - Ogni scrittura passa dalle funzioni già usate dal gestionale (RLS + controlli lato server):
  *   dg_register_payment, dg_save_booking_v13, dg_generate_confirmation, dg_transfer_cash,
  *   dg_close_cash_day_v2, dg_delete_payment, insert economia_movimenti (spese).
- * - Nessun messaggio automatico ai clienti.
+ * - Nessun messaggio automatico ai clienti: «Avvisa i clienti» apre WhatsApp, l'operatore preme invia.
  */
 (function(){
 'use strict';
@@ -37,9 +37,11 @@ function ticketHtml(t,big){
   <span class="tb"><span class="t">${esc(titleCase(tripLabel(t)))}${t.bis_parent_id?' <span class="tag warn">bus '+esc(t.bis_numero||2)+'</span>':''}</span>
   ${from||to?`<span class="route">${esc(from||'Partenza')} ${SVG(IC.arrow)} ${esc(to||'')}</span>`:''}
   <span class="bar ${pct>=100?'full':''}"><i style="width:${pct}%"></i></span>
-  <span class="foot"><span>${st.pax} su ${st.cap} posti${t.autobus_id?'':' <span class="tag bad">bus da assegnare</span>'}</span>${st.res>0?`<span>da incassare <b class="money-due">${eur(st.res)}</b></span>`:'<span class="money-ok">tutto incassato</span>'}</span></span>`;
+  <span class="foot"><span>${st.pax} su ${st.cap} posti${hasBus(t)?'':' <span class="tag bad">bus da assegnare</span>'}</span>${st.res>0?`<span>da incassare <b class="money-due">${eur(st.res)}</b></span>`:'<span class="money-ok">tutto incassato</span>'}</span></span>`;
 }
 const active=b=>!/annull|cancel|eliminat/i.test(String(b&&b.stato||''));
+/* bus della flotta oppure autobus esterno (di un collega) con la sua piantina */
+const hasBus=t=>!!t.autobus_id||(S.extLayouts||[]).some(x=>x.viaggio_id===t.id);
 const residuo=b=>Math.max(0,r2(num(b.totale)-num(b.pagato)));
 const nameOf=b=>String(b.cliente_nome||b.cliente||'Cliente').trim();
 const seatsOf=b=>String(b.posti_selezionati||'').split(/[,;\s]+/).map(s=>s.trim()).filter(s=>/^[1-9]\d{0,3}$/.test(s));
@@ -195,7 +197,7 @@ const ICONS={
   altro:'<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>'
 };
 const TABS=[['oggi','Oggi'],['viaggi','Viaggi'],['prenota','Prenota'],['incassi','Incassi'],['cassa','Cassa'],['altro','Altro']];
-const TITLES={oggi:'Oggi',viaggi:'Viaggi',viaggio:'Viaggio',prenota:'Nuova prenotazione',incassi:'Saldi a bordo',cassa:'La mia cassa',altro:'Altro',clienti:'Clienti',flotta:'Flotta',conti:'Contabilità',agenda:'Agenda',presenze:'Presenze a bordo',notifiche:'Avvisi',noleggi:'Noleggi',preventivi:'Preventivi',riepilogo:'Riepilogo viaggio',economia:'Spese',documenti:'Documenti'};
+const TITLES={oggi:'Oggi',viaggi:'Viaggi',viaggio:'Viaggio',prenota:'Nuova prenotazione',incassi:'Saldi a bordo',cassa:'La mia cassa',altro:'Altro',clienti:'Clienti',flotta:'Flotta',conti:'Contabilità',agenda:'Agenda',presenze:'Presenze a bordo',notifiche:'Avvisi',noleggi:'Noleggi',preventivi:'Preventivi',riepilogo:'Riepilogo viaggio',economia:'Spese',documenti:'Documenti',avvisa:'Avvisa i clienti'};
 
 function render(){
   const app=$('#app');
@@ -204,12 +206,12 @@ function render(){
   let body='';
   if(S.error)body+=`<div class="err">${esc(S.error)} <button class="link" data-act="reload">Riprova</button></div>`;
   if(S.loading&&!S.trips.length)body+='<div class="empty">Carico i dati…</div>';
-  else body+=({oggi:viewOggi,viaggi:viewViaggi,viaggio:viewViaggio,prenota:viewPrenota,incassi:viewIncassi,cassa:viewCassa,altro:viewAltro,clienti:viewClienti,flotta:viewFlotta,conti:viewConti,agenda:viewAgenda,notifiche:viewNotifiche,noleggi:viewNoleggi,preventivi:viewPreventivi,presenze:viewPresenze,riepilogo:viewRiepilogo,economia:viewEconomia,documenti:viewDocumenti}[view]||viewOggi)();
+  else body+=({oggi:viewOggi,viaggi:viewViaggi,viaggio:viewViaggio,prenota:viewPrenota,incassi:viewIncassi,cassa:viewCassa,altro:viewAltro,clienti:viewClienti,flotta:viewFlotta,conti:viewConti,agenda:viewAgenda,notifiche:viewNotifiche,noleggi:viewNoleggi,preventivi:viewPreventivi,presenze:viewPresenze,riepilogo:viewRiepilogo,economia:viewEconomia,documenti:viewDocumenti,avvisa:viewAvvisa}[view]||viewOggi)();
   app.innerHTML=`<div class="shell">
   <header class="top"><div class="id"><img class="logo" src="../delgrosso-logo-originale-bianco.png" alt="DELGROSSO Viaggi"><h1>${esc(TITLES[view])}</h1></div>
   <div class="tools"><button data-act="reload" aria-label="Aggiorna">${S.loading?'…':'↻'}</button><button class="switch" data-act="toWeb" aria-label="Passa alla versione web">${SVG(IC.swap)}<span class="l-lg">Versione web</span><span class="l-sm">Web</span></button></div></header>
   <main>${body}</main>
-  <nav class="nav" aria-label="Menu principale"><div class="in"><img class="rail-logo" src="../delgrosso-logo-originale-bianco.png" alt="DELGROSSO Viaggi">${TABS.map(([k,l])=>`<button data-tab="${k}" class="${S.tab===k||(k==='altro'&&['clienti','flotta','conti','agenda','notifiche','noleggi','preventivi','riepilogo','economia','documenti'].includes(S.tab))?'on':''}" aria-current="${S.tab===k?'page':'false'}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg>${l}</button>`).join('')}</div></nav>
+  <nav class="nav" aria-label="Menu principale"><div class="in"><img class="rail-logo" src="../delgrosso-logo-originale-bianco.png" alt="DELGROSSO Viaggi">${TABS.map(([k,l])=>`<button data-tab="${k}" class="${S.tab===k||(k==='altro'&&['clienti','flotta','conti','agenda','notifiche','noleggi','preventivi','riepilogo','economia','documenti','avvisa'].includes(S.tab))?'on':''}" aria-current="${S.tab===k?'page':'false'}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg>${l}</button>`).join('')}</div></nav>
   </div>`;
 }
 
@@ -283,7 +285,7 @@ function viewViaggio(){
   <div class="grid2"><button class="btn gold" data-act="goInc" data-id="${t.id}">Saldi a bordo</button><button class="btn" data-act="bookTrip" data-id="${t.id}">${SVG(IC.plus)} Prenota qui</button></div>
   ${group.length>1?`<div class="chips" role="group" aria-label="Bus di questo viaggio">${group.map(x=>`<button class="chip ${x.id===t.id?'on':''}" data-act="openTrip" data-id="${x.id}" aria-pressed="${x.id===t.id}"><b>Bus ${num(x.bis_numero)||1}</b>${tripStats(x).pax}/${num(x.posti_totali)}</button>`).join('')}</div>`:''}
   ${closed?`<div class="note okn">${SVG(IC.lock)} Viaggio chiuso il ${esc(dateShort(String(closed.chiusa_at||'').slice(0,10)))}${closed.chiusa_da_nome?' da '+esc(closed.chiusa_da_nome):''}: i posti non si possono più cambiare.</div>`:''}
-  ${t.autobus_id?'':`<div class="note">Nessun autobus assegnato: apri «Gestione viaggio» e tocca «Modifica viaggio» per sceglierlo.</div>`}
+  ${hasBus(t)?'':`<div class="note">Nessun autobus assegnato: apri «Gestione viaggio» e tocca «Modifica viaggio» per sceglierlo.</div>`}
   <h3 class="sec">Passeggeri</h3>
   <div class="actions">
    <button class="action" data-act="toggleMap" aria-pressed="${S.showMap}">${SVG(IC.seat)}${S.showMap?'Nascondi piantina':'Piantina posti'}</button>
@@ -305,7 +307,8 @@ function viewViaggio(){
   </div>
   <h3 class="sec">Sul sito</h3>
   <div class="sitebox ${!online?'off':soldOut?'sold':'on'}"><span class="st-line">${SVG(IC.globe)}<b>${!online?'Nascosto dal sito':soldOut?'SOLD OUT sul sito':'Visibile sul sito'}</b><span>${!online?'nessuno lo vede online':soldOut?'si vede, ma online non si prenota':'i clienti possono prenotare online'}</span></span>
-   <div class="grid2">${online?`<button class="btn light" data-act="site" data-v="OFFLINE" data-id="${t.id}">Togli dal sito</button>`:`<button class="btn" data-act="site" data-v="ONLINE" data-id="${t.id}">Metti sul sito</button>`}${soldOut?`<button class="btn" data-act="site" data-v="REOPEN" data-id="${t.id}">Riapri le vendite</button>`:`<button class="btn light" data-act="site" data-v="SOLD_OUT" data-id="${t.id}">Segna SOLD OUT</button>`}</div></div>`:''}
+   <div class="grid2">${online?`<button class="btn light" data-act="site" data-v="OFFLINE" data-id="${t.id}">Togli dal sito</button>`:`<button class="btn" data-act="site" data-v="ONLINE" data-id="${t.id}">Metti sul sito</button>`}${soldOut?`<button class="btn" data-act="site" data-v="REOPEN" data-id="${t.id}">Riapri le vendite</button>`:`<button class="btn light" data-act="site" data-v="SOLD_OUT" data-id="${t.id}">Segna SOLD OUT</button>`}</div>
+   ${online&&!soldOut&&st.free>0?`<button class="btn gold" data-act="waTrip" data-id="${t.id}">${SVG(IC.chat)}Avvisa i clienti su WhatsApp</button>`:''}</div>`:''}
   ${S.showMap?`<section class="card"><h2>Piantina · ${esc(busName(t.autobus_id)||'posti')}</h2>${seatMapHtml(t,{})}<span class="small muted">Tocca un posto occupato per aprire la prenotazione.</span></section>`:''}
   <input class="search" type="search" placeholder="Cerca passeggero, telefono o fermata" value="${esc(S.search)}" data-input="search" aria-label="Cerca passeggero">
   <p class="small muted" style="margin:0">${st.bs.length} prenotazioni: ${paid} pagate, ${st.bs.length-paid} devono ancora qualcosa. ${st.free} posti liberi.</p>`;
@@ -394,6 +397,7 @@ function viewPrenota(){
     <label class="f">Nome e cognome<input id="bkNome" data-input="bkNome" autocomplete="off" value="${esc(B.nome)}"></label>
     <label class="f">Telefono<input id="bkTel" data-input="bkTel" type="tel" inputmode="tel" value="${esc(B.tel)}"></label>
     ${sugg.length?`<div class="small muted">Clienti già registrati:</div>${sugg.map((c,i)=>`<button class="chip" style="text-align:left" data-act="pickCust" data-n="${esc(c.n)}" data-t="${esc(c.t)}">${esc(c.n)}${c.t?' · '+esc(c.t):''}</button>`).join('')}`:''}
+    <label class="chk"><input type="checkbox" data-input="bkWa" ${B.waOk?'checked':''}><span>Vuole ricevere le nuove gite su WhatsApp</span></label>
     </section><button class="btn" data-act="bkNext">Avanti</button>`;
   }else if(B.step===2){
     const ups=upcoming().filter(t=>tripStats(t).free>0||t.id===B.tripId);
@@ -467,10 +471,10 @@ function seatMapHtml(t,opts){
 
 /* ----- Altro, Clienti, Flotta ----- */
 function viewAltro(){
-  const ico={economia:IC.receipt,documenti:IC.folder,riepilogo:IC.coins,clienti:IC.user,conti:IC.chart,agenda:IC.cal,noleggi:IC.van,preventivi:IC.doc,notifiche:IC.bell,flotta:IC.bus};
+  const ico={avvisa:IC.chat,economia:IC.receipt,documenti:IC.folder,riepilogo:IC.coins,clienti:IC.user,conti:IC.chart,agenda:IC.cal,noleggi:IC.van,preventivi:IC.doc,notifiche:IC.bell,flotta:IC.bus};
   const it=(k,t,d)=>`<button class="tile" data-tab="${k}">${SVG(ico[k])}<span class="tt">${t}</span><span class="td">${d}</span></button>`;
   return `<h3 class="sec">Soldi</h3><div class="tiles">${it('riepilogo','Riepilogo viaggio','Chi ha saldato, chi ha l’acconto, chi deve ancora pagare. Con PDF')}${it('conti','Contabilità','Nicola, Raffaele, compenso, guadagno per viaggio')}${it('economia','Spese ed entrate','Pedaggi, parcheggi, pranzi, compensi, con la foto della ricevuta')}</div>
-  <h3 class="sec">Clienti e lavori</h3><div class="tiles">${it('clienti','Clienti','Cerca un cliente: viaggi fatti, pagamenti, telefono')}${it('preventivi','Preventivi','Richieste dal sito e dal gestionale')}${it('noleggi','Noleggi','Noleggi bus con prezzi e pagamenti')}</div>
+  <h3 class="sec">Clienti e lavori</h3><div class="tiles">${it('avvisa','Avvisa i clienti','Manda le nuove gite su WhatsApp, un cliente alla volta')}${it('clienti','Clienti','Cerca un cliente: viaggi fatti, pagamenti, telefono')}${it('preventivi','Preventivi','Richieste dal sito e dal gestionale')}${it('noleggi','Noleggi','Noleggi bus con prezzi e pagamenti')}</div>
   <h3 class="sec">Organizzazione</h3><div class="tiles">${it('agenda','Agenda','Appuntamenti, scadenze, promemoria')}${it('notifiche','Avvisi','Nuove prenotazioni e messaggi del sistema')}${it('flotta','Flotta','Stato dei bus, rifornimenti, lavori e scadenze')}${it('documenti','Documenti','Contratti, assicurazioni, libretti, fatture')}</div>
   <section class="card"><h2>Versione completa</h2><span class="muted small">Per le poche cose non ancora qui (piantine dei bus, statistiche, impostazioni) passa alla versione web.</span>
   <button class="btn ghost" data-act="toWeb">${SVG(IC.swap)}Passa alla versione web</button></section>
@@ -479,7 +483,7 @@ function viewAltro(){
 async function ensureAllBookings(){
   if(S.allBookings)return;
   const [bs,ts,ps]=await Promise.all([
-    get('prenotazioni',{select:'id,viaggio_id,cliente,cliente_nome,telefono,email,posti,totale,pagato,stato,posti_selezionati,fermata_partenza,created_at',order:'created_at.desc',limit:'5000'}),
+    get('prenotazioni',{select:'id,viaggio_id,cliente,cliente_nome,telefono,email,posti,totale,pagato,stato,posti_selezionati,fermata_partenza,created_at,riserva_aziendale',order:'created_at.desc',limit:'5000'}),
     get('viaggi',{select:'id,titolo,destinazione,data_partenza,bis_numero,bis_parent_id',limit:'2000'}),
     get('pagamenti',{select:'id,prenotazione_id,importo,tipo,metodo,data_pagamento,receipt_number,receipt_professional_path,receipt_professional_generated_at,incassato_da',order:'data_pagamento.asc',limit:'10000'})
   ]);
@@ -506,6 +510,7 @@ function viewCliente(g){
   <div class="hero"><div style="display:flex;flex-direction:column;gap:3px"><b style="font-size:18px">${esc(g.name)}</b><span class="small" style="color:#C9D6E6">${esc(g.tel||'senza telefono')} · ${bs.length} prenotazioni</span></div><span class="big-n">${eur(res)}</span></div>
   ${g.tel?`<div class="contacts"><a href="tel:${esc(phoneDigits(g.tel))}">Chiama</a>${wa?`<a href="https://wa.me/${wa}" target="_blank" rel="noopener">WhatsApp</a>`:''}</div>`:''}
   <div class="grid2"><div class="kpi"><span>Pagato in totale</span><b>${eur(paid)}</b></div><div class="kpi"><span>Deve ancora</span><b>${eur(res)}</b></div></div>
+  ${waClientCard(g)}
   ${bs.map(b=>{const t=trip(b.viaggio_id),pays=(S.allPays||[]).filter(p=>p.prenotazione_id===b.id);
     return `<section class="card"><div class="row"><b>${esc(tripLabel(t))} · ${esc(dateShort(t.data_partenza))}${t.bis_parent_id?' (bus '+esc(t.bis_numero||2)+')':''}</b>${!active(b)?'<span class="tag bad">Annullata</span>':residuo(b)<=0?'<span class="tag ok">Pagato</span>':`<span class="tag warn">Resta ${eur(residuo(b))}</span>`}</div>
     <span class="small muted">${num(b.posti)} posti${seatsOf(b).length?' · '+esc(seatsOf(b).join(', ')):''} · ${esc(b.fermata_partenza||'')} · totale ${eur(b.totale)}</span>
@@ -957,7 +962,7 @@ function rpTrips(){
 let rpPastLoading=false;const rpLoading=new Set();
 function rpLoadPast(){
   if(S.rpPast||rpPastLoading)return;rpPastLoading=true;
-  get('viaggi',{select:'id,titolo,destinazione,luogo_partenza,data_partenza,ora_partenza,posti_totali,autobus_id,bis_parent_id,bis_numero,stato',data_partenza:'lt.'+addDays(today(),-10),order:'data_partenza.desc',limit:'150'})
+  get('viaggi',{select:'id,titolo,destinazione,luogo_partenza,data_partenza,ora_partenza,posti_totali,autobus_id,bis_parent_id,bis_numero,stato',data_partenza:'lt.'+today(),order:'data_partenza.desc',limit:'150'})/* anche i viaggi archiviati da poco restano nel Riepilogo */
    .then(r=>{S.rpPast=(r||[]).filter(t=>!/annullat/i.test(String(t.stato||'')))}).catch(()=>{S.rpPast=[]}).finally(()=>{rpPastLoading=false;if(S.tab==='riepilogo')render()});
 }
 function rpBookings(t){
@@ -1830,19 +1835,145 @@ async function saveBooking(btn){
       try{await rpc('dg_register_payment',{p_booking_id:id,p_tipo:acc>=tot?'Saldo':'Acconto',p_importo:acc,p_metodo:'Contanti',p_data:today(),p_note:'Acconto alla prenotazione (gestionale semplice)'})}
       catch(e){warn='Prenotazione salvata, ma l’acconto NON è stato registrato ('+e.message+'). Registralo da Incassi.'}
     }
+    if(B.waOk&&telKey(B.tel)){
+      try{await rpc('dg_whatsapp_consenso',{p_telefono:B.tel.trim(),p_nome:B.nome.trim(),p_consenso:'si'});if(S.waData)S.waData.c.set(telKey(B.tel),{chiave:telKey(B.tel),telefono:B.tel.trim(),nome:B.nome.trim(),consenso:'si',fonte:'gestionale'})}
+      catch(e){warn=warn||'Prenotazione salvata, ma il «sì» alle gite su WhatsApp non è stato registrato: segnalo dalla scheda del cliente.'}
+    }
     B.done={tripId:t.id,nome:B.nome.trim(),tel:B.tel,viaggio:tripLabel(t),data:dateShort(t.data_partenza),persone:B.persone,posti:seats.join(', '),fermata:B.fermata.trim(),totale:tot,acconto:warn.includes('acconto')?0:acc,warn};
     toast('Prenotazione salvata');await loadAll();
   });
+}
+
+/* ===== DG100 · Avvisa i clienti su WhatsApp =====
+   Nessun invio automatico: il gestionale prepara il messaggio, l'operatore apre WhatsApp e preme invia.
+   Si scrive per le gite solo a chi ha detto SÌ (dal sito o segnato qui); a chi ha detto NO mai più. */
+const SITE='https://www.delgrossoviaggi.it';
+const telKey=p=>{const d=phoneDigits(p);return d.length>=9?d.slice(-9):''};
+const waOk=wa=>/^\d{11,15}$/.test(wa);
+const whenIt=ts=>{const d=new Date(ts);if(isNaN(d))return '';const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Rome'}).format(d),hm=d.toLocaleTimeString('it-IT',{timeZone:'Europe/Rome',hour:'2-digit',minute:'2-digit'});return day===today()?'oggi alle '+hm:'il '+day.slice(8,10)+'/'+day.slice(5,7)};
+let waLoading=false;
+async function ensureWa(force){
+  if(S.waData&&!force)return;
+  await ensureAllBookings();
+  const since=new Date(Date.now()-365*864e5).toISOString();
+  const [cs,inv]=await Promise.all([
+    get('dg_whatsapp_contatti',{select:'chiave,telefono,nome,consenso,fonte,aggiornato_il',limit:'5000'}),
+    get('dg_whatsapp_invii',{select:'chiave,tipo,viaggio_id,inviato_il,inviato_da',inviato_il:'gte.'+since,order:'inviato_il.desc',limit:'10000'})
+  ]);
+  /* copia dell'archivio: loadAll lo azzera a ogni aggiornamento, qui serve stabile */
+  S.waData={c:new Map((cs||[]).map(x=>[x.chiave,x])),inv:inv||[],base:(S.allBookings||[]).slice(),trips:(S.allTrips||[]).slice()};
+}
+function waLazy(){if(S.waData||waLoading)return !!S.waData;waLoading=true;ensureWa().then(()=>{waLoading=false;render()}).catch(e=>{waLoading=false;S.error=e.message;render()});return false}
+function waClients(){
+  const m=new Map(),seen=new Set(),D=S.waData;
+  const tripOf=id=>D.trips.find(x=>x.id===id)||tripById(id)||{};
+  for(const b of [...S.bookings,...D.base]){
+    if(seen.has(b.id))continue;seen.add(b.id);
+    if(b.riserva_aziendale||/delgrosso/i.test(nameOf(b)))continue;
+    const k=telKey(b.telefono);if(!k)continue;
+    let g=m.get(k);if(!g){g={key:k,name:titleCase(nameOf(b)),tel:String(b.telefono||'').trim(),trips:new Set(),last:''};m.set(k,g)}
+    if(active(b)){g.trips.add(b.viaggio_id);const d=String(tripOf(b.viaggio_id).data_partenza||'');if(d>g.last)g.last=d}
+  }
+  for(const [k,c] of D.c)if(!m.has(k)&&c.telefono)m.set(k,{key:k,name:titleCase(c.nome||'Cliente'),tel:c.telefono,trips:new Set(),last:''});
+  return [...m.values()];
+}
+const waTrips=()=>upcoming().filter(t=>t.pubblicato==='SI'&&!/annull|cancel|sold\s*out/i.test(String(t.stato||''))&&tripStats(t).free>0).sort((a,b)=>String(a.data_partenza).localeCompare(String(b.data_partenza))||num(a.bis_numero)-num(b.bis_numero));
+const liberi=n=>n===1?'1 libero':n+' liberi';
+const hhmm=v=>String(v||'').slice(0,5).replace(/^0(?=\d)/,'');
+function waTripLine(t){
+  const st=S.stops.filter(s=>s.viaggio_id===t.id&&s.attiva!==false).sort((a,b)=>num(a.ordine)-num(b.ordine));
+  const timed=st.filter(s=>s.orario);
+  if(timed.length)return '🕔 Partenza: '+timed.map(s=>titleCase(s.nome)+' ore '+hhmm(s.orario)).join(' · ');
+  const names=(st.length?st.map(s=>s.nome):String(t.luogo_partenza||'').split(/\s*[|]\s*|\s+-\s*|\s*-\s+/)).map(x=>titleCase(String(x).trim())).filter(Boolean);
+  return '🕔 Partenza'+(t.ora_partenza&&hhmm(t.ora_partenza)!=='0:00'?' ore '+hhmm(t.ora_partenza):'')+(names.length?' da '+names.join(', '):'');
+}
+function waTemplate(mode,t){
+  const who=(me&&me.nome)||'DELGROSSO Viaggi';
+  if(mode==='consenso')return 'Ciao {nome}! Sono '+who+' di DELGROSSO Viaggi 🚌\nTi va di ricevere qui su WhatsApp le nostre prossime gite?\nRispondi SÌ e ti avvisiamo quando apriamo nuove date. Se preferisci di no, rispondi NO e non ti scriveremo più.\nGrazie e a presto!';
+  if(!t)return '';
+  return 'Ciao {nome}! Sono '+who+' di DELGROSSO Viaggi 🚌\n\n📍 '+titleCase(tripLabel(t))+' – '+dateLong(t.data_partenza)+'\n'+waTripLine(t)+'\n💶 '+eur(t.prezzo)+' a persona · ancora '+(tripStats(t).free===1?'1 posto libero':tripStats(t).free+' posti liberi')+'\n\nInfo e prenotazioni: '+SITE+'/viaggio.html?id='+t.id+'\n\nSe non vuoi più ricevere questi messaggi rispondi STOP.';
+}
+function waState(){return S.wa||(S.wa={mode:'gita',tripId:null,text:{gita:null,consenso:null},q:'',more:false})}
+function waText(){const W=waState();return W.text[W.mode]!=null?W.text[W.mode]:waTemplate(W.mode,W.mode==='gita'?tripById(W.tripId):null)}
+const waMsg=(c,text)=>text.replace(/\{nome\}/g,c.name==='Cliente'?'':c.name).replace(/Ciao\s+!/,'Ciao!');
+const waHref=(c,text)=>'https://wa.me/'+waNumber(c.tel)+'?text='+encodeURIComponent(waMsg(c,text));
+function waSentOf(c){const W=waState();return S.waData.inv.find(i=>i.chiave===c.key&&i.tipo===W.mode&&(W.mode==='consenso'||i.viaggio_id===W.tripId))}
+
+function viewAvvisa(){
+  if(!waLazy())return '<div class="empty">Carico i clienti…</div>';
+  const W=waState(),C=S.waData.c,all=waClients(),trips=waTrips(),gita=W.mode==='gita';
+  if(gita&&(!W.tripId||!trips.some(t=>t.id===W.tripId))){/* di partenza: la gita delle prossime 3 settimane con più posti liberi */const near=trips.filter(x=>x.data_partenza<=addDays(today(),21)),pool=near.length?near:trips;W.tripId=pool.length?pool.reduce((a,b)=>tripStats(b).free>tripStats(a).free?b:a).id:null;W.text.gita=null}
+  const t=gita?tripById(W.tripId):null,text=waText();
+  const nSi=all.filter(c=>(C.get(c.key)||{}).consenso==='si').length,nNo=all.filter(c=>(C.get(c.key)||{}).consenso==='no').length,nAsk=all.length-nSi-nNo;
+  let list;
+  if(gita){
+    const ids=new Set(t?busGroup(t).map(x=>x.id):[]),booked=new Set();
+    for(const b of [...S.bookings,...S.waData.base])if(ids.has(b.viaggio_id)&&active(b)){const k=telKey(b.telefono);if(k)booked.add(k)}
+    list=all.filter(c=>(C.get(c.key)||{}).consenso==='si'&&!booked.has(c.key));
+  }else list=all.filter(c=>!C.has(c.key));
+  const total=list.length,done=list.filter(waSentOf).length;
+  const q=fold(W.q),qd=phoneDigits(W.q);
+  list=list.filter(c=>!q||fold(c.name).includes(q)||(qd.length>=3&&phoneDigits(c.tel).includes(qd)));
+  list.sort((a,b)=>(!!waSentOf(a)-!!waSentOf(b))||(gita?0:String(b.last).localeCompare(String(a.last)))||a.name.localeCompare(b.name,'it'));
+  const shown=W.more?list:list.slice(0,40);
+  const row=c=>{const s=waSentOf(c),wa=waNumber(c.tel);
+    return `<div class="pax wa-row${s?' sent':''}"><div class="who"><b>${esc(c.name)}</b><span>${esc(c.tel)}${c.trips.size?' · '+c.trips.size+(c.trips.size===1?' viaggio':' viaggi'):''}${c.last?' · ultima gita '+esc(dateShort(c.last)):''}</span>${s?`<span class="sent-l">✓ ${gita?'Avvisato':'Chiesto'} ${esc(whenIt(s.inviato_il))}${s.inviato_da&&me&&s.inviato_da!==me.user_id?' da '+esc(opName(s.inviato_da)):''}</span>`:''}</div>
+    ${waOk(wa)?`<a class="wa-go${s?' again':''}" href="${esc(waHref(c,text))}" target="_blank" rel="noopener" data-wa="${c.key}">${SVG(IC.chat)}${s?'Di nuovo':'Invia'}</a>`:'<span class="tag bad">numero non valido</span>'}
+    ${gita?`<button class="link small wa-stop" data-act="waSet" data-v="no" data-id="${c.key}" data-tel="${esc(c.tel)}" data-n="${esc(c.name)}">Ha chiesto di non scrivergli più</button>`:`<div class="yn"><button data-act="waSet" data-v="si" data-id="${c.key}" data-tel="${esc(c.tel)}" data-n="${esc(c.name)}">Ha detto sì</button><button data-act="waSet" data-v="no" data-id="${c.key}" data-tel="${esc(c.tel)}" data-n="${esc(c.name)}">Ha detto no</button></div>`}</div>`};
+  let h=`<div class="pick" role="group" aria-label="Cosa vuoi mandare"><button class="${gita?'on':''}" data-act="waMode" data-v="gita" aria-pressed="${gita}">Manda una gita</button><button class="${gita?'':'on'}" data-act="waMode" data-v="consenso" aria-pressed="${!gita}">Chiedi il permesso</button></div>
+  <p class="small muted" style="margin:0">${nSi} ${nSi===1?'cliente ha':'clienti hanno'} detto sì · ${nNo} no · ${nAsk} ancora da chiedere</p>`;
+  if(gita){
+    if(!trips.length)return h+'<div class="empty">Nessuna gita sul sito con posti liberi in questo momento.</div>';
+    h+=`<label class="f">Gita da proporre<select data-input="waTrip">${trips.map(x=>`<option value="${x.id}" ${x.id===W.tripId?'selected':''}>${esc(dateShort(x.data_partenza))} · ${esc(titleCase(tripLabel(x)))}${busGroup(x).length>1?' (bus '+esc(num(x.bis_numero)||1)+')':''} · ${liberi(tripStats(x).free)}</option>`).join('')}</select></label>`;
+  }else h+=`<div class="note">Scrivi solo a chi ha già viaggiato con voi. Quando risponde, tocca «Ha detto sì» o «Ha detto no»: da quel momento lo trovi nella lista giusta.</div>`;
+  h+=`<details class="card wa-msg"${W.open?' open':''}><summary><b>Il messaggio</b><span class="small muted">${W.text[W.mode]!=null?'modificato da te · ':''}tocca per vederlo o cambiarlo</span></summary>
+  <label class="f"><span class="small muted">{nome} diventa il nome di ogni cliente</span><textarea data-input="waText" rows="${gita?11:6}">${esc(text)}</textarea></label>
+  ${W.text[W.mode]!=null?'<button class="link small" data-act="waReset">Rimetti il messaggio di partenza</button>':''}</details>`;
+  if(gita&&!nSi)return h+`<div class="empty">Nessun cliente ha ancora detto sì alle gite su WhatsApp.<br><button class="btn" style="margin-top:12px" data-act="waMode" data-v="consenso">Chiedi il permesso ai clienti</button></div>`;
+  h+=`<div class="wa-count"><b>${done} su ${total}</b> <span>${gita?'avvisati per questa gita':'a cui hai già chiesto'}</span><span class="bar ${total&&done>=total?'full':''}"><i style="width:${total?Math.round(done/total*100):0}%"></i></span></div>
+  <span class="small muted">Tocca «Invia»: si apre WhatsApp con il messaggio pronto, tu premi invia e torni qui. Mandali con calma, non tutti di fila: se in tanti segnalano il numero, WhatsApp può bloccarlo.</span>
+  <input class="search" type="search" data-input="waQ" value="${esc(W.q)}" placeholder="Cerca per nome o telefono" aria-label="Cerca cliente">
+  <div class="list2">${shown.map(row).join('')||`<div class="empty">${gita?(total?'Nessun cliente trovato.':'Tutti quelli che hanno detto sì sono già prenotati su questa gita.'):(total?'Nessun cliente trovato.':'Hai già una risposta da tutti i clienti.')}</div>`}</div>
+  ${list.length>shown.length?`<button class="btn light" data-act="waMore">Mostra tutti (${list.length})</button>`:''}`;
+  return h;
+}
+function waClientCard(g){
+  if(!/^\d{9}$/.test(g.key)||!waLazy())return '';
+  const c=S.waData.c.get(g.key),v=c&&c.consenso,attrs=`data-id="${g.key}" data-tel="${esc(g.tel)}" data-n="${esc(g.name)}"`;
+  return `<section class="card wa-card"><div class="row"><b>Nuove gite su WhatsApp</b><span class="tag ${v==='si'?'ok':v==='no'?'bad':'warn'}">${v==='si'?'Le vuole'+(c.fonte==='sito'?' (dal sito)':''):v==='no'?'Non scrivergli':'Non ancora chiesto'}</span></div>
+  <div class="grid2"><button class="btn light" data-act="waSet" data-v="si" ${attrs} ${v==='si'?'disabled':''}>Sì, le vuole</button><button class="btn light" data-act="waSet" data-v="no" ${attrs} ${v==='no'?'disabled':''}>Non scrivergli</button></div>
+  ${v?`<button class="link small" data-act="waSet" data-v="" ${attrs}>Togli la risposta</button>`:''}</section>`;
+}
+function waSet(a,sure){
+  const key=a.dataset.id,v=a.dataset.v||null,tel=a.dataset.tel,name=a.dataset.n;
+  /* dalla lista un «no» si conferma: il cliente sparisce dalle liste */
+  if(v==='no'&&!sure&&!a.closest('.wa-card')){
+    sheet(`<h3>Non scrivere più a ${esc(name)}?</h3><p style="margin:0">Non comparirà più nelle liste di «Avvisa i clienti». Puoi cambiarlo quando vuoi dalla sua scheda in Clienti.</p><button class="btn danger" id="wnOk">Sì, non scrivergli più</button><button class="btn light" id="wnNo">Annulla</button>`);
+    $('#wnNo').onclick=closeSheet;$('#wnOk').onclick=()=>{closeSheet();waSet(a,true)};return;
+  }
+  guard(a,async()=>{
+    await rpc('dg_whatsapp_consenso',{p_telefono:tel,p_nome:name,p_consenso:v});
+    if(S.waData){if(v)S.waData.c.set(key,{chiave:key,telefono:tel,nome:name,consenso:v,fonte:'gestionale'});else S.waData.c.delete(key)}
+    toast(v==='si'?name+': vuole ricevere le gite':v==='no'?'A '+name+' non scriviamo più':'Risposta tolta');render();
+  });
+}
+function waOpened(a){
+  const W=waState(),c=waClients().find(x=>x.key===a.dataset.wa);if(!c)return;
+  a.href=waHref(c,waText());/* il testo può essere appena cambiato */
+  S.waData.inv.unshift({chiave:c.key,tipo:W.mode,viaggio_id:W.mode==='gita'?W.tripId:null,inviato_il:new Date().toISOString(),inviato_da:me&&me.user_id});
+  rpc('dg_whatsapp_registra_invio',{p_telefono:c.tel,p_tipo:W.mode,p_viaggio_id:W.mode==='gita'?W.tripId:null}).catch(e=>toast('WhatsApp aperto, ma non sono riuscito a segnarlo: '+e.message,true));
+  setTimeout(render,700);
 }
 
 /* ---------- eventi ---------- */
 document.addEventListener('click',e=>{
   const tab=e.target.closest('[data-tab]');
   if(tab&&!tab.closest('.login')){S.tab=tab.dataset.tab;S.clientKey=null;if(S.tab==='viaggi')S.tripId=null;if(S.tab==='prenota'&&S.book&&S.book.done)S.book=null;S.search='';render();window.scrollTo(0,0);return}
+  const wl=e.target.closest('a[data-wa]');if(wl){waOpened(wl);return}
   const a=e.target.closest('[data-act]');if(!a)return;
   const id=a.dataset.id,B=S.book;
   switch(a.dataset.act){
-    case 'reload':S.staticAt=0;S.eco=null;S.docs=null;S.fl=null;loadAll();break;
+    case 'reload':S.staticAt=0;S.eco=null;S.docs=null;S.fl=null;S.waData=null;loadAll();break;
     case 'goInc':S.tab='incassi';S.incTrip=id;render();window.scrollTo(0,0);break;
     case 'openTrip':S.tab='viaggi';S.tripId=id;S.search='';render();window.scrollTo(0,0);break;
     case 'backTrips':S.tripId=null;render();break;
@@ -1919,12 +2050,19 @@ document.addEventListener('click',e=>{
     case 'rentPay':rentalPaySheet(id);break;
     case 'quoteEdit':quoteSheet(id);break;
     case 'quotePdf':quotePdf(id);break;
+    case 'waTrip':{const W=waState();W.mode='gita';W.tripId=id;W.text.gita=null;W.q='';W.more=false;S.tab='avvisa';render();window.scrollTo(0,0);break}
+    case 'waMode':{const W=waState();W.mode=a.dataset.v;W.q='';W.more=false;render();window.scrollTo(0,0);break}
+    case 'waReset':{const W=waState();W.text[W.mode]=null;W.open=true;render();break}
+    case 'waMore':waState().more=true;render();break;
+    case 'waSet':waSet(a);break;
   }
 });
 document.addEventListener('input',e=>{
   const k=e.target.dataset&&e.target.dataset.input;if(!k)return;const v=e.target.value,B=S.book;
   if(k==='clientQ'){S.clientQ=v;const pos=e.target.selectionStart;render();const s=document.querySelector('[data-input="clientQ"]');if(s){s.focus();try{s.setSelectionRange(pos,pos)}catch{}}return}
   if(k==='incQ'||k==='rpQ'){S[k]=v;const pos=e.target.selectionStart;render();const el=document.querySelector('[data-input="'+k+'"]');if(el){el.focus();try{el.setSelectionRange(pos,pos)}catch{}}return}
+  if(k==='waQ'){waState().q=v;const pos=e.target.selectionStart;render();const s=document.querySelector('[data-input="waQ"]');if(s){s.focus();try{s.setSelectionRange(pos,pos)}catch{}}return}
+  if(k==='waText'){const W=waState();W.text[W.mode]=v;W.open=true;return}
   if(k==='docQ'){docQ=v;const pos=e.target.selectionStart;render();const s=document.querySelector('[data-input="docQ"]');if(s){s.focus();try{s.setSelectionRange(pos,pos)}catch{}}return}
   if(k==='search'){S.search=v;const pos=e.target.selectionStart;render();const s=document.querySelector('[data-input="search"]');if(s){s.focus();try{s.setSelectionRange(pos,pos)}catch{}}return}
   if(k==='bkNome'||k==='bkTel'){B[k==='bkNome'?'nome':'tel']=v;const pos=e.target.selectionStart;render();const s=document.querySelector(`[data-input="${k}"]`);if(s){s.focus();try{s.setSelectionRange(pos,pos)}catch{}}return}
@@ -1938,8 +2076,11 @@ document.addEventListener('change',e=>{
   if(k==='bkTrip'){S.book.tripId=e.target.value;S.book.totale=null;S.book.fermata='';render()}
   if(k==='rpTrip'){S.rpTrip=e.target.value;S.rpFilter='';S.rpQ='';render()}
   if(k==='ecoMonth'){ecoMonth=e.target.value;render()}
+  if(k==='waTrip'){const W=waState();W.tripId=e.target.value;W.text.gita=null;W.q='';W.more=false;render()}
+  if(k==='bkWa')S.book.waOk=e.target.checked;
   if(k==='bkTot'||k==='bkAccAltro')render();
 });
+document.addEventListener('toggle',e=>{const d=e.target;if(d&&d.matches&&d.matches('details.wa-msg'))waState().open=d.open},true);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&session&&me&&!busy)loadAll()});
 
 /* ---------- avvio ---------- */

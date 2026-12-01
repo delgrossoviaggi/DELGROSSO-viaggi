@@ -2367,7 +2367,7 @@ function renderControlRoom(){
   const sel=$('controlTripSelect');
   if(!sel)return;
   const current=sel.value;
-  const dashboardToday=typeof romeISODate==='function'?romeISODate():new Date().toISOString().slice(0,10); const trips=[...state.viaggi].sort((a,b)=>{const ad=String(a.data_partenza||''),bd=String(b.data_partenza||'');const ax=ad>=dashboardToday?0:1,bx=bd>=dashboardToday?0:1;return ax-bx||(ax===0?ad.localeCompare(bd):bd.localeCompare(ad));});
+  const dashboardToday=typeof romeISODate==='function'?romeISODate():new Date().toISOString().slice(0,10); /* DG101: i viaggi archiviati (a mano o in automatico dopo il passaggio delle quote) non compaiono nella Control Room */const trips=state.viaggi.filter(v=>!v.archiviato_at).sort((a,b)=>{const ad=String(a.data_partenza||''),bd=String(b.data_partenza||'');const ax=ad>=dashboardToday?0:1,bx=bd>=dashboardToday?0:1;return ax-bx||(ax===0?ad.localeCompare(bd):bd.localeCompare(ad));});
   sel.innerHTML=trips.map(v=>`<option value="${v.id}">${esc(v.titolo||v.destinazione||'Viaggio')} · ${dateIT(v.data_partenza)} · ${Number(v.posti_occupati||0)}/${Number(v.posti_totali||0)}</option>`).join('');
   if(current && trips.some(v=>v.id===current)) sel.value=current; else if(trips[0]) sel.value=trips[0].id;
   const v=trips.find(x=>x.id===sel.value);
