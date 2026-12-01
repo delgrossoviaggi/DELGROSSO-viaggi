@@ -962,7 +962,7 @@ function rpTrips(){
 let rpPastLoading=false;const rpLoading=new Set();
 function rpLoadPast(){
   if(S.rpPast||rpPastLoading)return;rpPastLoading=true;
-  get('viaggi',{select:'id,titolo,destinazione,luogo_partenza,data_partenza,ora_partenza,posti_totali,autobus_id,bis_parent_id,bis_numero,stato',data_partenza:'lt.'+addDays(today(),-10),order:'data_partenza.desc',limit:'150'})
+  get('viaggi',{select:'id,titolo,destinazione,luogo_partenza,data_partenza,ora_partenza,posti_totali,autobus_id,bis_parent_id,bis_numero,stato',data_partenza:'lt.'+today(),order:'data_partenza.desc',limit:'150'})/* anche i viaggi archiviati da poco restano nel Riepilogo */
    .then(r=>{S.rpPast=(r||[]).filter(t=>!/annullat/i.test(String(t.stato||'')))}).catch(()=>{S.rpPast=[]}).finally(()=>{rpPastLoading=false;if(S.tab==='riepilogo')render()});
 }
 function rpBookings(t){
