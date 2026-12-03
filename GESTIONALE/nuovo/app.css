@@ -509,3 +509,29 @@ button.cell{border:0;padding:0}
 
 [data-tema="scura"] .coach .body{fill:#E9EEF8}
 @media (min-width:700px){.scene.in-ticket{aspect-ratio:auto;height:clamp(160px,22vw,230px)}}
+
+/* WhatsApp con messaggio già scritto */
+.pax-line{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;margin-bottom:6px}
+.pax-line .pax{margin-bottom:0}
+.pax-line.has-wa{grid-template-columns:minmax(0,1fr) auto}
+.pax-wa{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:64px;padding:6px 8px;border-radius:14px;background:#E3F6EA;color:#0C6B3C;text-decoration:none;font-size:12px;font-weight:700;border:1px solid #BFE6CC}
+.pax-wa:hover{background:#D2F0DE}
+.pax-wa .ic{width:20px;height:20px}
+.btn.wa{background:#1FAF5A;color:#fff;width:100%;margin-top:4px}
+.btn.wa:hover{background:#17964C}
+.wa-preview{margin:8px 0 4px;background:var(--bianco);border:1px solid var(--linea);border-radius:var(--r1);padding:10px 12px}
+.wa-preview summary{cursor:pointer;color:var(--blu);font-weight:600}
+.wa-preview p{margin:8px 0 0;font-size:14.5px;white-space:normal}
+.todo li.with-wa{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:stretch;border-bottom:1px solid var(--linea-2)}
+.todo li.with-wa:last-child{border-bottom:0}
+.todo li.with-wa>a:first-child{border-bottom:0}
+.li-wa{display:grid;place-items:center;width:56px;color:#0C6B3C;background:#E3F6EA;text-decoration:none;border-left:1px solid var(--linea-2)}
+.li-wa:hover{background:#D2F0DE}
+[data-tema="scura"] .pax-wa,[data-tema="scura"] .li-wa{background:rgba(31,175,90,.16);color:#6EE7A2;border-color:rgba(31,175,90,.3)}
+@media (max-width:520px){
+  .pax{grid-template-columns:76px minmax(0,1fr) auto;gap:10px;padding:10px}
+  .pax-seats{max-width:76px;font-size:12.5px;padding:6px}
+  .pax-wa{min-width:52px;padding:6px 4px}
+  .pax-wa span{font-size:11px}
+  .pax-who b{white-space:nowrap}
+}

@@ -4,6 +4,7 @@ import { esc, eur, num, today, addDays, dateShort, plural, cap } from '../util.j
 import { ic, empty } from '../ui.js';
 import { swoosh, rideRow, nextTicket } from '../components.js';
 import { skyNow } from '../livrea.js';
+import { reminderText, waHref } from '../messaggi.js';
 
 export function render() {
   const t0 = today(), hour = Number(new Date().toLocaleTimeString('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit' }));
@@ -19,11 +20,11 @@ export function render() {
   const onSale = future.filter(t => isOnline(t) && !isSoldOut(t)).reduce((a, t) => a + groupStats([t]).free, 0);
   const due = groups.reduce((a, g) => a + groupStats(g.buses).res, 0);
 
-  const item = (href, title, lines) => `<li><a href="${href}"><b>${esc(title)}</b><span class="li-sub">${lines.map(l => `<span>${esc(l)}</span>`).join('')}</span>${ic('next', 'go')}</a></li>`;
+  const item = (href, title, lines, wa = '') => `<li class="${wa ? 'with-wa' : ''}"><a href="${href}"><b>${esc(title)}</b><span class="li-sub">${lines.map(l => `<span>${esc(l)}</span>`).join('')}</span>${ic('next', 'go')}</a>${wa ? `<a class="li-wa" href="${esc(wa)}" target="_blank" rel="noopener" aria-label="Scrivi su WhatsApp a ${esc(title)}">${ic('chat')}</a>` : ''}</li>`;
   const todo = [];
   if (scaduti.length) todo.push(`<section class="todo warn">
     <header><span class="badge">${ic('clock')}</span><div><h3>${plural(scaduti.length, 'prenotazione', 'prenotazioni')} senza acconto da più di 2 giorni</h3><p>Per regola i posti si possono svincolare: chiama il cliente o libera i posti.</p></div></header>
-    <ul>${scaduti.slice(0, 5).map(b => { const t = tripById(b.viaggio_id); return item(`#/viaggio/${t.id}?tab=passeggeri&f=scaduti`, nameOf(b), [tripName(t) + ' ' + dateShort(t.data_partenza), plural(num(b.posti), 'posto', 'posti'), 'da ' + accontoScaduto(b) + ' giorni']); }).join('')}</ul>
+    <ul>${scaduti.slice(0, 5).map(b => { const t = tripById(b.viaggio_id); return item(`#/viaggio/${t.id}?tab=passeggeri&f=scaduti`, nameOf(b), [tripName(t) + ' ' + dateShort(t.data_partenza), plural(num(b.posti), 'posto', 'posti'), 'da ' + accontoScaduto(b) + ' giorni'], waHref(b.telefono, reminderText(b))); }).join('')}</ul>
     ${scaduti.length > 5 ? `<p class="more">e altre ${scaduti.length - 5}</p>` : ''}</section>`);
   if (week.length) todo.push(`<section class="todo">
     <header><span class="badge">${ic('money')}</span><div><h3>Saldi delle partenze dei prossimi 7 giorni</h3><p>${eur(week.reduce((a, x) => a + x.st.res, 0))} ancora da incassare</p></div></header>

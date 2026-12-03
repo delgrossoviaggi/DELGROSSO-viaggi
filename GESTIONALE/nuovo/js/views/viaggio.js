@@ -5,6 +5,7 @@ import { fleetOf, S, tripById, busGroup, groupStats, tripStats, tripName, stopsO
 import { esc, eur, num, fold, dateLong, hhmm, plural, waNumber, telHref, whenIt, phoneDigits } from '../util.js';
 import { ic, empty, sheet } from '../ui.js';
 import { swoosh, routeLine, firstTime, stateOf, busTabs, scene, photoUrl, photoTag } from '../components.js';
+import { reminderText, waHref, needsReminder } from '../messaggi.js';
 
 const V = { id: '', q: '', f: 'tutti', tab: 'passeggeri' };
 const FILTERS = [['tutti', 'Tutti'], ['dapagare', 'Devono pagare'], ['acconto', 'Con acconto'], ['pagati', 'Pagati'], ['scaduti', 'Acconto scaduto']];
@@ -73,11 +74,12 @@ function passengers(t) {
     groups.get(label).push(b);
   }
   const row = b => { const ps = payState(b), seats = seatsOf(b), late = accontoScaduto(b);
-    return `<button class="pax" data-act="booking" data-id="${b.id}">
+    const wa = needsReminder(b) ? waHref(b.telefono, reminderText(b)) : '';
+    return `<div class="pax-line${wa ? ' has-wa' : ''}"><button class="pax" data-act="booking" data-id="${b.id}">
       <span class="pax-seats" aria-label="Posti ${esc(seats.join(', '))}">${seats.length ? esc(seats.slice(0, 4).join(' ')) + (seats.length > 4 ? ` <i>+${seats.length - 4}</i>` : '') : num(b.posti)}</span>
       <span class="pax-who"><b>${esc(nameOf(b))}</b><small>${plural(num(b.posti), 'persona', 'persone')}</small>${b.note ? `<small class="pax-note">${esc(String(b.note).slice(0, 70))}</small>` : ''}</span>
       <span class="pax-pay"><span class="chip ${ps.k}">${esc(late ? 'Acconto scaduto' : ps.t)}</span>${residuo(b) > 0 && !b.riserva_aziendale ? `<small>${eur(residuo(b))}</small>` : ''}</span>
-    </button>`; };
+    </button>${wa ? `<a class="pax-wa" href="${esc(wa)}" target="_blank" rel="noopener" aria-label="Scrivi a ${esc(nameOf(b))} su WhatsApp per ${num(b.pagato) > 0 ? 'il saldo' : 'l’acconto'}">${ic('chat')}<span>${num(b.pagato) > 0 ? 'Saldo' : 'Acconto'}</span></a>` : ''}</div>`; };
   const counts = Object.fromEntries(FILTERS.map(([k]) => { const f = V.f; V.f = k; const q = V.q; V.q = ''; const n = all.filter(matches).length; V.f = f; V.q = q; return [k, n]; }));
   return `<div class="toolbar">
       <label class="search">${ic('search')}<input type="search" data-input="q" value="${esc(V.q)}" placeholder="Nome, telefono o numero di posto" aria-label="Cerca passeggero"></label>
@@ -148,8 +150,10 @@ function bookingSheet(id) {
     </dl>
     <div class="row2">
       ${b.telefono ? `<a class="btn ghost" href="${esc(telHref(b.telefono))}">${ic('phone')} Chiama</a>` : ''}
-      ${/^\d{11,15}$/.test(wa) ? `<a class="btn ghost" href="https://wa.me/${wa}" target="_blank" rel="noopener">${ic('chat')} WhatsApp</a>` : ''}
+      ${/^\d{11,15}$/.test(wa) && !needsReminder(b) ? `<a class="btn ghost" href="https://wa.me/${wa}" target="_blank" rel="noopener">${ic('chat')} WhatsApp</a>` : ''}
     </div>
+    ${needsReminder(b) && waHref(b.telefono, '') ? `<a class="btn wa" href="${esc(waHref(b.telefono, reminderText(b)))}" target="_blank" rel="noopener">${ic('chat')} Ricorda ${num(b.pagato) > 0 ? 'il saldo' : 'l’acconto'} su WhatsApp</a>
+    <details class="wa-preview"><summary>Vedi il messaggio</summary><p>${esc(reminderText(b)).replace(/\n/g, '<br>')}</p></details>` : ''}
     <p class="note">Incassi e modifiche arrivano nella prossima fase del nuovo gestionale. Per ora falli dal gestionale attuale.</p>
     <a class="btn ghost" href="../semplice/index.html">${ic('old')} Apri il gestionale attuale</a>
   </div>`, { title: nameOf(b) });
