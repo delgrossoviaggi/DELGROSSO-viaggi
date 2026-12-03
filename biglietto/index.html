@@ -93,7 +93,7 @@ async function load() {
       <div class="tk-head"><small>${esc(title(d.nome))}</small><h1>${esc(trip(d.trip))}</h1><p class="tk-date">${esc(day(d.trip.data))}</p></div>
       <div class="cut" aria-hidden="true"><i></i><i></i></div>
       <div class="grid">
-        <div class="f wide"><small>Sali a</small><b>${esc(title(d.fermata) || 'Fermata da confermare')}</b>${punto ? `<span>${esc(punto)}</span>` : ''}
+        <div class="f wide"><small>Sali a</small><b>${esc(title(d.fermata) || 'Fermata da confermare')}</b>${punto ? `<span>${esc(punto === punto.toUpperCase() ? title(punto) : punto)}</span>` : ''}
           ${d.fermata ? `<a class="map" href="https://www.google.com/maps/search/?api=1&query=${mapQ}" target="_blank" rel="noopener">${IPIN} Apri in Google Maps</a>` : ''}</div>
         <div class="f"><small>Orario</small>${ora ? `<b class="big">${esc(ora)}</b>` : `<b>Da confermare</b><span>${part ? 'Partenza da ' + esc(title(d.prima)) + ' alle ' + esc(part) + ': l’orario della tua fermata te lo mandiamo nel promemoria' : 'Te lo mandiamo nel promemoria'}</span>`}</div>
         <div class="f"><small>${d.persone === 1 ? 'Posto' : 'Posti'}</small>${d.posti.length ? `<b class="seats">${esc(d.posti.join(' · '))}</b>` : '<b>Da assegnare</b>'}<span>${d.persone === 1 ? '1 persona' : d.persone + ' persone'}</span></div>
