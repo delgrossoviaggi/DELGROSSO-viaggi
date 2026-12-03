@@ -61,7 +61,7 @@ export function paesiBox(books, idx, V, waOf) {
   const row = x => `<li class="town${x.known ? '' : ' unk'}">
       <div class="t-head"><b>${esc(x.name)}</b><span><b>${x.pax}</b> ${x.pax === 1 ? 'passeggero' : 'passeggeri'}, ${pct(x.share)}</span></div>
       <span class="t-bar" aria-hidden="true"><i style="--w:${Math.max(2, Math.round(x.pax / max * 100))}%"></i></span>
-      <small>${plural(x.clienti, 'cliente', 'clienti')}${x.abituali ? `, ${x.abituali} ${x.abituali === 1 ? 'abituale' : 'abituali'}` : ''}${x.si ? `, ${x.si} con il sì ai messaggi` : ''}${x.dest.length ? `. Vanno soprattutto a ${x.dest.map(esc).join(' e ')}` : ''}.</small>
+      <small>${x.known && x.si ? `<button class="link-btn" data-act="cliTown" data-v="${esc(x.name)}">Avvisa i ${x.si} con il sì</button> ` : ''}${plural(x.clienti, 'cliente', 'clienti')}${x.abituali ? `, ${x.abituali} ${x.abituali === 1 ? 'abituale' : 'abituali'}` : ''}${x.si ? `, ${x.si} con il sì ai messaggi` : ''}${x.dest.length ? `. Vanno soprattutto a ${x.dest.map(esc).join(' e ')}` : ''}.</small>
     </li>`;
   return `<section class="card paesi">
     <div class="sec-row"><div><h3>Da dove vengono i clienti</h3><p class="muted">${plural(tot, 'passeggero', 'passeggeri')}, contati dal paese dove salgono.</p></div>${seg}</div>

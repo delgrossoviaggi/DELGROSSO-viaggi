@@ -9,6 +9,9 @@ import { firstTime, stateOf, destOf } from '../components.js';
 import { waitFor } from '../attesa.js';
 import { waitName } from '../data.js';
 import { dueSoon, scadState, fleetName } from './altro.js';
+import { messageSheet } from '../messaggio.js';
+import { sharedActions } from '../prenota.js';
+import { svincolaActions } from '../svincola.js';
 
 export function render() {
   const t0 = today(), hour = Number(new Date().toLocaleTimeString('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit' }));
@@ -29,7 +32,8 @@ export function render() {
   if (scaduti.length) todo.push(`<section class="todo warn">
     <header><span class="badge">${ic('clock')}</span><div><h3>${plural(scaduti.length, 'prenotazione', 'prenotazioni')} senza acconto da più di 2 giorni</h3><p>Per regola i posti si possono svincolare: chiama il cliente o libera i posti.</p></div></header>
     <ul>${scaduti.slice(0, 5).map(b => { const t = tripById(b.viaggio_id); return item(`#/viaggio/${t.id}?tab=passeggeri&f=scaduti`, nameOf(b), [tripName(t) + ' ' + dateShort(t.data_partenza), plural(num(b.posti), 'posto', 'posti'), 'da ' + accontoScaduto(b) + ' giorni'], waHref(b.telefono, reminderText(b)), b.id); }).join('')}</ul>
-    ${scaduti.length > 5 ? `<p class="more">e altre ${scaduti.length - 5}</p>` : ''}</section>`);
+    ${scaduti.length > 5 ? `<p class="more">e altre ${scaduti.length - 5}</p>` : ''}
+    <div class="todo-acts"><button class="btn ghost small" data-act="svincola">${ic('seat')} Libera i posti (${plural(scaduti.reduce((a, b) => a + num(b.posti), 0), 'posto', 'posti')})</button></div></section>`);
   if (week.length) todo.push(`<section class="todo">
     <header><span class="badge">${ic('money')}</span><div><h3>Saldi delle partenze dei prossimi 7 giorni</h3><p>${eur(week.reduce((a, x) => a + x.st.res, 0))} ancora da incassare</p></div></header>
     <ul>${week.map(({ g, st }) => { const n = g.buses.flatMap(t => S.bookings.filter(b => b.viaggio_id === t.id && residuo(b) > 0 && !b.riserva_aziendale && !/annull/i.test(b.stato || ''))).length; return item(`#/viaggio/${g.main.id}?tab=passeggeri&f=dapagare`, tripName(g.main) + ' ' + dateShort(g.main.data_partenza), [eur(st.res), plural(n, 'cliente', 'clienti')]); }).join('')}</ul></section>`);
@@ -76,6 +80,7 @@ export function render() {
           <div><small>Da incassare sulle partenze</small><b>${eur(due)}</b></div>
           <div><small>Posti in vendita sul sito</small><b>${onSale}</b></div>
         </div>
+        <button class="btn hero-btn" data-act="daMsg">${ic('chat')} Prenota da un messaggio WhatsApp</button>
       </div>
     </section>
     <div class="oggi-grid">
@@ -107,6 +112,9 @@ function flapBoard(groups) {
   return `<div class="flapboard"><div class="flap-head" aria-hidden="true"><span>Giorno</span><span>Ora</span><span>Destinazione</span><span>Posti</span><span>Stato</span></div>${rows || '<p class="board-empty">Nessuna partenza.</p>'}</div>`;
 }
 export const actions = {
+  ...sharedActions,
+  ...svincolaActions,
+  daMsg() { messageSheet(); },
   vista(el, ctx) { V.view = el.dataset.v; try { localStorage.setItem('dg-nuovo-vista', V.view); } catch {} ctx.render(); }
 };
 export function log(el, ctx) {

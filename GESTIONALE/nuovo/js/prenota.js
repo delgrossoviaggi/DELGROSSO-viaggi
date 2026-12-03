@@ -38,7 +38,7 @@ export function newBooking(tid, preset = {}) {
   const free = tripStats(t).free;
   if (free <= 0) return toast('Questo bus è pieno: metti il cliente in lista d’attesa.', true);
   const pax = Math.max(1, Math.min(free, num(preset.pax) || 1));
-  B = { tid, nome: preset.nome || '', tel: preset.tel || '', pax, stop: '', seats: preset.seats && preset.seats.length ? preset.seats.map(String) : autoSeats(t, pax), totEdit: '', acc: 'nessuno', accAltro: '', met: 'Contanti', note: '', wa: false };
+  B = { tid, nome: preset.nome || '', tel: preset.tel || '', pax, stop: preset.stop || '', seats: preset.seats && preset.seats.length ? preset.seats.map(String) : autoSeats(t, pax), totEdit: '', acc: 'nessuno', accAltro: '', met: 'Contanti', note: preset.note || '', wa: false };
   if (preset.seats && preset.seats.length) B.pax = preset.seats.length;
   if (!CLIENTI) get('clienti', { select: 'nome,cognome,telefono', limit: '5000' }).then(r => { CLIENTI = r || []; }).catch(() => { CLIENTI = []; });
   drawBooking();

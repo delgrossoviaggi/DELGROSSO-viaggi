@@ -11,6 +11,8 @@ const METODI = ['Contanti', 'Bonifico', 'POS'];
 const raw = b => String(b.cliente_nome || b.cliente || 'Cliente').trim();
 const body = (b, over = {}) => ({ viaggio_id: b.viaggio_id, fermata_partenza: b.fermata_partenza || 'Non indicata', giorni_acconto: num(b.giorni_acconto) || 2, cliente: raw(b), cliente_nome: raw(b), telefono: b.telefono || null, email: b.email || null, posti: num(b.posti) || 1, totale: num(b.totale), stato: b.stato || 'In attesa acconto', note: b.note || null, ...over });
 const find = id => S.bookings.find(x => x.id === id);
+/* annulla una prenotazione: i posti tornano liberi, i pagamenti restano registrati */
+export const cancelBooking = b => rpc('dg_save_booking_v13', { p_id: b.id, p_seats: [], p_data: body(b, { stato: 'Annullata' }) });
 const back = id => `<button class="btn ghost" data-act="booking" data-id="${id}">Indietro</button>`;
 const dayIt = () => new Date().toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Rome' });
 async function busy(el, label, fn) { el.disabled = true; const t = el.textContent; el.textContent = label; try { await fn(); } catch (e) { el.disabled = false; el.textContent = t; toast(e.message, true); } }
