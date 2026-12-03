@@ -3,7 +3,7 @@
    Stesse funzioni del gestionale attuale: dg_save_trip_v14, dg_set_trip_online_state, dg_open_trip_bis_v1,
    dg_reseat_bookings_multibus_v2, dg_reserve_company_seats, dg_trip_closure_preview_v1, dg_close_trip_v1,
    dg26_annulla_viaggio_e_prenotazioni_v1. */
-import { S, tripById, tripName, tripStats, busGroup, busNo, bookingsOf, nameOf, seatsOf, layoutFor, seatId, seatUsable, seatOwner, isOnline, isSoldOut, isClosed } from './data.js';
+import { S, tripById, tripName, tripStats, busGroup, busNo, bookingsOf, nameOf, seatsOf, layoutFor, seatId, seatUsable, seatOwner, isOnline, isSoldOut, isClosed, splitStops, needsBus, paceWords } from './data.js';
 import { API, rpc, patch, upload } from './api.js';
 import { esc, eur, num, r2, today, uuid, plural, dateShort, titleCase, hhmm } from './util.js';
 import { ic, sheet, closeSheet, toast } from './ui.js';
@@ -15,13 +15,14 @@ async function busy(el, label, fn) { if (el) { el.disabled = true; el.dataset.t 
 
 /* pulsanti nella scheda del viaggio */
 export function manageCard(t) {
-  const g = busGroup(t), closed = isClosed(t), on = isOnline(t), so = isSoldOut(t);
+  const g = busGroup(t), closed = isClosed(t), on = isOnline(t), so = isSoldOut(t), hot = needsBus(g);
   return `<section class="card gv"><div class="sec-row"><h3>Gestione del viaggio</h3><span class="chip ${closed ? '' : on ? (so ? 'part' : 'ok') : 'none'}">${closed ? 'chiuso' : on ? (so ? 'sul sito, sold out' : 'sul sito') : 'non sul sito'}</span></div>
+    ${hot && !closed ? `<p class="note hot-n">${ic('bus')} <span><b>Conviene aprire il bus ${hot.next}.</b> ${esc(paceWords(hot).charAt(0).toUpperCase() + paceWords(hot).slice(1))}.</span></p>` : ''}
     ${closed ? '<p class="muted">Il viaggio è chiuso: il riepilogo è salvato e i posti non si cambiano più.</p>' : `<div class="manage-grid">
       <button class="mg" data-act="gvEdit">${ic('edit')}<span>Modifica viaggio e fermate</span></button>
       <button class="mg" data-act="gvSite">${ic('globe')}<span>Sul sito</span></button>
       <button class="mg" data-act="gvPoster">${ic('doc')}<span>Locandina sul sito</span></button>
-      <button class="mg" data-act="gvBis">${ic('bus')}<span>Apri il bus ${g.length + 1} (BIS)</span></button>
+      <button class="mg${hot ? ' hot' : ''}" data-act="gvBis">${ic('bus')}<span>Apri il bus ${g.length + 1} (BIS)</span></button>
       ${g.length > 1 ? `<button class="mg" data-act="gvMulti">${ic('swap')}<span>Sposta passeggeri su un altro bus</span></button>` : ''}
       <button class="mg" data-act="gvReserve">${ic('seat')}<span>Posti DELGROSSO</span></button>
       <button class="mg" data-act="gvClose">${ic('check')}<span>Chiudi il viaggio</span></button>
@@ -35,8 +36,9 @@ const F = { stops: [] };
 export function tripForm(id) {
   const t = id ? tripById(id) : null;
   const rows = t ? S.stops.filter(s => s.viaggio_id === t.id && s.attiva !== false).sort((a, b) => num(a.ordine) - num(b.ordine)) : [];
-  F.stops = rows.length ? rows.map(s => ({ nome: s.nome, orario: String(s.orario || '').slice(0, 5), punto: s.punto_incontro || '' }))
-    : t ? String(t.luogo_partenza || '').split(/\s*[|]\s*|\s+-\s*|\s*-\s+/).map(x => x.trim()).filter(Boolean).map(n => ({ nome: n, orario: '', punto: '' }))
+  F.split = rows.some(s => splitStops(s.nome).length > 1);
+  F.stops = rows.length ? rows.flatMap(s => splitStops(s.nome).map((n, k) => ({ nome: n, orario: k ? '' : String(s.orario || '').slice(0, 5), punto: k ? '' : s.punto_incontro || '' })))
+    : t ? splitStops(t.luogo_partenza).map(n => ({ nome: n, orario: '', punto: '' }))
       : ['San Severo', 'Apricena', 'San Nicandro Garganico'].map(n => ({ nome: n, orario: '', punto: '' }));
   F.id = id || '';
   drawForm(t);
@@ -50,6 +52,7 @@ function drawForm(t) {
     <label class="field">Autobus<select id="tfBus"><option value="">Da assegnare</option>${S.fleet.map(f => `<option value="${f.id}" ${t && t.autobus_id === f.id ? 'selected' : ''}>${esc(fleetName(f))}${f.posti ? ', ' + num(f.posti) + ' posti' : ''}</option>`).join('')}</select></label>
     <p class="note warn-n" id="tfBusNote" ${t && busyNote(t.autobus_id, t.data_partenza, t.id) ? '' : 'hidden'}>${t ? esc(busyNote(t.autobus_id, t.data_partenza, t.id)) : ''}</p>
     <span class="field-l">Fermate, orari e punti d'incontro</span>
+    ${F.split ? '<p class="note">Le fermate erano scritte tutte in una riga: qui le vedi una per una. Se salvi, anche il sito le mostrerà separate.</p>' : ''}
     <div class="stops-ed">${F.stops.map((s, i) => `<div class="se-row"><span class="stop-no">${i + 1}</span><div class="se-f"><input data-se="nome" data-i="${i}" value="${esc(s.nome)}" placeholder="Fermata" aria-label="Fermata ${i + 1}" autocomplete="off"><div class="se-2"><input data-se="orario" data-i="${i}" type="time" value="${esc(s.orario)}" aria-label="Orario fermata ${i + 1}"><input data-se="punto" data-i="${i}" value="${esc(s.punto)}" placeholder="Punto d'incontro" aria-label="Punto d'incontro fermata ${i + 1}" autocomplete="off"></div></div>
       <div class="se-acts"><button data-act="seUp" data-i="${i}" aria-label="Sposta su" ${i ? '' : 'disabled'}>↑</button><button data-act="seDel" data-i="${i}" aria-label="Togli la fermata">${ic('close')}</button></div></div>`).join('')}</div>
     <button class="btn ghost small add-scad" data-act="seAdd">${ic('plus')} Aggiungi una fermata</button>

@@ -11,6 +11,7 @@ import * as soon from './views/prossimamente.js';
 import * as soldi from './views/soldi.js';
 import * as clienti from './views/clienti.js';
 import * as altro from './views/altro.js';
+import { openSearch } from './cerca.js';
 
 const ROUTES = { oggi, viaggi, viaggio, clienti, soldi, altro };
 /* aspetto: si prova dal menu dell'operatore, resta salvato su questo telefono o computer */
@@ -70,6 +71,7 @@ function shell(inner) {
         <a class="logo" href="#/oggi" aria-label="DELGROSSO Viaggi, vai a Oggi"><img class="logo-w" src="img/logo-bianco.png" alt="DELGROSSO Viaggi"><img class="logo-b" src="img/logo-blu.png" alt=""></a>
         <nav class="topnav" aria-label="Menu">${NAV.map(link).join('')}</nav>
         <div class="appbar-tools">
+          <button class="icon-btn" data-act="cerca" aria-label="Cerca in tutto il gestionale" title="Cerca (tasto /)">${ic('search')}</button>
           <button class="icon-btn" data-act="reload" aria-label="Aggiorna i dati">${ic('refresh', S.loading ? 'spin' : '')}</button>
           <details class="usermenu"><summary aria-label="Menu operatore"><span class="avatar">${esc((myName() || '?').slice(0, 1).toUpperCase())}</span><span class="uname">${esc(myName())}</span></summary>
             <div class="usermenu-box">
@@ -90,11 +92,11 @@ function draw(opts = {}) {
   if (state !== 'ready') { app.innerHTML = '<div class="boot"><img src="img/logo-bianco.png" alt="DELGROSSO Viaggi"><p>Carico il gestionale</p></div>'; return; }
   const view = ROUTES[ctx.route];
   const fe = opts.keepFocus || (document.activeElement && document.activeElement.dataset && document.activeElement.dataset.input ? document.activeElement : null);
-  const focus = fe ? { k: fe.dataset.input, pos: fe.selectionStart } : null;
+  const focus = fe ? { k: fe.dataset.input, dk: fe.dataset.k || '', pos: fe.selectionStart } : null;
   const body = !S.loadedAt && S.loading ? '<div class="boot inline"><p>Carico i dati</p></div>' : view.render(ctx.params, ctx);
   app.innerHTML = shell(body);
   document.title = (view.title || 'Gestionale') + ' · DELGROSSO';
-  if (focus) { const el = app.querySelector(`[data-input="${focus.k}"]`); if (el) { el.focus(); try { el.setSelectionRange(focus.pos, focus.pos); } catch {} } }
+  if (focus) { const el = app.querySelector(`[data-input="${focus.k}"]${focus.dk ? `[data-k="${focus.dk}"]` : ''}`); if (el) { el.focus(); try { el.setSelectionRange(focus.pos, focus.pos); } catch {} } }
 }
 
 function route() {
@@ -139,6 +141,7 @@ document.addEventListener('click', e => {
   const act = a.dataset.act;
   if (act === 'closeSheet') { closeSheet(); return; }
   if (act === 'reload') { refresh(true); return; }
+  if (act === 'cerca') { openSearch(); return; }
   if (act === 'tema') { setTema(a.dataset.v); draw(); toast('Aspetto: ' + a.textContent.trim()); return; }
   if (act === 'logout') { logout(); state = 'login'; loginError = ''; draw(); return; }
   const fn = ROUTES[ctx.route].actions && ROUTES[ctx.route].actions[act];
@@ -149,7 +152,12 @@ document.addEventListener('input', e => {
   const fn = ROUTES[ctx.route].inputs && ROUTES[ctx.route].inputs[el.dataset.input];
   if (fn) fn(el, ctx, e);
 });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { closeSheet(); return; }
+  /* «/» o Ctrl+K: cerca, se non si sta già scrivendo */
+  const typing = e.target.closest && e.target.closest('input, textarea, select, [contenteditable]');
+  if (state === 'ready' && ((e.key === '/' && !typing) || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k'))) { e.preventDefault(); openSearch(); }
+});
 window.addEventListener('hashchange', () => { if (state === 'ready') route(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && state === 'ready' && Date.now() - S.loadedAt > 60000) refresh(false); });
 setInterval(() => { if (document.visibilityState === 'visible' && state === 'ready' && !document.getElementById('sheet') && Date.now() - S.loadedAt > 120000) refresh(false); }, 30000);

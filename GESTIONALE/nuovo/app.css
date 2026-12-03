@@ -898,21 +898,10 @@ button.cell{border:0;padding:0}
 .field input,.field select,.field textarea{width:100%;min-width:0}
 .comp-card{border-left:5px solid var(--ambra)}
 
-/* ---------- mappa del giorno ---------- */
+/* ---------- percorso del giorno ---------- */
 .map-card{display:flex;flex-direction:column;gap:10px}
 .map-card h3{margin-bottom:4px} .map-card .muted{margin:0}
-.map-card .row2{margin:0}
-.map-box{height:min(52vh,420px);border-radius:14px;overflow:hidden;background:var(--linea-2);margin-bottom:12px;position:relative;display:grid;place-items:center}
-.map-box.leaflet-container{display:block}
-.map-miss{position:absolute;left:10px;right:10px;bottom:10px;z-index:500;background:var(--bianco);padding:8px 10px;border-radius:10px;margin:0;font-size:14px}
-.dg-pin{display:grid;place-items:center}
-.dg-pin span{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--blu);color:#fff;font-weight:800;border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35)}
-.dg-pin.dest span{background:var(--ambra);color:var(--blu-notte)}
-.map-stops{list-style:none;margin:0 0 12px;padding:0;display:flex;flex-direction:column;gap:6px}
-.map-stops li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:center;background:var(--bianco);border:1px solid var(--linea-2);border-radius:12px;padding:8px 10px}
-.map-stops li span:last-child{display:flex;flex-direction:column}
-.map-stops small{color:var(--grigio);font-size:13.5px}
-.map-stops .dest .stop-no{background:var(--ambra);color:var(--blu-notte)}
+.map-card .btn{align-self:flex-start}
 .sheet-body > a.btn.primary{width:100%}
 
 /* ---------- calendario dei bus ---------- */
@@ -933,3 +922,100 @@ button.cell{border:0;padding:0}
 .warn-n{background:var(--ambra-bg);color:var(--ambra-testo)}
 .warn-n[hidden]{display:none}
 .banner.bad{display:flex;gap:8px;align-items:flex-start}
+/* percorso compatto: un nome lungo si accorcia invece di finire sopra la destinazione */
+.route.compact li:first-child{flex:0 1 auto;min-width:0;max-width:62%}
+.route.compact li:first-child b{overflow:hidden;text-overflow:ellipsis;display:block}
+
+/* ---------- apri un altro bus ---------- */
+.todo.hot{border-color:var(--ambra)}
+.todo.hot .badge{background:var(--ambra);color:var(--blu-notte)}
+.note.hot-n{display:flex;gap:10px;align-items:flex-start;background:var(--ambra-bg);color:var(--ambra-testo);margin:0 0 4px}
+.note.hot-n .ic{flex:0 0 auto;width:22px;height:22px;margin-top:1px}
+.note.hot-n b{color:var(--asfalto)}
+.mg.hot{border:2px solid var(--ambra);background:var(--ambra-bg)}
+
+/* ---------- clienti da riconquistare ---------- */
+.persi .sec-row{gap:12px;flex-wrap:wrap;align-items:flex-start}
+.persi .sec-row p{margin:0}
+.persi .msg-list{display:flex;flex-direction:column;gap:6px;margin-top:12px}
+.link-who{border:0;background:none;padding:0;text-align:left;cursor:pointer;color:inherit;font:inherit}
+.link-who:hover b{text-decoration:underline}
+
+/* ---------- classifica delle gite ---------- */
+.classifica > .seg{margin-bottom:12px}
+.classifica .sec-row{flex-wrap:wrap;gap:8px 12px;align-items:center}
+.classifica .sec-row h3{margin:0}
+.cl-tops{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.cl-top{display:flex;flex-direction:column;gap:2px;background:var(--bianco);border:1px solid var(--linea);border-radius:var(--r2);padding:14px 16px;min-width:0}
+.cl-top:first-child{background:var(--blu-notte);border-color:var(--blu-notte);color:#fff}
+.cl-top small{color:var(--grigio);font-weight:650;font-size:13.5px}
+.cl-top:first-child small,.cl-top:first-child span{color:#B9C8E4}
+.cl-top b{font-size:26px;font-weight:850;font-style:italic;font-variation-settings:"wdth" 115;line-height:1.1;font-variant-numeric:tabular-nums}
+.cl-top:first-child b{color:var(--ambra)}
+.cl-top span{font-size:14px;color:var(--grigio);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cl-top em{font-style:normal;font-size:13px;color:var(--grigio)}
+.cl-top:first-child em{color:#B9C8E4}
+.cl-dest td small{display:block;color:var(--grigio);font-size:12.5px}
+.cl-dest .chip{margin-left:6px;vertical-align:2px}
+.cl-list{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.cl-list li > a,.cl-list li > div{display:grid;grid-template-columns:30px minmax(0,1fr) 110px 120px 110px;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--linea-2);border-radius:12px;background:var(--carta);text-decoration:none;color:inherit}
+.cl-list li > a:hover{border-color:var(--blu)}
+.cl-n{font-weight:850;font-style:italic;font-size:18px;color:var(--grigio);text-align:center}
+.cl-list li:first-child .cl-n{color:var(--ambra-testo)}
+.cl-who{display:flex;flex-direction:column;min-width:0}
+.cl-who b{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cl-who small,.cl-sp small,.cl-g small{color:var(--grigio);font-size:12.5px}
+.cl-meter{display:flex;flex-direction:column;gap:3px}
+.cl-meter i{display:block;height:7px;border-radius:9px;background:linear-gradient(90deg,var(--verde) var(--w),var(--linea) var(--w))}
+.cl-meter small{font-size:12.5px;color:var(--grigio);font-variant-numeric:tabular-nums}
+.cl-g{display:flex;flex-direction:column;align-items:flex-end;text-align:right}
+.cl-g b{font-variant-numeric:tabular-nums}
+@media (max-width:720px){
+  .cl-tops{grid-template-columns:1fr}
+  .cl-list li > a,.cl-list li > div{grid-template-columns:26px minmax(0,1fr) auto;grid-template-areas:"n who g" "n meter sp"}
+  .cl-n{grid-area:n} .cl-who{grid-area:who} .cl-g{grid-area:g} .cl-meter{grid-area:meter} .cl-sp{grid-area:sp;text-align:right}
+}
+
+/* ---------- calcolatore della gita ---------- */
+.calc{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:12px;align-items:start}
+.calc h4{margin:14px 0 8px;font-size:15px;color:var(--grigio)}
+.calc .row2{margin:0;gap:0 10px;align-items:end}
+.row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 10px;align-items:end}
+.calc-out{position:sticky;top:76px}
+.calc-big{display:grid;gap:8px}
+.calc-big div{display:flex;flex-direction:column;background:var(--carta);border-radius:12px;padding:12px 14px}
+.calc-big div:first-child{background:var(--blu-notte);color:#fff}
+.calc-big small{font-weight:650;font-size:13.5px;color:var(--grigio)}
+.calc-big div:first-child small,.calc-big div:first-child span{color:#B9C8E4}
+.calc-big b{font-size:28px;font-weight:850;font-style:italic;font-variation-settings:"wdth" 115;font-variant-numeric:tabular-nums;line-height:1.15}
+.calc-big div:first-child b{color:var(--ambra)}
+.calc-big span{font-size:13.5px;color:var(--grigio)}
+.calc-big .bad{background:var(--rosso-bg)} .calc-big .bad b{color:var(--rosso)}
+.be-bar{position:relative;display:flex;height:14px;border-radius:9px;overflow:visible;margin:22px 0 6px}
+.be-bar i{display:block;height:100%;width:var(--w)}
+.be-bar .loss{background:var(--rosso-bg);border-radius:9px 0 0 9px}
+.be-bar .win{background:var(--verde);border-radius:0 9px 9px 0}
+.be-mark{position:absolute;left:var(--x);top:-20px;transform:translateX(-50%);font-weight:800;font-size:13px;background:var(--asfalto);color:#fff;padding:1px 7px;border-radius:7px}
+.be-legend{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;color:var(--grigio);margin-bottom:12px}
+.be-legend span:nth-child(2){text-align:center}
+.calc-tbl td small{display:block;color:var(--grigio);font-size:12px}
+@media (max-width:860px){.calc{grid-template-columns:1fr}.calc-out{position:static}}
+@media (max-width:520px){.row3{grid-template-columns:1fr 1fr}.row3 .field:last-child{grid-column:1/-1}}
+
+/* ---------- cerca tutto ---------- */
+.big-search{min-height:54px;font-size:17px;margin-bottom:10px}
+.sr-h{font-size:14px;color:var(--grigio);margin:14px 2px 6px;font-weight:700}
+.sr-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.sr-list a,.sr-list button{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;text-align:left;padding:10px 12px;border:1px solid var(--linea-2);border-radius:12px;background:var(--carta);color:inherit;text-decoration:none;font:inherit;cursor:pointer}
+.sr-list a:hover,.sr-list button:hover,.sr-list a:focus-visible,.sr-list button:focus-visible{border-color:var(--blu)}
+.sr-list .ic{color:var(--blu);width:20px;height:20px}
+.sr-list .go{color:var(--grigio-2)}
+.sr-list span{display:flex;flex-direction:column;min-width:0}
+.sr-list b{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sr-list small{color:var(--grigio);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.search-hint{padding:8px 2px}
+
+/* ---------- excel e autista ---------- */
+.xls-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.xls-row small{flex:1 1 220px}
+.driver-acts{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:8px;margin-bottom:10px}

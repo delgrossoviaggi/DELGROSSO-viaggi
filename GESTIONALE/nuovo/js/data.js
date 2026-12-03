@@ -112,13 +112,41 @@ export function tripGroups(list) {
   }
   return out;
 }
+/* ritmo di vendita della gita (tutti i bus): posti venduti al giorno nelle ultime 2 settimane e quando sarà pieno */
+export function paceOf(buses) {
+  const t0 = today(), main = buses[0], left = daysBetween(t0, main.data_partenza);
+  const bs = buses.flatMap(t => bookingsOf(t.id)).filter(b => !b.riserva_aziendale), st = groupStats(buses);
+  const first = bs.map(b => dayOf(b.created_at)).filter(Boolean).sort()[0];
+  if (!first || left <= 0) return null;
+  const span = Math.max(7, Math.min(14, daysBetween(first, t0) + 1)), from = addDays(t0, 1 - span); /* almeno una settimana: un giorno di corsa non fa il ritmo */
+  const sold = bs.filter(b => dayOf(b.created_at) >= from).reduce((a, b) => a + num(b.posti), 0), rate = sold / span;
+  return { rate, sold, span, left, free: st.free, cap: st.cap, pax: st.pax, full: rate > 0 ? Math.ceil(st.free / rate) : Infinity, next: buses.length + 1 };
+}
+/* conviene aprire un altro bus? sì se, al ritmo di adesso, fino alla partenza ci sarebbero almeno 15 posti in più da vendere
+   (contando chi è già in lista d'attesa): per 2 o 3 persone un bus in più non conviene */
+export const BUS_MIN = 15;
+export function needsBus(buses) {
+  const main = buses[0]; if (!main || isClosed(main)) return null;
+  const p = paceOf(buses); if (!p || p.left < 3 || p.pax < p.cap * 0.6) return null;
+  const wait = S.wait.filter(w => buses.some(t => t.id === w.viaggio_id)).reduce((a, w) => a + (num(w.posti) || 1), 0);
+  const extra = Math.round(p.rate * Math.max(0, p.left - (p.free ? p.full : 0))) + wait;
+  if ((p.free === 0 || p.full < p.left) && extra >= BUS_MIN) return { ...p, wait, extra, why: p.free ? 'pace' : 'full' };
+  return null;
+}
+const posti = n => n === 1 ? '1 posto' : n + ' posti';
+export const paceWords = n => (n.why === 'full' ? 'è già pieno' : `vendi circa ${posti(Math.max(1, Math.round(n.rate)))} al giorno e sarà pieno tra ${n.full === 1 ? '1 giorno' : n.full + ' giorni'}`)
+  + (n.extra >= 50 ? ': a questo ritmo riempiresti un altro bus intero' : `: fino alla partenza potresti venderne altri ${n.extra}`) + (n.wait ? ` (${n.wait} già in lista d'attesa)` : '');
 export function groupStats(buses) {
   return buses.map(tripStats).reduce((a, s) => ({ pax: a.pax + s.pax, cap: a.cap + s.cap, free: a.free + s.free, tot: a.tot + s.tot, paid: a.paid + s.paid, res: r2(a.res + s.res) }), { pax: 0, cap: 0, free: 0, tot: 0, paid: 0, res: 0 });
 }
+/* Fermate del viaggio. Spesso sono scritte tutte in una riga («San Severo - Apricena - Foggia»): le separo,
+   l'orario e il punto d'incontro della riga restano alla prima. */
+const LIST_RX = /\s-|-\s|\|/;
+export const splitStops = n => LIST_RX.test(String(n || '')) ? String(n).split(/\s*\|\s*|\s*-\s*/).map(x => x.trim()).filter(Boolean) : [String(n || '').trim()].filter(Boolean);
 export function stopsOf(t) {
   const st = S.stops.filter(s => s.viaggio_id === t.id && s.attiva !== false).sort((a, b) => num(a.ordine) - num(b.ordine));
-  if (st.length) return st.map(s => ({ nome: titleCase(s.nome), orario: s.orario, luogo: s.punto_incontro || '' }));
-  return String(t.luogo_partenza || '').split(/\s*[|]\s*|\s+-\s*|\s*-\s+/).map(x => x.trim()).filter(Boolean).map(n => ({ nome: titleCase(n), orario: null, luogo: '' }));
+  if (st.length) return st.flatMap(s => splitStops(s.nome).map((n, k) => ({ nome: titleCase(n), orario: k ? null : s.orario, luogo: k ? '' : (s.punto_incontro || '') })));
+  return splitStops(t.luogo_partenza).map(n => ({ nome: titleCase(n), orario: null, luogo: '' }));
 }
 export const fleetOf = t => t && t.autobus_id ? S.fleet.find(x => x.id === t.autobus_id) || null : null;
 export function busName(t) {
@@ -147,10 +175,12 @@ export function seatOwner(t, seat) {
 
 /* fermata di una prenotazione tra quelle del viaggio («SAN NICANDRO G.co» = «San Nicandro Garganico») */
 export const normStop = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\bg\.?\s*co\b/g, 'garganico').replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
+/* a quale fermata sale il cliente: vince la fermata scritta per prima («San Severo Penny via Apricena» è San Severo) */
 export function stopIndex(b, t) {
-  const f = normStop(b.fermata_partenza), ss = stopsOf(t).map(s => normStop(s.nome));
-  const i = ss.findIndex(s => f && s && (f.includes(s) || s.includes(f)));
-  return i;
+  const f = normStop(b.fermata_partenza); if (!f) return -1;
+  let best = -1, at = Infinity;
+  stopsOf(t).forEach((x, i) => { const s = normStop(x.nome); if (!s) return; const p = f.indexOf(s), q = p >= 0 ? p : s.includes(f) ? 0 : -1; if (q >= 0 && q < at) { at = q; best = i; } });
+  return best;
 }
 export const onBoard = b => b.checkin_effettuato === true || String(b.checkin_stato || '').toUpperCase() === 'PRESENTE';
 export const sentFor = (tipo, bookingId) => S.sent.find(x => x.tipo === tipo && x.prenotazione_id === bookingId);

@@ -73,6 +73,15 @@ async function ensureToken() {
 }
 
 export const get = (table, params) => raw('/rest/v1/' + table + '?' + new URLSearchParams(params).toString());
+/* tutte le righe, a pagine da 1000: il database ne dà al massimo 1000 per volta */
+export async function getAll(table, params, max = 50000) {
+  const out = [];
+  for (let off = 0; off < max; off += 1000) {
+    const rows = await get(table, { order: 'id.asc', ...params, limit: '1000', offset: String(off) });
+    out.push(...(rows || [])); if (!rows || rows.length < 1000) break;
+  }
+  return out;
+}
 export const patch = (table, filter, row) => raw('/rest/v1/' + table + '?' + new URLSearchParams(filter).toString(), { method: 'PATCH', headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' }, body: JSON.stringify(row) });
 export const post = (table, row, prefer = 'return=representation') => raw('/rest/v1/' + table, { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: prefer }, body: JSON.stringify(row) });
 export const del = (table, filter) => raw('/rest/v1/' + table + '?' + new URLSearchParams(filter).toString(), { method: 'DELETE', headers: { Prefer: 'return=representation' } });

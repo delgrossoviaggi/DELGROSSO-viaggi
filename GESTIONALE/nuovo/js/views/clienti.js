@@ -1,14 +1,15 @@
 /* CLIENTI: chi viaggia con DELGROSSO, le gite fatte, quanto ha pagato, i clienti abituali.
    Si scrive per le gite nuove solo a chi ha detto SÌ (dg_whatsapp_contatti), come nel gestionale attuale;
    a chi ha detto NO mai. Ogni messaggio si apre in WhatsApp: l'operatore preme invia. */
-import { S, tripById, tripName, tripStats, myName, busGroup } from '../data.js';
+import { S, tripById, tripName, tripStats, myName, busGroup, groupStats, isOnline } from '../data.js';
 import { get, rpc } from '../api.js';
-import { esc, eur, num, r2, today, fold, phoneDigits, titleCase, plural, dateShort, dayWords, waNumber, telHref, whenIt } from '../util.js';
+import { esc, eur, num, r2, today, addDays, daysBetween, fold, phoneDigits, titleCase, plural, dateShort, dayWords, waNumber, telHref, whenIt } from '../util.js';
 import { ic, sheet, closeSheet, toast, empty } from '../ui.js';
 import { waHref } from '../messaggi.js';
 import { newBooking, sharedActions } from '../prenota.js';
 
-const V = { q: '', f: 'tutti', trip: '' };
+const V = { q: '', f: 'tutti', trip: '', mesi: 3 };
+const MESI = [[1, '1 mese'], [3, '3 mesi'], [6, '6 mesi'], [12, '1 anno']];
 const D = { list: null, loading: false, error: '', trips: [], wa: new Map(), sent: [] };
 const SITE = 'https://www.delgrossoviaggi.it';
 const key9 = t => { const d = phoneDigits(t); return d.length >= 9 ? d.slice(-9) : ''; };
@@ -46,15 +47,18 @@ async function load(ctx, force = false) {
       const trips = new Set(c.books.map(b => (b.t && (b.t.bis_parent_id || b.t.id)) || b.viaggio_id));
       const sorted = c.books.slice().sort((a, b) => String(b.t && b.t.data_partenza || '').localeCompare(String(a.t && a.t.data_partenza || '')));
       const w = D.wa.get(key9(c.tel));
-      return { ...c, books: sorted, gite: trips.size, pagato: r2(c.books.reduce((a, b) => a + num(b.pagato), 0)), deve: r2(c.books.filter(b => b.t && b.t.data_partenza >= today()).reduce((a, b) => a + Math.max(0, num(b.totale) - num(b.pagato)), 0)), last: sorted[0] && sorted[0].t, wa: w ? w.consenso : '' };
+      const lastDay = (sorted.find(b => b.t && b.t.data_partenza) || {}).t; return { ...c, books: sorted, lastDay: lastDay ? lastDay.data_partenza : '', future: c.books.some(b => b.t && b.t.data_partenza >= today()), gite: trips.size, pagato: r2(c.books.reduce((a, b) => a + num(b.pagato), 0)), deve: r2(c.books.filter(b => b.t && b.t.data_partenza >= today()).reduce((a, b) => a + Math.max(0, num(b.totale) - num(b.pagato)), 0)), last: sorted[0] && sorted[0].t, wa: w ? w.consenso : '' };
     }).sort((a, b) => b.gite - a.gite || a.nome.localeCompare(b.nome, 'it'));
   } catch (e) { D.error = e.message; }
   D.loading = false;
   if (ctx) ctx.render();
 }
 
+/* clienti da riconquistare: hanno viaggiato, ma non da un po' e non hanno gite prenotate */
+const lost = c => c.gite > 0 && !c.future && c.lastDay && c.lastDay < addDays(today(), -Math.round(V.mesi * 30.4));
 const match = c => {
   if (V.f === 'abituali' && c.gite < ABITUALE) return false;
+  if (V.f === 'persi' && !lost(c)) return false;
   if (V.f === 'si' && c.wa !== 'si') return false;
   if (V.f === 'devono' && !(c.deve > 0)) return false;
   const q = fold(V.q).trim(); if (!q) return true;
@@ -66,8 +70,9 @@ const badge = c => `${c.gite >= ABITUALE ? '<span class="chip ok">abituale</span
 export function render(params, ctx) {
   if (!D.list && !D.error) { load(ctx); return `<div class="page"><header class="page-head"><h1>Clienti</h1></header><div class="boot inline"><p>Carico i clienti</p></div></div>`; }
   if (D.error) return `<div class="page"><header class="page-head"><h1>Clienti</h1></header>${empty('Clienti non disponibili', D.error)}<button class="btn ghost" data-act="cliReload">${ic('refresh')} Riprova</button></div>`;
+  if (params && params.k && V.kHash !== location.hash) { V.kHash = location.hash; setTimeout(() => clientSheet(params.k), 0); }
   const all = D.list, list = all.filter(match), ab = all.filter(c => c.gite >= ABITUALE), si = all.filter(c => c.wa === 'si');
-  const counts = { tutti: all.length, abituali: ab.length, si: si.length, devono: all.filter(c => c.deve > 0).length };
+  const counts = { tutti: all.length, abituali: ab.length, si: si.length, devono: all.filter(c => c.deve > 0).length, persi: all.filter(lost).length };
   const up = S.trips.filter(t => t.data_partenza >= today() && !t.bis_parent_id && tripStats(t).free > 0);
   return `<div class="page clienti">
     <header class="page-head"><h1>Clienti</h1><p>${plural(all.length, 'cliente', 'clienti')}, ${plural(ab.length, 'abituale', 'abituali')} (almeno ${ABITUALE} gite)</p></header>
@@ -77,8 +82,8 @@ export function render(params, ctx) {
       <button class="btn primary" data-act="avvisa" ${V.trip ? '' : 'disabled'}>${ic('chat')} Prepara i messaggi</button></div>
     </section>
     <div class="toolbar"><label class="search">${ic('search')}<input type="search" data-input="q" value="${esc(V.q)}" placeholder="Nome o telefono" aria-label="Cerca cliente"></label></div>
-    <div class="filters" role="group" aria-label="Filtra clienti">${[['tutti', 'Tutti'], ['abituali', 'Abituali'], ['si', 'Sì su WhatsApp'], ['devono', 'Devono pagare']].map(([k, l]) => `<button class="${V.f === k ? 'on' : ''}" aria-pressed="${V.f === k}" data-act="cliF" data-v="${k}">${l} <small>${counts[k]}</small></button>`).join('')}</div>
-    ${list.length ? `<ul class="cli-list">${list.slice(0, 300).map(c => `<li><button class="cli" data-act="cli" data-k="${esc(c.k)}">
+    <div class="filters" role="group" aria-label="Filtra clienti">${[['tutti', 'Tutti'], ['abituali', 'Abituali'], ['si', 'Sì su WhatsApp'], ['devono', 'Devono pagare'], ['persi', 'Da riconquistare']].map(([k, l]) => `<button class="${V.f === k ? 'on' : ''}" aria-pressed="${V.f === k}" data-act="cliF" data-v="${k}">${l} <small>${counts[k]}</small></button>`).join('')}</div>
+    ${V.f === 'persi' ? persiBox(list) : list.length ? `<ul class="cli-list">${list.slice(0, 300).map(c => `<li><button class="cli" data-act="cli" data-k="${esc(c.k)}">
       <span class="avatar">${esc(c.nome.charAt(0))}</span>
       <span class="cli-who"><b>${esc(c.nome)}</b><small>${c.gite ? plural(c.gite, 'gita', 'gite') + (c.last ? ', ultima ' + esc(tripName(c.last)) + ' ' + esc(dateShort(c.last.data_partenza)) : '') : 'nessuna gita ancora'}</small><span class="cli-badges">${badge(c)}</span></span>
       <span class="cli-money">${c.deve > 0 ? `<b class="due">${eur(c.deve)}</b><small>da pagare</small>` : c.pagato ? `<b>${eur(c.pagato)}</b><small>pagati</small>` : ''}</span>
@@ -86,6 +91,25 @@ export function render(params, ctx) {
   </div>`;
 }
 export const title = 'Clienti';
+
+/* ---------- da riconquistare: un messaggio con le prossime gite, solo a chi ha detto sì ---------- */
+const offers = () => S.trips.filter(t => !t.bis_parent_id && t.data_partenza > today() && isOnline(t) && groupStats(busGroup(t)).free > 0).slice(0, 3);
+const ago = d => { const n = daysBetween(d, today()); return n < 45 ? plural(n, 'giorno', 'giorni') + ' fa' : n < 365 ? plural(Math.round(n / 30.4), 'mese', 'mesi') + ' fa' : 'più di un anno fa'; };
+const backText = (c, trips) => `Ciao ${c.nome.split(' ')[0]}! Sono ${myName() || 'DELGROSSO Viaggi'} di DELGROSSO Viaggi 🚌\nÈ da un po' che non viaggiamo insieme${c.last ? ', l’ultima volta per ' + tripName(c.last) : ''}. Ecco le prossime gite:\n${trips.map(t => `📍 ${tripName(t)}, ${dayWords(t.data_partenza)}, ${eur(t.prezzo)} a persona`).join('\n')}\n\nInfo e prenotazioni: ${SITE}\n\nSe non vuoi più ricevere questi messaggi rispondi STOP.`;
+const wroteBack = c => D.sent.find(x => x.chiave === key9(c.tel) && !x.viaggio_id && daysBetween(String(x.inviato_il).slice(0, 10), today()) <= 30);
+function persiBox(list) {
+  const trips = offers(), si = list.filter(c => c.wa === 'si' && /^\d{11,15}$/.test(waNumber(c.tel)));
+  return `<section class="card persi">
+    <div class="sec-row"><div><h3>Clienti da riconquistare</h3><p class="muted">Non viaggiano con voi da più di ${MESI.find(m => m[0] === V.mesi)[1]} e non hanno gite prenotate.</p></div>
+      <div class="seg small" role="group" aria-label="Da quanto tempo">${MESI.map(([m, l]) => `<button class="${V.mesi === m ? 'on' : ''}" aria-pressed="${V.mesi === m}" data-act="cliMesi" data-v="${m}">${l}</button>`).join('')}</div></div>
+    ${trips.length ? `<p class="note">Il messaggio propone ${trips.length === 1 ? 'la prossima gita in vendita' : 'le prossime ' + trips.length + ' gite in vendita'}: ${trips.map(t => esc(tripName(t)) + ' ' + esc(dateShort(t.data_partenza))).join(', ')}. Lo mandi solo a chi ha detto sì ai messaggi.</p>` : '<p class="note warn-n">Non ci sono gite in vendita sul sito da proporre: quando ne metti una, qui compaiono i messaggi pronti.</p>'}
+    ${list.length ? `<div class="msg-list">${list.map(c => { const w = wroteBack(c), ok = trips.length && c.wa === 'si' && /^\d{11,15}$/.test(waNumber(c.tel));
+      return `<div class="msg-row${w ? ' done' : ''}"><button class="mr-who link-who" data-act="cli" data-k="${esc(c.k)}"><b>${esc(c.nome)}</b><small>${plural(c.gite, 'gita', 'gite')}, l’ultima ${c.last ? esc(tripName(c.last)) + ' ' : ''}${esc(ago(c.lastDay))}</small>${w ? `<small class="sent">✓ scritto ${esc(whenIt(w.inviato_il))}</small>` : ''}</button>
+        ${ok ? `<a class="btn wa small" href="${esc(waHref(c.tel, backText(c, trips)))}" target="_blank" rel="noopener" data-log="riconquista" data-k="${esc(c.k)}">${ic('chat')} ${w ? 'Di nuovo' : 'Invia'}</a>` : `<span class="chip">${c.wa === 'no' ? 'no messaggi' : c.wa === 'si' ? 'senza cellulare' : 'non ha detto sì'}</span>`}</div>`; }).join('')}</div>
+      ${si.length < list.length ? `<p class="muted small">A chi non ha detto sì non si scrive per le gite: se lo senti, chiediglielo e segnalo nella sua scheda.</p>` : ''}`
+      : empty('Nessun cliente da riconquistare', 'Tutti quelli che hanno viaggiato con voi lo hanno fatto da poco o hanno già una gita prenotata.')}
+  </section>`;
+}
 
 function clientSheet(k) {
   const c = D.list && D.list.find(x => x.k === k); if (!c) return;
@@ -115,8 +139,13 @@ function avvisaSheet(tid) {
 }
 
 export function log(el, ctx) {
-  if (el.dataset.log !== 'gita') return;
   const c = D.list && D.list.find(x => x.k === el.dataset.k); if (!c) return;
+  if (el.dataset.log === 'riconquista') {
+    D.sent.unshift({ chiave: key9(c.tel), tipo: 'gita', viaggio_id: null, inviato_il: new Date().toISOString() });
+    rpc('dg_whatsapp_registra_messaggio', { p_telefono: c.tel, p_tipo: 'gita', p_viaggio_id: null, p_prenotazione_id: null }).catch(() => {});
+    setTimeout(() => ctx.render(), 600); return;
+  }
+  if (el.dataset.log !== 'gita') return;
   D.sent.unshift({ chiave: key9(c.tel), tipo: 'gita', viaggio_id: V.trip, inviato_il: new Date().toISOString() });
   rpc('dg_whatsapp_registra_messaggio', { p_telefono: c.tel, p_tipo: 'gita', p_viaggio_id: V.trip, p_prenotazione_id: null }).catch(() => {});
   setTimeout(() => { if (document.getElementById('sheet')) avvisaSheet(V.trip); }, 600);
@@ -125,6 +154,7 @@ export const actions = {
   ...sharedActions,
   cli(el) { clientSheet(el.dataset.k); },
   cliF(el, ctx) { V.f = el.dataset.v; ctx.render(); },
+  cliMesi(el, ctx) { V.mesi = Number(el.dataset.v); ctx.render(); },
   cliReload(el, ctx) { D.error = ''; load(ctx, true); },
   avvisa() { if (V.trip) avvisaSheet(V.trip); },
   cliBook(el) { const c = D.list.find(x => x.k === el.dataset.k); if (c) newBooking(el.dataset.t, { nome: c.nome, tel: c.tel }); },
@@ -142,3 +172,5 @@ export const inputs = {
   trip(el, ctx) { V.trip = el.value; ctx.render(); }
 };
 export const refreshClienti = ctx => load(ctx, true);
+/* per la ricerca da ogni pagina */
+export async function ensureClienti() { if (!D.list) await load(null); return D.list || []; }
