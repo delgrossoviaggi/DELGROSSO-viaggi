@@ -1,0 +1,164 @@
+/* Dati del gestionale in memoria e regole di calcolo (posti, incassi, gruppi di bus).
+   Le regole sono le stesse del gestionale attuale: qui sono solo scritte in un posto solo. */
+import { get, rpc, auth } from './api.js';
+import { num, r2, today, addDays, titleCase, daysBetween, dayOf } from './util.js';
+
+export const S = {
+  trips: [], bookings: [], seats: [], stops: [], tripLayouts: [], busLayouts: [], extLayouts: [],
+  fleet: [], closures: [], cash: null, sent: [], wait: [], back: [], backReady: false, paysToday: [], closesToday: [], scad: [],
+  loadedAt: 0, loading: false, error: ''
+};
+
+const TRIP_COLS = 'id,id_viaggio,titolo,destinazione,luogo_partenza,descrizione,minimo_partecipanti,data_partenza,ora_partenza,prezzo,stato,pubblicato,posti_totali,autobus_id,bis_parent_id,bis_numero,archiviato_at,locandina,sold_out_manual';
+const BOOK_COLS = 'id,viaggio_id,cliente,cliente_nome,telefono,email,posti,totale,pagato,acconto,stato,posti_selezionati,fermata_partenza,giorni_acconto,created_at,note,checkin_effettuato,checked_in_at,checkin_stato,checkin_operatore,riserva_aziendale';
+
+export async function loadAll() {
+  S.loading = true; S.error = '';
+  try {
+    const from = addDays(today(), -10);
+    const trips = await get('viaggi', { select: TRIP_COLS, data_partenza: 'gte.' + from, archiviato_at: 'is.null', order: 'data_partenza.asc,titolo.asc', limit: '300' });
+    S.trips = (trips || []).filter(t => !/annullat/i.test(String(t.stato || '')))
+      .sort((a, b) => String(a.data_partenza).localeCompare(String(b.data_partenza)) || num(a.bis_numero) - num(b.bis_numero) || String(a.titolo).localeCompare(String(b.titolo)));
+    const ids = S.trips.map(t => t.id), inList = 'in.(' + ids.join(',') + ')', none = Promise.resolve([]);
+    const [bookings, seats, stops, tl, bl, ext, fleet, closures, cash, sent, wait, back, pays, closes, docs, mans] = await Promise.all([
+      ids.length ? get('prenotazioni', { select: BOOK_COLS, viaggio_id: inList, limit: '4000' }) : none,
+      ids.length ? get('prenotazione_posti', { select: 'viaggio_id,prenotazione_id,posto', viaggio_id: inList, limit: '8000' }) : none,
+      ids.length ? get('viaggi_fermate', { select: 'viaggio_id,nome,orario,punto_incontro,ordine,attiva', viaggio_id: inList }).catch(() => []) : none,
+      ids.length ? get('dg28_trip_layouts', { select: 'viaggio_id,autobus_id,configurazione', viaggio_id: inList }).catch(() => []) : none,
+      get('dg28_bus_layouts', { select: 'autobus_id,configurazione' }).catch(() => []),
+      ids.length ? get('dg3_autobus_esterni_viaggio', { select: 'viaggio_id,posti_totali,configurazione', viaggio_id: inList, attivo: 'eq.true' }).catch(() => []) : none,
+      get('flotta', { select: 'id,titolo,marca,modello,posti,targa,attivo,foto_gallery', order: 'titolo.asc' }).catch(() => []),
+      ids.length ? get('dg_viaggi_chiusure', { select: 'viaggio_id,chiusa_at', viaggio_id: inList, stato_chiusura: 'eq.CHIUSA' }).catch(() => []) : none,
+      rpc('dg_cash_preview_v2', { p_date: today() }).catch(() => null),
+      ids.length ? get('dg_whatsapp_invii', { select: 'tipo,viaggio_id,prenotazione_id,inviato_il,inviato_da', viaggio_id: inList, tipo: 'in.(promemoria,arrivo,sollecito)', order: 'inviato_il.desc', limit: '5000' }).catch(() => []) : none,
+      ids.length ? get('lista_attesa', { select: 'id,viaggio_id,nome,cognome,telefono,fermata_partenza,posti,stato,priorita,note,contattato_at,created_at', viaggio_id: inList, stato: 'eq.In attesa', order: 'priorita.desc,created_at.asc' }).catch(() => []) : none,
+      ids.length ? get('dg_rientro_appello', { select: 'prenotazione_id,viaggio_id,risalito_at,operatore', viaggio_id: inList }).catch(() => null) : none,
+      get('pagamenti', { select: 'id,prenotazione_id,viaggio_id,cliente,importo,tipo,stato,metodo,metodo_pagamento,receipt_number,receipt_professional_path,created_at,data_pagamento,incassato_da,incassato_da_user_id', created_at: 'gte.' + addDays(today(), -1) + 'T00:00:00Z', order: 'created_at.desc', limit: '500' }).catch(() => []),
+      get('cassa_chiusure', { select: 'data_chiusura,operatore_user_id,operatore,saldo_teorico,contanti_contati,differenza,note,created_at', data_chiusura: 'eq.' + today() }).catch(() => []),
+      get('documenti_gestionali', { select: 'id,categoria,titolo,flotta_id,scadenza,note,storage_path', flotta_id: 'not.is.null', scadenza: 'not.is.null', order: 'scadenza.asc', limit: '1000' }).catch(() => []),
+      get('manutenzioni_flotta', { select: 'id,tipo,descrizione,flotta_id,prossima_data', prossima_data: 'not.is.null', order: 'prossima_data.asc', limit: '1000' }).catch(() => [])
+    ]);
+    Object.assign(S, {
+      bookings: bookings || [], seats: seats || [], stops: stops || [], tripLayouts: tl || [], busLayouts: bl || [],
+      extLayouts: ext || [], fleet: (fleet || []).filter(f => f.attivo !== false), closures: closures || [], cash, sent: sent || [],
+      wait: wait || [], back: back || [], backReady: back !== null,
+      paysToday: (pays || []).filter(p => dayOf(p.created_at) === today() && !/annullat|bozza/i.test(String(p.stato || ''))), closesToday: closes || [],
+      scad: [...(docs || []).map(d => ({ id: d.id, kind: 'doc', tipo: d.categoria || 'Scadenza', flotta_id: d.flotta_id, data: d.scadenza, note: d.note || '', foto: d.storage_path || '' })), ...(mans || []).map(m => ({ id: m.id, kind: 'man', tipo: m.tipo || 'Manutenzione', flotta_id: m.flotta_id, data: m.prossima_data, note: m.descrizione || '' }))].sort((a, b) => String(a.data).localeCompare(String(b.data))),
+      loadedAt: Date.now()
+    });
+  } catch (e) { S.error = e.message; }
+  S.loading = false;
+}
+
+/* ---- prenotazioni ---- */
+export const active = b => !/annull|cancel|eliminat/i.test(String(b && b.stato || ''));
+export const nameOf = b => titleCase(String(b.cliente_nome || b.cliente || 'Cliente').trim());
+export const residuo = b => Math.max(0, r2(num(b.totale) - num(b.pagato)));
+export const seatsOfText = b => String(b.posti_selezionati || '').split(/[,;\s]+/).map(s => s.trim()).filter(s => /^[1-9]\d{0,3}$/.test(s));
+export function seatsOf(b) {
+  const rows = S.seats.filter(s => s.prenotazione_id === b.id).map(s => String(s.posto));
+  return (rows.length ? rows : seatsOfText(b)).sort((x, y) => num(x) - num(y));
+}
+/* stato di pagamento in parole semplici */
+export function payState(b) {
+  if (b.riserva_aziendale) return { k: 'res', t: 'Posti DELGROSSO' };
+  const tot = num(b.totale), paid = num(b.pagato);
+  if (tot > 0 && paid >= tot - 0.004) return { k: 'ok', t: 'Pagato' };
+  if (paid > 0) return { k: 'part', t: 'Acconto' };
+  return { k: 'none', t: 'Da pagare' };
+}
+/* regola: dopo 2 giorni senza acconto i posti si svincolano */
+export function accontoScaduto(b) {
+  if (!active(b) || b.riserva_aziendale || num(b.pagato) > 0 || num(b.totale) <= 0) return 0;
+  const d = daysBetween(String(b.created_at).slice(0, 10), today());
+  return d > num(b.giorni_acconto || 2) ? d : 0;
+}
+
+/* ---- viaggi ---- */
+export const tripById = id => S.trips.find(t => t.id === id);
+export const bookingsOf = id => S.bookings.filter(b => b.viaggio_id === id && active(b));
+export const tripLabel = t => String(t && (t.titolo || t.destinazione) || 'Viaggio')
+  .replace(/\d{1,2}[\/-]\d{1,2}[\/-]\d{2,4}/g, ' ').replace(/[—–]\s*BIS.*$/i, ' ').replace(/\s{2,}/g, ' ').replace(/[\s\-–—·&]+$/, '').trim();
+export const tripName = t => titleCase(tripLabel(t));
+export const isClosed = t => /chius/i.test(String(t.stato || '')) || S.closures.some(c => c.viaggio_id === t.id);
+export const isSoldOut = t => t.sold_out_manual === true || /sold\s*out/i.test(String(t.stato || '')) || tripStats(t).free <= 0;
+export const isOnline = t => String(t.pubblicato || '').toUpperCase() === 'SI';
+export const hasBus = t => !!t.autobus_id || S.extLayouts.some(x => x.viaggio_id === t.id);
+export const busNo = t => num(t.bis_numero) || 1;
+
+export function tripStats(t) {
+  const bs = bookingsOf(t.id);
+  const pax = bs.reduce((a, b) => a + num(b.posti), 0), cap = num(t.posti_totali);
+  return {
+    bs, pax, cap, free: Math.max(0, cap - pax),
+    tot: r2(bs.reduce((a, b) => a + num(b.totale), 0)),
+    paid: r2(bs.reduce((a, b) => a + num(b.pagato), 0)),
+    res: r2(bs.reduce((a, b) => a + residuo(b), 0))
+  };
+}
+/* un viaggio con i suoi bus BIS: si mostrano insieme */
+export function busGroup(t) {
+  const root = t.bis_parent_id || t.id;
+  return S.trips.filter(x => x.id === root || x.bis_parent_id === root).sort((a, b) => busNo(a) - busNo(b));
+}
+export function tripGroups(list) {
+  const seen = new Set(), out = [];
+  for (const t of list) {
+    const root = t.bis_parent_id || t.id;
+    if (seen.has(root)) continue;
+    seen.add(root);
+    const buses = busGroup(t).filter(x => list.includes(x));
+    out.push({ root, main: buses[0] || t, buses: buses.length ? buses : [t] });
+  }
+  return out;
+}
+export function groupStats(buses) {
+  return buses.map(tripStats).reduce((a, s) => ({ pax: a.pax + s.pax, cap: a.cap + s.cap, free: a.free + s.free, tot: a.tot + s.tot, paid: a.paid + s.paid, res: r2(a.res + s.res) }), { pax: 0, cap: 0, free: 0, tot: 0, paid: 0, res: 0 });
+}
+export function stopsOf(t) {
+  const st = S.stops.filter(s => s.viaggio_id === t.id && s.attiva !== false).sort((a, b) => num(a.ordine) - num(b.ordine));
+  if (st.length) return st.map(s => ({ nome: titleCase(s.nome), orario: s.orario, luogo: s.punto_incontro || '' }));
+  return String(t.luogo_partenza || '').split(/\s*[|]\s*|\s+-\s*|\s*-\s+/).map(x => x.trim()).filter(Boolean).map(n => ({ nome: titleCase(n), orario: null, luogo: '' }));
+}
+export const fleetOf = t => t && t.autobus_id ? S.fleet.find(x => x.id === t.autobus_id) || null : null;
+export function busName(t) {
+  if (t.autobus_id) { const f = S.fleet.find(x => x.id === t.autobus_id); return f ? titleCase(f.titolo || [f.marca, f.modello].filter(Boolean).join(' ')) : 'Bus della flotta'; }
+  const ex = S.extLayouts.find(x => x.viaggio_id === t.id);
+  return ex ? 'Bus esterno ' + num(ex.posti_totali || t.posti_totali) + ' posti' : '';
+}
+
+/* ---- piantina ---- */
+export function layoutFor(t) {
+  const tl = S.tripLayouts.find(x => x.viaggio_id === t.id && (!t.autobus_id || !x.autobus_id || x.autobus_id === t.autobus_id));
+  const ex = !t.autobus_id && S.extLayouts.find(x => x.viaggio_id === t.id);
+  const bl = t.autobus_id && S.busLayouts.find(x => x.autobus_id === t.autobus_id);
+  const rows = (tl && tl.configurazione && tl.configurazione.rows) || (ex && ex.configurazione && ex.configurazione.rows) || (bl && bl.configurazione && bl.configurazione.rows);
+  if (Array.isArray(rows) && rows.length) return rows;
+  const out = [], n = num(t.posti_totali);
+  for (let i = 1; i <= n; i += 4) { const c = []; for (let k = 0; k < 4; k++) { if (k === 2) c.push({ type: 'aisle' }); const v = i + k; c.push(v <= n ? { type: 'seat', id: String(v) } : { type: 'empty' }); } out.push({ cells: c }); }
+  return out;
+}
+export const seatId = c => String(c.label || c.id || '');
+export const seatUsable = c => !c.status || c.status === 'available';
+export function seatOwner(t, seat) {
+  for (const s of S.seats) if (s.viaggio_id === t.id && String(s.posto) === seat) { const b = S.bookings.find(x => x.id === s.prenotazione_id && active(x)); if (b) return b; }
+  return bookingsOf(t.id).find(b => seatsOfText(b).includes(seat)) || null;
+}
+
+/* fermata di una prenotazione tra quelle del viaggio («SAN NICANDRO G.co» = «San Nicandro Garganico») */
+export const normStop = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\bg\.?\s*co\b/g, 'garganico').replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
+export function stopIndex(b, t) {
+  const f = normStop(b.fermata_partenza), ss = stopsOf(t).map(s => normStop(s.nome));
+  const i = ss.findIndex(s => f && s && (f.includes(s) || s.includes(f)));
+  return i;
+}
+export const onBoard = b => b.checkin_effettuato === true || String(b.checkin_stato || '').toUpperCase() === 'PRESENTE';
+export const sentFor = (tipo, bookingId) => S.sent.find(x => x.tipo === tipo && x.prenotazione_id === bookingId);
+/* appello al rientro, lista d'attesa, incassi del giorno */
+export const backOf = b => S.back.find(x => x.prenotazione_id === b.id);
+export const waitOf = tripId => S.wait.filter(w => w.viaggio_id === tripId);
+export const waitName = w => titleCase([w.nome, w.cognome].filter(Boolean).join(' ').trim() || 'Cliente');
+export const isRefund = p => /rimborso/i.test(String(p.tipo || ''));
+export const isCash = p => /contant/i.test(String((p.metodo && String(p.metodo).trim()) || p.metodo_pagamento || ''));
+export const signed = p => isRefund(p) ? -Math.abs(num(p.importo)) : Math.abs(num(p.importo));
+export const myName = () => (auth.me && (auth.me.nome || auth.me.username)) || '';
