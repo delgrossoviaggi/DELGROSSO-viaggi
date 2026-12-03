@@ -1019,3 +1019,21 @@ button.cell{border:0;padding:0}
 .xls-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
 .xls-row small{flex:1 1 220px}
 .driver-acts{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:8px;margin-bottom:10px}
+
+/* ---------- da dove vengono i clienti ---------- */
+.paesi .sec-row{gap:10px 14px;flex-wrap:wrap;align-items:flex-start}
+.paesi .sec-row p{margin:0}
+.t-lead{font-size:17px;margin:14px 0 12px;line-height:1.4}
+.t-lead b{font-weight:800}
+.towns{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
+.town{display:flex;flex-direction:column;gap:5px}
+.t-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.t-head > b{font-size:16px;font-weight:750}
+.t-head span{color:var(--grigio);font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.t-head span b{color:var(--asfalto);font-weight:800}
+.t-bar{display:block;height:10px;border-radius:9px;background:var(--linea-2);overflow:hidden}
+.t-bar i{display:block;height:100%;width:var(--w);background:var(--blu);border-radius:9px}
+.town:first-child .t-bar i{background:var(--ambra)}
+.town.unk .t-bar i{background:var(--grigio-2)}
+.town small{color:var(--grigio);font-size:13.5px}
+.t-h{margin:20px 0 4px;font-size:15px}
