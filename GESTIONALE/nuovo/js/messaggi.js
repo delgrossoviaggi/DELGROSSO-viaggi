@@ -6,7 +6,7 @@ import { stopIndex, S, sentFor } from './data.js';
 import { rpc, auth } from './api.js';
 import { today, daysBetween, dateParts } from './util.js';
 
-const firstName = b => nameOf(b).split(' ')[0] || '';
+export const firstName = b => nameOf(b).split(' ')[0] || '';
 /* fermata e orario del cliente, se la fermata ha l'orario */
 function stopTime(b, t) {
   const f = fold(b.fermata_partenza).replace(/\bg\.?\s*co\b/g, 'garganico');

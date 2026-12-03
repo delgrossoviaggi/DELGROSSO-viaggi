@@ -8,8 +8,9 @@ import * as oggi from './views/oggi.js';
 import * as viaggi from './views/viaggi.js';
 import * as viaggio from './views/viaggio.js';
 import * as soon from './views/prossimamente.js';
+import * as soldi from './views/soldi.js';
 
-const ROUTES = { oggi, viaggi, viaggio, clienti: soon, soldi: soon, altro: soon };
+const ROUTES = { oggi, viaggi, viaggio, clienti: soon, soldi, altro: soon };
 /* aspetto: si prova dal menu dell'operatore, resta salvato su questo telefono o computer */
 const TEMI = [['viva', 'Livrea viva'], ['livrea', 'Livrea'], ['chiara', 'Chiara'], ['scura', 'Scura'], ['foto', 'Foto']];
 const tema = () => document.documentElement.dataset.tema || 'viva';
@@ -39,6 +40,7 @@ const navKey = r => (r === 'viaggio' ? 'viaggi' : r);
 const ctx = {
   route: 'oggi', params: {},
   render(opts = {}) { draw(opts); },
+  refresh() { return refresh(false); },
   go(hash, { replace = false } = {}) { if (replace) history.replaceState(null, '', hash); else location.hash = hash; route(); }
 };
 

@@ -600,3 +600,119 @@ button.cell{border:0;padding:0}
   .fn{display:grid;grid-template-columns:5fr 5fr 8px 11fr;gap:6px;align-items:center}
   .fl{height:26px;font-size:14px}
 }
+
+/* ---------- campi nei pannelli ---------- */
+.field{margin-bottom:10px}
+.field select{font:inherit;min-height:52px;border:1px solid var(--linea);border-radius:14px;padding:0 12px;background:var(--bianco);color:inherit}
+.sheet-body .field input{background:var(--bianco)}
+.sheet-body > .btn{width:100%;margin-top:8px}
+.btn.primary{width:auto}
+.sheet-body .btn.primary,.close-card .btn.primary,.wait-add .btn.primary{width:100%}
+.big-q{font-size:18px;margin:0 0 4px}
+.neg{color:var(--rosso)}
+
+/* ---------- appello al rientro ---------- */
+.seg.leg{display:flex;width:100%;margin-bottom:12px}
+.seg.leg button{flex:1;min-height:46px;font-size:16px}
+.seg.leg small{font-weight:600;color:var(--grigio-2);margin-left:4px;font-variant-numeric:tabular-nums}
+.board-line{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:stretch}
+.board-line .board-row{margin-top:6px}
+.board-line .call{display:grid;place-items:center;width:56px;margin-top:6px;border-radius:12px;background:var(--cielo);color:var(--blu);text-decoration:none}
+.stop-no.miss{background:var(--rosso)}
+.stop-no .ic{width:18px;height:18px;stroke-width:3}
+.board-stop.done{background:transparent;border-style:dashed}
+.board-sum.all .meter i{background:var(--verde)}
+.all-back{display:flex;gap:14px;align-items:center;background:var(--verde-bg);color:var(--verde);border-radius:var(--r2);padding:18px;margin-bottom:12px}
+.all-back .ic{width:34px;height:34px;stroke-width:2.6}
+.all-back b{display:block;font-size:20px;font-style:italic;font-variation-settings:"wdth" 118}
+.all-back span{color:var(--asfalto)}
+
+/* ---------- lista d'attesa ---------- */
+.wait-banner{width:100%;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;text-align:left;background:var(--bianco);border:1px solid var(--linea);border-left:5px solid var(--blu);border-radius:var(--r2);padding:14px 14px 14px 12px;margin-bottom:12px}
+.wait-banner > .ic:first-child{color:var(--blu)}
+.wait-banner b{display:block}
+.wait-banner small{color:var(--grigio);font-size:14.5px}
+.wait-banner.hot{border-left-color:var(--ambra);background:var(--ambra-bg)}
+.wait-banner.hot > .ic:first-child{color:var(--ambra-testo)}
+.wait-banner.hot small{color:var(--ambra-testo);font-weight:600}
+.wait-list{list-style:none;margin:12px 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.wait-row{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 12px;background:var(--bianco);border:1px solid var(--linea);border-radius:14px;padding:12px}
+.wait-row.fits{border-color:#BFE6CC}
+.wait-no{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--blu-notte);color:#fff;font-weight:800;font-size:14px}
+.wait-who{display:flex;flex-direction:column;min-width:0}
+.wait-who small{color:var(--grigio);font-size:13.5px}
+.wait-who .sent{color:var(--verde);font-weight:600}
+.wait-acts{grid-column:2;display:flex;gap:8px;flex-wrap:wrap}
+.wait-acts .btn.wa{width:auto;margin:0}
+.wait-add{background:var(--bianco);border:1px solid var(--linea);border-radius:14px;padding:4px 14px;margin-top:10px}
+.wait-add summary{display:flex;align-items:center;gap:8px;min-height:48px;font-weight:700;color:var(--blu);cursor:pointer;list-style:none}
+.wait-add summary::-webkit-details-marker{display:none}
+.wait-add[open]{padding-bottom:14px}
+
+/* ---------- ricevute e conferme PDF ---------- */
+.pdf-wait{display:flex;flex-direction:column;align-items:center;gap:14px;padding:30px 10px;color:var(--grigio)}
+.pdf-wait .spin{width:34px;height:34px;border-radius:50%;border:4px solid var(--linea);border-top-color:var(--ambra)}
+.pdf-card{display:flex;gap:12px;align-items:center;background:var(--bianco);border:1px solid var(--linea);border-radius:14px;padding:14px;margin-bottom:12px}
+.pdf-card .ic{width:34px;height:34px;color:var(--rosso)}
+.pdf-card div{display:flex;flex-direction:column;min-width:0}
+.pdf-card b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pdf-card small{color:var(--grigio)}
+.pdf-ready .muted.small{margin:6px 0 0}
+.bk-pays{margin:16px 0 10px}
+.bk-pays h3{font-size:16px;margin-bottom:8px}
+.pay-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--bianco);border:1px solid var(--linea-2);border-radius:12px;padding:10px 12px;margin-bottom:6px}
+.pay-row div{display:flex;flex-direction:column;min-width:0}
+.pay-row b{font-variant-numeric:tabular-nums}
+.pay-row small{color:var(--grigio);font-size:13.5px}
+.bk > .btn.ghost{width:100%;margin-top:6px}
+
+/* ---------- soldi: cassa e chiusura della sera ---------- */
+.soldi-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-bottom:12px}
+.soldi-grid>*{min-width:0}
+@media (min-width:900px){.soldi-grid{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:start}}
+.cash-hero{position:relative;overflow:hidden;background:var(--blu-notte);color:#fff;border-radius:var(--r3);padding:22px 20px 34px}
+.cash-hero::after{content:"";position:absolute;right:-60px;bottom:-150px;width:340px;height:160px;border:7px solid var(--ambra);border-color:var(--ambra) transparent transparent transparent;border-radius:50%;transform:rotate(-14deg);opacity:.9}
+.cash-hero small{color:#B9C8E4;font-weight:600}
+.cash-n{display:block;font-size:48px;line-height:1.05;margin:6px 0 14px;font-style:italic;font-variation-settings:"wdth" 118;font-weight:800;color:var(--ambra);font-variant-numeric:tabular-nums}
+.cash-lines{margin:0;display:flex;flex-direction:column;gap:6px;position:relative;z-index:1}
+.cash-lines div{display:flex;justify-content:space-between;gap:12px;border-top:1px solid rgba(255,255,255,.1);padding-top:6px}
+.cash-lines dt{color:#C9D6EC} .cash-lines dd{margin:0;font-weight:700;font-variant-numeric:tabular-nums}
+.close-card{margin-bottom:0}
+.close-card .field input{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+.diff{min-height:22px;margin:-4px 0 8px;font-weight:600}
+.diff .ok,.diff .bad{display:inline-flex;align-items:center;gap:6px}
+.diff .bad{color:var(--rosso)}
+.diff .ic{width:18px;height:18px}
+.closed-ok{display:flex;gap:12px;align-items:flex-start;background:var(--verde-bg);color:var(--verde);border-radius:14px;padding:14px}
+.closed-ok .ic{width:28px;height:28px;stroke-width:2.6}
+.closed-ok div{display:flex;flex-direction:column}
+.closed-ok small{color:var(--asfalto);font-size:14.5px}
+.op-close{list-style:none;margin:14px 0 0;padding:12px 0 0;border-top:1px solid var(--linea-2);display:flex;flex-direction:column;gap:8px}
+.op-close li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center}
+.op-close li span:nth-child(2){display:flex;flex-direction:column}
+.op-close small{color:var(--grigio);font-size:13.5px}
+.avatar.small{width:28px;height:28px;font-size:14px}
+.total-chip{font-weight:800;font-variant-numeric:tabular-nums;background:var(--cielo);color:var(--blu-2);padding:5px 12px;border-radius:99px}
+.op-block{border-top:1px solid var(--linea-2);padding-top:12px;margin-top:12px}
+.op-block:first-of-type{border-top:0;margin-top:4px;padding-top:4px}
+.op-block > header{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;margin-bottom:8px}
+.op-block > header div{display:flex;flex-direction:column}
+.op-block > header small{color:var(--grigio);font-size:13.5px}
+.op-tot{text-align:right}
+.op-tot b{font-size:20px;font-variant-numeric:tabular-nums}
+.pay-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.pay-list li{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:10px;align-items:center;background:var(--carta);border-radius:12px;padding:8px 8px 8px 12px}
+.pay-time{color:var(--grigio);font-variant-numeric:tabular-nums;font-size:14px}
+.pay-who{display:flex;flex-direction:column;min-width:0}
+.pay-who small{color:var(--grigio);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pay-amt{font-variant-numeric:tabular-nums}
+@media (max-width:520px){
+  .pay-list li{grid-template-columns:minmax(0,1fr) auto auto}
+  .pay-time{display:none}
+  .pay-list .btn .lbl{display:none}
+  .pay-list .btn{padding:0 12px}
+  .cash-n{font-size:42px}
+}
+
+.stop-no.ok-no{background:var(--verde)}
+.board-stop header:has(.stop-no.miss),.board-stop.done header{grid-template-columns:auto 1fr}

@@ -6,6 +6,8 @@ import { swoosh, rideRow, nextTicket } from '../components.js';
 import { skyNow } from '../livrea.js';
 import { reminderText, waHref, logSent } from '../messaggi.js';
 import { firstTime, stateOf, destOf } from '../components.js';
+import { waitFor } from '../attesa.js';
+import { waitName } from '../data.js';
 
 export function render() {
   const t0 = today(), hour = Number(new Date().toLocaleTimeString('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit' }));
@@ -30,6 +32,14 @@ export function render() {
   if (week.length) todo.push(`<section class="todo">
     <header><span class="badge">${ic('money')}</span><div><h3>Saldi delle partenze dei prossimi 7 giorni</h3><p>${eur(week.reduce((a, x) => a + x.st.res, 0))} ancora da incassare</p></div></header>
     <ul>${week.map(({ g, st }) => { const n = g.buses.flatMap(t => S.bookings.filter(b => b.viaggio_id === t.id && residuo(b) > 0 && !b.riserva_aziendale && !/annull/i.test(b.stato || ''))).length; return item(`#/viaggio/${g.main.id}?tab=passeggeri&f=dapagare`, tripName(g.main) + ' ' + dateShort(g.main.data_partenza), [eur(st.res), plural(n, 'cliente', 'clienti')]); }).join('')}</ul></section>`);
+  const waitHot = groups.map(g => ({ g, w: waitFor(g.buses), free: groupStats(g.buses).free })).filter(x => x.w.length && x.free > 0);
+  const closeDue = hour >= 19 && S.cash && S.cash.success && !S.cash.today_closed && num(S.cash.saldo_teorico) > 0;
+  if (closeDue) todo.unshift(`<section class="todo">
+    <header><span class="badge">${ic('money')}</span><div><h3>Chiudi la cassa di stasera</h3><p>Dovresti avere ${eur(S.cash.saldo_teorico)} in contanti: contali e scrivi la cifra.</p></div></header>
+    <ul>${item('#/soldi', 'Chiusura della sera', ['Contanti, incassi di oggi e ricevute'])}</ul></section>`);
+  if (waitHot.length) todo.push(`<section class="todo warn">
+    <header><span class="badge">${ic('alert')}</span><div><h3>Posti liberi per chi è in lista d'attesa</h3><p>Il messaggio WhatsApp per il primo in lista è già pronto.</p></div></header>
+    <ul>${waitHot.map(({ g, w, free }) => item(`#/viaggio/${g.main.id}?tab=passeggeri`, tripName(g.main) + ' ' + dateShort(g.main.data_partenza), [plural(free, 'posto libero', 'posti liberi'), 'primo in lista: ' + waitName(w[0])])).join('')}</ul></section>`);
   if (noBus.length) todo.push(`<section class="todo warn">
     <header><span class="badge">${ic('bus')}</span><div><h3>${plural(noBus.length, 'viaggio in vendita', 'viaggi in vendita')} senza autobus</h3><p>Assegna il bus per avere la piantina giusta.</p></div></header>
     <ul>${noBus.map(t => item(`#/viaggio/${t.id}?tab=info`, tripName(t) + (busNo(t) > 1 ? ' bus ' + busNo(t) : ''), [dateShort(t.data_partenza)])).join('')}</ul></section>`);

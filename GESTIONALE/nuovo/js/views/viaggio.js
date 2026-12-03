@@ -6,12 +6,14 @@ import { esc, eur, num, fold, dateLong, hhmm, plural, waNumber, telHref, whenIt,
 import { ic, empty, sheet } from '../ui.js';
 import { swoosh, routeLine, firstTime, stateOf, busTabs, scene, photoUrl, photoTag } from '../components.js';
 import { reminderText, waHref, needsReminder, promemoriaText, arrivoText, logSent, sentFor } from '../messaggi.js';
-import { stopIndex, onBoard } from '../data.js';
-import { titleCase } from '../util.js';
-import { patch, auth } from '../api.js';
+import { stopIndex, onBoard, backOf, myName, isRefund, signed } from '../data.js';
+import { titleCase, dateShort, today } from '../util.js';
+import { patch, post, del, get, auth } from '../api.js';
+import { openReceipt, openConfirmation } from '../pdf.js';
+import { waitBanner, waitSheet, addWait, askRemove, removeWait, markContacted } from '../attesa.js';
 import { toast, closeSheet } from '../ui.js';
 
-const V = { id: '', q: '', f: 'tutti', tab: 'passeggeri', min: 10 };
+const V = { id: '', q: '', f: 'tutti', tab: 'passeggeri', min: 10, leg: 'andata' };
 const FILTERS = [['tutti', 'Tutti'], ['dapagare', 'Devono pagare'], ['acconto', 'Con acconto'], ['pagati', 'Pagati'], ['scaduti', 'Acconto scaduto']];
 
 function header(t, group) {
@@ -85,7 +87,7 @@ function passengers(t) {
       <span class="pax-pay"><span class="chip ${ps.k}">${esc(late ? 'Acconto scaduto' : ps.t)}</span>${residuo(b) > 0 && !b.riserva_aziendale ? `<small>${eur(residuo(b))}</small>` : ''}</span>
     </button>${wa ? `<a class="pax-wa" href="${esc(wa)}" target="_blank" rel="noopener" data-log="sollecito" data-id="${b.id}" aria-label="Scrivi a ${esc(nameOf(b))} su WhatsApp per ${num(b.pagato) > 0 ? 'il saldo' : 'l’acconto'}">${ic('chat')}<span>${num(b.pagato) > 0 ? 'Saldo' : 'Acconto'}</span></a>` : ''}</div>`; };
   const counts = Object.fromEntries(FILTERS.map(([k]) => { const f = V.f; V.f = k; const q = V.q; V.q = ''; const n = all.filter(matches).length; V.f = f; V.q = q; return [k, n]; }));
-  return `<div class="toolbar">
+  return `${waitBanner(t)}<div class="toolbar">
       <label class="search">${ic('search')}<input type="search" data-input="q" value="${esc(V.q)}" placeholder="Nome, telefono o numero di posto" aria-label="Cerca passeggero"></label>
     </div>
     <div class="filters" role="group" aria-label="Filtra passeggeri">${FILTERS.map(([k, l]) => counts[k] || k === 'tutti' ? `<button class="${V.f === k ? 'on' : ''}" aria-pressed="${V.f === k}" data-act="filter" data-v="${k}">${l} <small>${counts[k]}</small></button>` : '').join('')}</div>
@@ -123,12 +125,12 @@ function info(t) {
 export function render(params) {
   const t = tripById(params.id);
   if (!t) return `<div class="page">${empty('Viaggio non trovato', 'Forse è stato archiviato o annullato.')}<p><a class="btn ghost" href="#/viaggi">${ic('back')} Torna ai viaggi</a></p></div>`;
-  if (V.id !== t.id) { V.id = t.id; V.q = ''; V.f = 'tutti'; }
+  if (V.id !== t.id) { V.id = t.id; V.q = ''; V.f = 'tutti'; V.leg = defaultLeg(t); }
   /* i parametri dell'indirizzo (es. dal tabellone) valgono solo quando l'indirizzo cambia */
   if (V.hash !== location.hash) { V.hash = location.hash; if (params.tab) V.tab = params.tab; if (params.f) V.f = params.f; }
   const group = busGroup(t), st = tripStats(t);
   const onb = st.bs.filter(onBoard).reduce((a, b) => a + num(b.posti), 0), prom = st.bs.filter(b => !b.riserva_aziendale), promOk = prom.filter(b => sentFor('promemoria', b.id)).length;
-  const tabs = [['passeggeri', 'Passeggeri', st.bs.length], ['imbarco', 'Imbarco', onb + '/' + st.pax], ['messaggi', 'Messaggi', promOk + '/' + prom.length], ['piantina', 'Piantina', st.free ? st.free + ' liberi' : 'pieno'], ['info', 'Fermate e info', stopsOf(t).length + ' fermate']];
+  const tabs = [['passeggeri', 'Passeggeri', st.bs.length], ['imbarco', 'Imbarco', onb + '/' + st.pax], ['messaggi', 'Messaggi', promOk + '/' + prom.length], ['piantina', 'Piantina', st.free ? (st.free === 1 ? '1 libero' : st.free + ' liberi') : 'pieno'], ['info', 'Fermate e info', stopsOf(t).length + ' fermate']];
   return `<div class="page viaggio">
     ${header(t, group)}
     <nav class="tabs" role="tablist">${tabs.map(([k, l, n]) => `<button role="tab" aria-selected="${V.tab === k}" class="${V.tab === k ? 'on' : ''}" data-act="tab" data-v="${k}">${l}${n !== '' ? ` <small>${n}</small>` : ''}</button>`).join('')}</nav>
@@ -144,7 +146,33 @@ function sentLine(tipo, b) {
   const who = s.inviato_da && auth.me && s.inviato_da !== auth.me.user_id ? ' da ' + ((auth.operators.find(o => o.user_id === s.inviato_da) || {}).nome || 'l’altro operatore') : '';
   return `<small class="sent">✓ mandato ${esc(whenIt(s.inviato_il))}${esc(who)}</small>`;
 }
+/* sul pullman al ritorno si fa l'appello: dal pomeriggio del giorno della gita si apre già sul rientro */
+function defaultLeg(t) {
+  const d = t.data_partenza, t0 = today(), h = Number(new Date().toLocaleTimeString('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit' }));
+  return d < t0 || (d === t0 && h >= 13) ? 'rientro' : 'andata';
+}
+const legSwitch = (on, tot, back) => `<div class="seg leg" role="group" aria-label="Andata o rientro">
+  <button class="${V.leg === 'andata' ? 'on' : ''}" aria-pressed="${V.leg === 'andata'}" data-act="leg" data-v="andata">Andata <small>${on}/${tot}</small></button>
+  <button class="${V.leg === 'rientro' ? 'on' : ''}" aria-pressed="${V.leg === 'rientro'}" data-act="leg" data-v="rientro">Rientro <small>${back === null ? '' : back + '/' + tot}</small></button></div>`;
+const pp = list => list.reduce((a, b) => a + num(b.posti), 0);
+function rientro(t, all) {
+  const tot = pp(all), back = pp(all.filter(backOf));
+  if (!S.backReady) return legSwitch(pp(all.filter(onBoard)), tot, null) + empty('Appello al rientro quasi pronto', 'Si attiva appena confermi l’aggiornamento del database.');
+  const seat1 = b => num(seatsOf(b)[0]) || 999, bySeat = (a, b) => seat1(a) - seat1(b) || nameOf(a).localeCompare(nameOf(b), 'it');
+  const missing = all.filter(b => !backOf(b)).sort(bySeat), done = all.filter(backOf).sort(bySeat);
+  const row = b => { const x = backOf(b), seats = seatsOf(b);
+    return `<div class="board-line"><button class="board-row${x ? ' on' : ''}" data-act="rientro" data-id="${b.id}" aria-pressed="${!!x}">
+      <span class="tick" aria-hidden="true">${x ? ic('check') : ''}</span>
+      <span class="br-who"><b>${esc(nameOf(b))}</b><small>${seats.length ? 'posti ' + esc(seats.join(' ')) : plural(num(b.posti), 'persona', 'persone')}</small>${x ? `<small class="ok">risalito alle ${esc(whenIt(x.risalito_at).replace(/^oggi alle /, ''))}</small>` : ''}</span>
+    </button>${!x && b.telefono ? `<a class="call" href="${esc(telHref(b.telefono))}" aria-label="Chiama ${esc(nameOf(b))}">${ic('phone')}</a>` : ''}</div>`; };
+  return `${legSwitch(pp(all.filter(onBoard)), tot, back)}
+    <div class="board-sum${back >= tot && tot ? ' all' : ''}"><div><b>${back}</b><span>/${tot} risaliti</span></div><span class="meter"><i style="--w:${tot ? Math.round(back / tot * 100) : 0}%"></i></span></div>
+    ${missing.length ? `<section class="board-stop"><header><span class="stop-no miss">${ic('alert')}</span><div><h3>Mancano ${plural(pp(missing), 'persona', 'persone')}</h3><small>In ordine di posto: tocca il nome quando risale</small></div></header>${missing.map(row).join('')}</section>`
+      : tot ? `<div class="all-back">${ic('check')}<div><b>Ci sono tutti</b><span>Si può ripartire.</span></div></div>` : ''}
+    ${done.length ? `<section class="board-stop done"><header><span class="stop-no ok-no">${ic('check')}</span><div><h3>Risaliti</h3><small>${plural(pp(done), 'persona', 'persone')}</small></div></header>${done.map(row).join('')}</section>` : ''}`;
+}
 function imbarco(t) {
+  if (V.leg === 'rientro') return rientro(t, bookingsOf(t.id).filter(b => !b.riserva_aziendale));
   const all = bookingsOf(t.id).filter(b => !b.riserva_aziendale), stops = stopsOf(t);
   const groups = stops.map((s, i) => ({ s, i, bs: all.filter(b => stopIndex(b, t) === i) })).filter(g => g.bs.length);
   const other = all.filter(b => stopIndex(b, t) < 0);
@@ -156,7 +184,7 @@ function imbarco(t) {
       <span class="br-who"><b>${esc(nameOf(b))}</b><small>${plural(num(b.posti), 'persona', 'persone')}${seats.length ? ', posti ' + esc(seats.join(' ')) : ''}</small>${ok && b.checked_in_at ? `<small class="ok">salito ${esc(whenIt(b.checked_in_at))}</small>` : ''}</span>
       ${residuo(b) > 0 ? `<span class="chip none">deve ${eur(residuo(b))}</span>` : ''}
     </button>`; };
-  return `<div class="board-sum"><div><b>${on}</b><span>/${tot} saliti</span></div><span class="meter"><i style="--w:${tot ? Math.round(on / tot * 100) : 0}%"></i></span></div>
+  return `${legSwitch(on, tot, S.backReady ? pp(all.filter(backOf)) : null)}<div class="board-sum"><div><b>${on}</b><span>/${tot} saliti</span></div><span class="meter"><i style="--w:${tot ? Math.round(on / tot * 100) : 0}%"></i></span></div>
     ${groups.map(g => { const n = g.bs.reduce((a, b) => a + num(b.posti), 0), k = g.bs.filter(onBoard).reduce((a, b) => a + num(b.posti), 0);
       return `<section class="board-stop">
         <header><span class="stop-no">${g.i >= 0 ? g.i + 1 : '?'}</span><div><h3>${esc(g.s.nome)}</h3><small>${hhmm(g.s.orario) ? 'ore ' + esc(hhmm(g.s.orario)) : ''}${g.s.luogo ? (hhmm(g.s.orario) ? ', ' : '') + esc(g.s.luogo) : ''}</small></div><span class="stop-count ${k >= n ? 'ok' : ''}">${k}/${n}</span></header>
@@ -227,18 +255,53 @@ function bookingSheet(id) {
     </div>
     ${needsReminder(b) && waHref(b.telefono, '') ? `<a class="btn wa" href="${esc(waHref(b.telefono, reminderText(b)))}" target="_blank" rel="noopener" data-log="sollecito" data-id="${b.id}">${ic('chat')} Ricorda ${num(b.pagato) > 0 ? 'il saldo' : 'l’acconto'} su WhatsApp</a>
     <details class="wa-preview"><summary>Vedi il messaggio</summary><p>${esc(reminderText(b)).replace(/\n/g, '<br>')}</p></details>` : ''}
-    <p class="note">Incassi e modifiche arrivano nella prossima fase del nuovo gestionale. Per ora falli dal gestionale attuale.</p>
+    <section class="bk-pays"><h3>Pagamenti e ricevute</h3><div id="bkPays"><p class="muted">Carico i pagamenti</p></div></section>
+    <button class="btn ghost" data-act="conferma" data-id="${b.id}">${ic('doc')} Conferma di prenotazione in PDF</button>
+    <p class="note">Per registrare incassi o modificare la prenotazione usa ancora il gestionale attuale: arriva qui nella prossima fase.</p>
     <a class="btn ghost" href="../semplice/index.html">${ic('old')} Apri il gestionale attuale</a>
   </div>`, { title: nameOf(b) });
+  loadPays(b);
+}
+async function loadPays(b) {
+  const box = () => document.getElementById('bkPays');
+  try {
+    const ps = (await get('pagamenti', { select: 'id,importo,tipo,stato,metodo,metodo_pagamento,data_pagamento,created_at,receipt_number,incassato_da', prenotazione_id: 'eq.' + b.id, order: 'created_at.asc' }) || []).filter(p => !/annullat|bozza/i.test(p.stato || ''));
+    if (!box()) return;
+    box().innerHTML = ps.length ? ps.map(p => `<div class="pay-row"><div><b class="${isRefund(p) ? 'neg' : ''}">${eur(signed(p))}</b><small>${esc(p.tipo || 'Pagamento')}, ${esc(String(p.metodo || p.metodo_pagamento || '').toLowerCase() || 'metodo non indicato')}, ${esc(dateShort(p.data_pagamento || String(p.created_at).slice(0, 10)))}${p.incassato_da ? ', ' + esc(p.incassato_da) : ''}</small></div>
+      <button class="btn ghost small" data-act="ricevuta" data-id="${p.id}">${ic('doc')} Ricevuta</button></div>`).join('') : '<p class="muted">Nessun pagamento registrato.</p>';
+  } catch (e) { if (box()) box().innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
+}
+async function toggleBack(id, ctx) {
+  const b = S.bookings.find(x => x.id === id); if (!b || !S.backReady) return;
+  const was = backOf(b);
+  if (was) S.back = S.back.filter(x => x !== was);
+  else S.back.push({ prenotazione_id: id, viaggio_id: b.viaggio_id, risalito_at: new Date().toISOString(), operatore: myName() });
+  ctx.render();
+  try {
+    if (was) await del('dg_rientro_appello', { prenotazione_id: 'eq.' + id });
+    else await post('dg_rientro_appello', { prenotazione_id: id, viaggio_id: b.viaggio_id, operatore: myName() || null }, 'return=minimal,resolution=ignore-duplicates');
+  } catch (e) {
+    if (was) S.back.push(was); else S.back = S.back.filter(x => x.prenotazione_id !== id);
+    ctx.render(); toast(e.message, true);
+  }
 }
 
 export function log(el, ctx) {
+  if (el.dataset.log === 'attesa') { markContacted(el.dataset.id, tripById(V.id)); return; }
   const b = S.bookings.find(x => x.id === el.dataset.id); if (!b) return;
   logSent(el.dataset.log, b);
   setTimeout(() => { const open = document.getElementById('sheet'); if (open && el.dataset.log === 'arrivo') { const t = tripById(b.viaggio_id); arrivoSheet(t, stopIndex(b, t)); } ctx.render(); }, 600);
 }
 export const actions = {
   checkin(el, ctx) { toggleCheckin(el.dataset.id, ctx); },
+  rientro(el, ctx) { toggleBack(el.dataset.id, ctx); },
+  leg(el, ctx) { V.leg = el.dataset.v; ctx.render(); },
+  attesa() { waitSheet(tripById(V.id)); },
+  attesaSalva(el, ctx) { addWait(tripById(V.id)).then(() => ctx.render()); },
+  attesaTogli(el) { askRemove(el.dataset.id); },
+  attesaEsito(el, ctx) { removeWait(el.dataset.id, el.dataset.v, tripById(V.id)).then(() => ctx.render()); },
+  ricevuta(el) { openReceipt(el.dataset.id); },
+  conferma(el) { openConfirmation(el.dataset.id); },
   arrivo(el) { arrivoSheet(tripById(V.id), Number(el.dataset.v)); },
   minuti(el) { V.min = Number(el.dataset.v); arrivoSheet(tripById(V.id), Number(el.dataset.stop)); },
   tab(el, ctx) { V.tab = el.dataset.v; ctx.go('#/viaggio/' + V.id + '?tab=' + V.tab, { replace: true }); },

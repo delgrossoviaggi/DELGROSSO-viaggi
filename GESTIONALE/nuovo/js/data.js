@@ -1,11 +1,12 @@
 /* Dati del gestionale in memoria e regole di calcolo (posti, incassi, gruppi di bus).
    Le regole sono le stesse del gestionale attuale: qui sono solo scritte in un posto solo. */
 import { get, rpc, auth } from './api.js';
-import { num, r2, today, addDays, titleCase, daysBetween } from './util.js';
+import { num, r2, today, addDays, titleCase, daysBetween, dayOf } from './util.js';
 
 export const S = {
   trips: [], bookings: [], seats: [], stops: [], tripLayouts: [], busLayouts: [], extLayouts: [],
-  fleet: [], closures: [], cash: null, sent: [], loadedAt: 0, loading: false, error: ''
+  fleet: [], closures: [], cash: null, sent: [], wait: [], back: [], backReady: false, paysToday: [], closesToday: [],
+  loadedAt: 0, loading: false, error: ''
 };
 
 const TRIP_COLS = 'id,id_viaggio,titolo,destinazione,luogo_partenza,descrizione,minimo_partecipanti,data_partenza,ora_partenza,prezzo,stato,pubblicato,posti_totali,autobus_id,bis_parent_id,bis_numero,archiviato_at,locandina,sold_out_manual';
@@ -19,7 +20,7 @@ export async function loadAll() {
     S.trips = (trips || []).filter(t => !/annullat/i.test(String(t.stato || '')))
       .sort((a, b) => String(a.data_partenza).localeCompare(String(b.data_partenza)) || num(a.bis_numero) - num(b.bis_numero) || String(a.titolo).localeCompare(String(b.titolo)));
     const ids = S.trips.map(t => t.id), inList = 'in.(' + ids.join(',') + ')', none = Promise.resolve([]);
-    const [bookings, seats, stops, tl, bl, ext, fleet, closures, cash, sent] = await Promise.all([
+    const [bookings, seats, stops, tl, bl, ext, fleet, closures, cash, sent, wait, back, pays, closes] = await Promise.all([
       ids.length ? get('prenotazioni', { select: BOOK_COLS, viaggio_id: inList, limit: '4000' }) : none,
       ids.length ? get('prenotazione_posti', { select: 'viaggio_id,prenotazione_id,posto', viaggio_id: inList, limit: '8000' }) : none,
       ids.length ? get('viaggi_fermate', { select: 'viaggio_id,nome,orario,punto_incontro,ordine,attiva', viaggio_id: inList }).catch(() => []) : none,
@@ -29,11 +30,18 @@ export async function loadAll() {
       get('flotta', { select: 'id,titolo,marca,modello,posti,targa,attivo,foto_gallery', order: 'titolo.asc' }).catch(() => []),
       ids.length ? get('dg_viaggi_chiusure', { select: 'viaggio_id,chiusa_at', viaggio_id: inList, stato_chiusura: 'eq.CHIUSA' }).catch(() => []) : none,
       rpc('dg_cash_preview_v2', { p_date: today() }).catch(() => null),
-      ids.length ? get('dg_whatsapp_invii', { select: 'tipo,viaggio_id,prenotazione_id,inviato_il,inviato_da', viaggio_id: inList, tipo: 'in.(promemoria,arrivo,sollecito)', order: 'inviato_il.desc', limit: '5000' }).catch(() => []) : none
+      ids.length ? get('dg_whatsapp_invii', { select: 'tipo,viaggio_id,prenotazione_id,inviato_il,inviato_da', viaggio_id: inList, tipo: 'in.(promemoria,arrivo,sollecito)', order: 'inviato_il.desc', limit: '5000' }).catch(() => []) : none,
+      ids.length ? get('lista_attesa', { select: 'id,viaggio_id,nome,cognome,telefono,fermata_partenza,posti,stato,priorita,note,contattato_at,created_at', viaggio_id: inList, stato: 'eq.In attesa', order: 'priorita.desc,created_at.asc' }).catch(() => []) : none,
+      ids.length ? get('dg_rientro_appello', { select: 'prenotazione_id,viaggio_id,risalito_at,operatore', viaggio_id: inList }).catch(() => null) : none,
+      get('pagamenti', { select: 'id,prenotazione_id,viaggio_id,cliente,importo,tipo,stato,metodo,metodo_pagamento,receipt_number,receipt_professional_path,created_at,data_pagamento,incassato_da,incassato_da_user_id', created_at: 'gte.' + addDays(today(), -1) + 'T00:00:00Z', order: 'created_at.desc', limit: '500' }).catch(() => []),
+      get('cassa_chiusure', { select: 'data_chiusura,operatore_user_id,operatore,saldo_teorico,contanti_contati,differenza,note,created_at', data_chiusura: 'eq.' + today() }).catch(() => [])
     ]);
     Object.assign(S, {
       bookings: bookings || [], seats: seats || [], stops: stops || [], tripLayouts: tl || [], busLayouts: bl || [],
-      extLayouts: ext || [], fleet: (fleet || []).filter(f => f.attivo !== false), closures: closures || [], cash, sent: sent || [], loadedAt: Date.now()
+      extLayouts: ext || [], fleet: (fleet || []).filter(f => f.attivo !== false), closures: closures || [], cash, sent: sent || [],
+      wait: wait || [], back: back || [], backReady: back !== null,
+      paysToday: (pays || []).filter(p => dayOf(p.created_at) === today() && !/annullat|bozza/i.test(String(p.stato || ''))), closesToday: closes || [],
+      loadedAt: Date.now()
     });
   } catch (e) { S.error = e.message; }
   S.loading = false;
@@ -143,4 +151,11 @@ export function stopIndex(b, t) {
 }
 export const onBoard = b => b.checkin_effettuato === true || String(b.checkin_stato || '').toUpperCase() === 'PRESENTE';
 export const sentFor = (tipo, bookingId) => S.sent.find(x => x.tipo === tipo && x.prenotazione_id === bookingId);
+/* appello al rientro, lista d'attesa, incassi del giorno */
+export const backOf = b => S.back.find(x => x.prenotazione_id === b.id);
+export const waitOf = tripId => S.wait.filter(w => w.viaggio_id === tripId);
+export const waitName = w => titleCase([w.nome, w.cognome].filter(Boolean).join(' ').trim() || 'Cliente');
+export const isRefund = p => /rimborso/i.test(String(p.tipo || ''));
+export const isCash = p => /contant/i.test(String((p.metodo && String(p.metodo).trim()) || p.metodo_pagamento || ''));
+export const signed = p => isRefund(p) ? -Math.abs(num(p.importo)) : Math.abs(num(p.importo));
 export const myName = () => (auth.me && (auth.me.nome || auth.me.username)) || '';

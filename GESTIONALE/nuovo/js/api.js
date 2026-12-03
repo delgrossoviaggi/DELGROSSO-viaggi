@@ -74,6 +74,10 @@ async function ensureToken() {
 
 export const get = (table, params) => raw('/rest/v1/' + table + '?' + new URLSearchParams(params).toString());
 export const patch = (table, filter, row) => raw('/rest/v1/' + table + '?' + new URLSearchParams(filter).toString(), { method: 'PATCH', headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' }, body: JSON.stringify(row) });
+export const post = (table, row, prefer = 'return=representation') => raw('/rest/v1/' + table, { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: prefer }, body: JSON.stringify(row) });
+export const del = (table, filter) => raw('/rest/v1/' + table + '?' + new URLSearchParams(filter).toString(), { method: 'DELETE', headers: { Prefer: 'return=representation' } });
+/* funzioni del server (PDF con il logo ufficiale) */
+export const fn = (name, body) => raw('/functions/v1/' + name, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}), timeout: 45000 });
 export const rpc = (name, args) => raw('/rest/v1/rpc/' + name, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(args || {}) });
 
 export async function login(username, password) {

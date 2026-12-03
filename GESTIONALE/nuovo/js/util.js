@@ -17,6 +17,9 @@ export const dateLong = iso => iso ? cap(D(iso).toLocaleDateString('it-IT', { ti
 export const dateParts = iso => { const d = D(iso); return { d: d.getUTCDate(), m: d.toLocaleDateString('it-IT', { timeZone: 'UTC', month: 'short' }).replace('.', ''), w: d.toLocaleDateString('it-IT', { timeZone: 'UTC', weekday: 'long' }), y: d.getUTCFullYear() }; };
 export const monthLabel = iso => D(iso).toLocaleDateString('it-IT', { timeZone: 'UTC', month: 'long', year: 'numeric' });
 export const hhmm = v => { const s = String(v || '').slice(0, 5); return s && s !== '00:00' ? s.replace(/^0(?=\d)/, '') : ''; };
+/* giorno (in Italia) di un'ora salvata nel database */
+export const dayOf = ts => { const d = new Date(ts); return isNaN(d) ? '' : new Intl.DateTimeFormat('sv-SE', { timeZone: TZ }).format(d); };
+export const clock = ts => { const d = new Date(ts); return isNaN(d) ? '' : d.toLocaleTimeString('it-IT', { timeZone: TZ, hour: '2-digit', minute: '2-digit' }); };
 export const whenIt = ts => {
   const d = new Date(ts); if (isNaN(d)) return '';
   const day = new Intl.DateTimeFormat('sv-SE', { timeZone: TZ }).format(d);
@@ -34,3 +37,4 @@ export const waNumber = p => { let d = phoneDigits(p); if (!d) return ''; if (d.
 export const telHref = p => { const d = phoneDigits(p); return d ? 'tel:+' + (d.length === 10 ? '39' + d : d.replace(/^00/, '')) : ''; };
 export const uuid = () => crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => (Math.random() * 16 | 0).toString(16));
 export const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+export const dayWords = d => { const s = dateLong(d); return s.charAt(0).toLowerCase() + s.slice(1); };
