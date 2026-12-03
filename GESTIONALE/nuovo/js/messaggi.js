@@ -2,6 +2,9 @@
    Nessun invio automatico. */
 import { tripById, tripName, nameOf, seatsOf, residuo, accontoScaduto, myName, stopsOf } from './data.js';
 import { eur, num, dateLong, hhmm, waNumber, fold } from './util.js';
+import { stopIndex, S, sentFor } from './data.js';
+import { rpc, auth } from './api.js';
+import { today, daysBetween, dateParts } from './util.js';
 
 const firstName = b => nameOf(b).split(' ')[0] || '';
 /* fermata e orario del cliente, se la fermata ha l'orario */
@@ -32,3 +35,28 @@ export function waHref(phone, text) {
 }
 export const needsReminder = b => !b.riserva_aziendale && residuo(b) > 0;
 export { accontoScaduto };
+
+/* promemoria del giorno prima: dove e a che ora presentarsi, i posti, l'eventuale saldo */
+function stopOf(b, t) { const i = stopIndex(b, t); return i >= 0 ? stopsOf(t)[i] : null; }
+function quando(t) {
+  const d = daysBetween(today(), t.data_partenza), p = dateParts(t.data_partenza);
+  return d === 0 ? 'Oggi' : d === 1 ? 'Domani' : p.w.charAt(0).toUpperCase() + p.w.slice(1) + ' ' + p.d + ' ' + dateLong(t.data_partenza).split(' ').slice(-1)[0];
+}
+export function promemoriaText(b) {
+  const t = tripById(b.viaggio_id); if (!t) return '';
+  const s = stopOf(b, t), seats = seatsOf(b), res = residuo(b), who = myName() || 'DELGROSSO Viaggi';
+  const ritrovo = s ? `Ritrovo a ${s.nome}${hhmm(s.orario) ? ' alle ' + hhmm(s.orario) : ''}${s.luogo ? ', ' + s.luogo : ''}.` : (b.fermata_partenza ? `Ritrovo a ${b.fermata_partenza}.` : '');
+  return `Ciao ${firstName(b)}! ${quando(t)} si parte per «${tripName(t)}» 🚌\n${ritrovo}${seats.length ? `\nI tuoi posti: n. ${seats.join(', ')}.` : ''}${res > 0 && !b.riserva_aziendale ? `\nRestano da saldare ${eur(res)}.` : ''}\nBuon viaggio da ${who} e da tutta DELGROSSO Viaggi!`;
+}
+export function arrivoText(b, minuti) {
+  const t = tripById(b.viaggio_id); if (!t) return '';
+  const s = stopOf(b, t), dove = s ? s.nome : (b.fermata_partenza || 'alla fermata');
+  return `Ciao ${firstName(b)}! Il bus DELGROSSO arriva a ${dove} tra circa ${minuti} minuti 🚌${s && s.luogo ? `\nCi vediamo a ${s.luogo}.` : ''}`;
+}
+/* registra che il messaggio è stato aperto (lo vede anche l'altro operatore) */
+export function logSent(tipo, b) {
+  if (!b) return;
+  S.sent.unshift({ tipo, viaggio_id: b.viaggio_id, prenotazione_id: b.id, inviato_il: new Date().toISOString(), inviato_da: auth.me && auth.me.user_id });
+  rpc('dg_whatsapp_registra_messaggio', { p_telefono: b.telefono, p_tipo: tipo, p_viaggio_id: b.viaggio_id, p_prenotazione_id: b.id }).catch(() => {});
+}
+export { sentFor };

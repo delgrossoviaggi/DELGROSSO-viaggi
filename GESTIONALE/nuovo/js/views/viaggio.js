@@ -5,9 +5,13 @@ import { fleetOf, S, tripById, busGroup, groupStats, tripStats, tripName, stopsO
 import { esc, eur, num, fold, dateLong, hhmm, plural, waNumber, telHref, whenIt, phoneDigits } from '../util.js';
 import { ic, empty, sheet } from '../ui.js';
 import { swoosh, routeLine, firstTime, stateOf, busTabs, scene, photoUrl, photoTag } from '../components.js';
-import { reminderText, waHref, needsReminder } from '../messaggi.js';
+import { reminderText, waHref, needsReminder, promemoriaText, arrivoText, logSent, sentFor } from '../messaggi.js';
+import { stopIndex, onBoard } from '../data.js';
+import { titleCase } from '../util.js';
+import { patch, auth } from '../api.js';
+import { toast, closeSheet } from '../ui.js';
 
-const V = { id: '', q: '', f: 'tutti', tab: 'passeggeri' };
+const V = { id: '', q: '', f: 'tutti', tab: 'passeggeri', min: 10 };
 const FILTERS = [['tutti', 'Tutti'], ['dapagare', 'Devono pagare'], ['acconto', 'Con acconto'], ['pagati', 'Pagati'], ['scaduti', 'Acconto scaduto']];
 
 function header(t, group) {
@@ -79,7 +83,7 @@ function passengers(t) {
       <span class="pax-seats" aria-label="Posti ${esc(seats.join(', '))}">${seats.length ? esc(seats.slice(0, 4).join(' ')) + (seats.length > 4 ? ` <i>+${seats.length - 4}</i>` : '') : num(b.posti)}</span>
       <span class="pax-who"><b>${esc(nameOf(b))}</b><small>${plural(num(b.posti), 'persona', 'persone')}</small>${b.note ? `<small class="pax-note">${esc(String(b.note).slice(0, 70))}</small>` : ''}</span>
       <span class="pax-pay"><span class="chip ${ps.k}">${esc(late ? 'Acconto scaduto' : ps.t)}</span>${residuo(b) > 0 && !b.riserva_aziendale ? `<small>${eur(residuo(b))}</small>` : ''}</span>
-    </button>${wa ? `<a class="pax-wa" href="${esc(wa)}" target="_blank" rel="noopener" aria-label="Scrivi a ${esc(nameOf(b))} su WhatsApp per ${num(b.pagato) > 0 ? 'il saldo' : 'l’acconto'}">${ic('chat')}<span>${num(b.pagato) > 0 ? 'Saldo' : 'Acconto'}</span></a>` : ''}</div>`; };
+    </button>${wa ? `<a class="pax-wa" href="${esc(wa)}" target="_blank" rel="noopener" data-log="sollecito" data-id="${b.id}" aria-label="Scrivi a ${esc(nameOf(b))} su WhatsApp per ${num(b.pagato) > 0 ? 'il saldo' : 'l’acconto'}">${ic('chat')}<span>${num(b.pagato) > 0 ? 'Saldo' : 'Acconto'}</span></a>` : ''}</div>`; };
   const counts = Object.fromEntries(FILTERS.map(([k]) => { const f = V.f; V.f = k; const q = V.q; V.q = ''; const n = all.filter(matches).length; V.f = f; V.q = q; return [k, n]; }));
   return `<div class="toolbar">
       <label class="search">${ic('search')}<input type="search" data-input="q" value="${esc(V.q)}" placeholder="Nome, telefono o numero di posto" aria-label="Cerca passeggero"></label>
@@ -123,14 +127,83 @@ export function render(params) {
   /* i parametri dell'indirizzo (es. dal tabellone) valgono solo quando l'indirizzo cambia */
   if (V.hash !== location.hash) { V.hash = location.hash; if (params.tab) V.tab = params.tab; if (params.f) V.f = params.f; }
   const group = busGroup(t), st = tripStats(t);
-  const tabs = [['passeggeri', 'Passeggeri', st.bs.length], ['piantina', 'Piantina', st.free ? st.free + ' liberi' : 'pieno'], ['info', 'Fermate e info', stopsOf(t).length + ' fermate']];
+  const onb = st.bs.filter(onBoard).reduce((a, b) => a + num(b.posti), 0), prom = st.bs.filter(b => !b.riserva_aziendale), promOk = prom.filter(b => sentFor('promemoria', b.id)).length;
+  const tabs = [['passeggeri', 'Passeggeri', st.bs.length], ['imbarco', 'Imbarco', onb + '/' + st.pax], ['messaggi', 'Messaggi', promOk + '/' + prom.length], ['piantina', 'Piantina', st.free ? st.free + ' liberi' : 'pieno'], ['info', 'Fermate e info', stopsOf(t).length + ' fermate']];
   return `<div class="page viaggio">
     ${header(t, group)}
     <nav class="tabs" role="tablist">${tabs.map(([k, l, n]) => `<button role="tab" aria-selected="${V.tab === k}" class="${V.tab === k ? 'on' : ''}" data-act="tab" data-v="${k}">${l}${n !== '' ? ` <small>${n}</small>` : ''}</button>`).join('')}</nav>
-    <div class="tab-body">${V.tab === 'piantina' ? seatMap(t) : V.tab === 'info' ? info(t) : passengers(t)}</div>
+    <div class="tab-body">${V.tab === 'piantina' ? seatMap(t) : V.tab === 'info' ? info(t) : V.tab === 'imbarco' ? imbarco(t) : V.tab === 'messaggi' ? messaggi(t) : passengers(t)}</div>
   </div>`;
 }
 export const title = 'Viaggio';
+
+/* ---------- IMBARCO: fermata per fermata, spunta chi sale, «siamo in arrivo» ---------- */
+const MINUTI = [5, 10, 15, 20];
+function sentLine(tipo, b) {
+  const s = sentFor(tipo, b.id); if (!s) return '';
+  const who = s.inviato_da && auth.me && s.inviato_da !== auth.me.user_id ? ' da ' + ((auth.operators.find(o => o.user_id === s.inviato_da) || {}).nome || 'l’altro operatore') : '';
+  return `<small class="sent">✓ mandato ${esc(whenIt(s.inviato_il))}${esc(who)}</small>`;
+}
+function imbarco(t) {
+  const all = bookingsOf(t.id).filter(b => !b.riserva_aziendale), stops = stopsOf(t);
+  const groups = stops.map((s, i) => ({ s, i, bs: all.filter(b => stopIndex(b, t) === i) })).filter(g => g.bs.length);
+  const other = all.filter(b => stopIndex(b, t) < 0);
+  if (other.length) groups.push({ s: { nome: 'Altre fermate', orario: null, luogo: '' }, i: -1, bs: other });
+  const tot = all.reduce((a, b) => a + num(b.posti), 0), on = all.filter(onBoard).reduce((a, b) => a + num(b.posti), 0);
+  const row = b => { const ok = onBoard(b), seats = seatsOf(b);
+    return `<button class="board-row${ok ? ' on' : ''}" data-act="checkin" data-id="${b.id}" aria-pressed="${ok}">
+      <span class="tick" aria-hidden="true">${ok ? ic('check') : ''}</span>
+      <span class="br-who"><b>${esc(nameOf(b))}</b><small>${plural(num(b.posti), 'persona', 'persone')}${seats.length ? ', posti ' + esc(seats.join(' ')) : ''}</small>${ok && b.checked_in_at ? `<small class="ok">salito ${esc(whenIt(b.checked_in_at))}</small>` : ''}</span>
+      ${residuo(b) > 0 ? `<span class="chip none">deve ${eur(residuo(b))}</span>` : ''}
+    </button>`; };
+  return `<div class="board-sum"><div><b>${on}</b><span>/${tot} saliti</span></div><span class="meter"><i style="--w:${tot ? Math.round(on / tot * 100) : 0}%"></i></span></div>
+    ${groups.map(g => { const n = g.bs.reduce((a, b) => a + num(b.posti), 0), k = g.bs.filter(onBoard).reduce((a, b) => a + num(b.posti), 0);
+      return `<section class="board-stop">
+        <header><span class="stop-no">${g.i >= 0 ? g.i + 1 : '?'}</span><div><h3>${esc(g.s.nome)}</h3><small>${hhmm(g.s.orario) ? 'ore ' + esc(hhmm(g.s.orario)) : ''}${g.s.luogo ? (hhmm(g.s.orario) ? ', ' : '') + esc(g.s.luogo) : ''}</small></div><span class="stop-count ${k >= n ? 'ok' : ''}">${k}/${n}</span></header>
+        ${g.i >= 0 ? `<button class="btn arrivo" data-act="arrivo" data-v="${g.i}">${ic('chat')} Siamo in arrivo a ${esc(g.s.nome)}</button>` : ''}
+        ${g.bs.sort((a, b) => nameOf(a).localeCompare(nameOf(b), 'it')).map(row).join('')}
+      </section>`; }).join('') || empty('Ancora nessun passeggero.')}`;
+}
+function arrivoSheet(t, i) {
+  const s = stopsOf(t)[i], bs = bookingsOf(t.id).filter(b => !b.riserva_aziendale && stopIndex(b, t) === i).sort((a, b) => nameOf(a).localeCompare(nameOf(b), 'it'));
+  const draw = () => sheet(`<p class="muted">Tocca «Invia»: si apre WhatsApp con il messaggio pronto per ogni passeggero di questa fermata.</p>
+    <div class="seg mins" role="group" aria-label="Tra quanti minuti">${MINUTI.map(m => `<button class="${V.min === m ? 'on' : ''}" data-act="minuti" data-v="${m}" data-stop="${i}" aria-pressed="${V.min === m}">${m} min</button>`).join('')}</div>
+    <div class="msg-list">${bs.map(b => msgRow(b, 'arrivo', arrivoText(b, V.min))).join('')}</div>`, { title: 'In arrivo a ' + s.nome });
+  draw();
+}
+function msgRow(b, tipo, text) {
+  const href = waHref(b.telefono, text), done = sentFor(tipo, b.id);
+  return `<div class="msg-row${done ? ' done' : ''}"><div class="mr-who"><b>${esc(nameOf(b))}</b><small>${esc(titleCase(b.fermata_partenza || ''))}</small>${sentLine(tipo, b)}</div>
+    ${href ? `<a class="btn wa small" href="${esc(href)}" target="_blank" rel="noopener" data-log="${tipo}" data-id="${b.id}">${ic('chat')} ${done ? 'Di nuovo' : 'Invia'}</a>` : '<span class="chip">senza numero</span>'}</div>`;
+}
+
+/* ---------- MESSAGGI: promemoria del giorno prima e solleciti ---------- */
+function messaggi(t) {
+  const all = bookingsOf(t.id).filter(b => !b.riserva_aziendale);
+  const debt = all.filter(needsReminder);
+  const doneP = all.filter(b => sentFor('promemoria', b.id)).length, doneS = debt.filter(b => sentFor('sollecito', b.id)).length;
+  const sorted = list => list.slice().sort((a, b) => (!!sentFor('promemoria', a.id) - !!sentFor('promemoria', b.id)) || stopIndex(a, t) - stopIndex(b, t) || nameOf(a).localeCompare(nameOf(b), 'it'));
+  return `<section class="card msg-card">
+      <header class="msg-head"><div><h3>Promemoria del giorno prima</h3><p class="muted">Fermata, orario, punto di ritrovo, posti ed eventuale saldo di ogni passeggero.</p></div><span class="stop-count ${doneP >= all.length && all.length ? 'ok' : ''}">${doneP}/${all.length}</span></header>
+      <details class="wa-preview"><summary>Vedi un esempio di messaggio</summary><p>${all[0] ? esc(promemoriaText(all[0])).replace(/\n/g, '<br>') : ''}</p></details>
+      <div class="msg-list">${sorted(all).map(b => msgRow(b, 'promemoria', promemoriaText(b))).join('') || empty('Ancora nessun passeggero.')}</div>
+    </section>
+    <section class="card msg-card">
+      <header class="msg-head"><div><h3>Chi deve ancora pagare</h3><p class="muted">Acconto o saldo, con l'importo giusto per ognuno.</p></div><span class="stop-count ${doneS >= debt.length ? 'ok' : ''}">${doneS}/${debt.length}</span></header>
+      <div class="msg-list">${debt.map(b => msgRow(b, 'sollecito', reminderText(b))).join('') || empty('Tutti in regola', 'Nessuno deve acconti o saldi su questo bus.')}</div>
+    </section>`;
+}
+
+async function toggleCheckin(id, ctx) {
+  const b = S.bookings.find(x => x.id === id); if (!b) return;
+  const on = !onBoard(b), prev = { checkin_effettuato: b.checkin_effettuato, checked_in_at: b.checked_in_at, checkin_stato: b.checkin_stato };
+  const at = on ? new Date().toISOString() : null;
+  Object.assign(b, { checkin_effettuato: on, checked_in_at: at, checkin_stato: on ? 'PRESENTE' : 'NON_PRESENTE' }); ctx.render();
+  try {
+    const r = await patch('prenotazioni', { id: 'eq.' + id }, { checkin_effettuato: on, checked_in_at: at, checkin_stato: on ? 'PRESENTE' : 'NON_PRESENTE', checkin_operatore: on ? ((auth.me && (auth.me.nome || auth.me.username)) || null) : null, checkin_fermata: on ? (b.fermata_partenza || null) : null });
+    if (!Array.isArray(r) || !r.length) throw new Error('Salita non salvata: aggiorna e riprova.');
+  } catch (e) { Object.assign(b, prev); ctx.render(); toast(e.message, true); }
+}
 
 function bookingSheet(id) {
   const b = S.bookings.find(x => x.id === id); if (!b) return;
@@ -152,14 +225,22 @@ function bookingSheet(id) {
       ${b.telefono ? `<a class="btn ghost" href="${esc(telHref(b.telefono))}">${ic('phone')} Chiama</a>` : ''}
       ${/^\d{11,15}$/.test(wa) && !needsReminder(b) ? `<a class="btn ghost" href="https://wa.me/${wa}" target="_blank" rel="noopener">${ic('chat')} WhatsApp</a>` : ''}
     </div>
-    ${needsReminder(b) && waHref(b.telefono, '') ? `<a class="btn wa" href="${esc(waHref(b.telefono, reminderText(b)))}" target="_blank" rel="noopener">${ic('chat')} Ricorda ${num(b.pagato) > 0 ? 'il saldo' : 'l’acconto'} su WhatsApp</a>
+    ${needsReminder(b) && waHref(b.telefono, '') ? `<a class="btn wa" href="${esc(waHref(b.telefono, reminderText(b)))}" target="_blank" rel="noopener" data-log="sollecito" data-id="${b.id}">${ic('chat')} Ricorda ${num(b.pagato) > 0 ? 'il saldo' : 'l’acconto'} su WhatsApp</a>
     <details class="wa-preview"><summary>Vedi il messaggio</summary><p>${esc(reminderText(b)).replace(/\n/g, '<br>')}</p></details>` : ''}
     <p class="note">Incassi e modifiche arrivano nella prossima fase del nuovo gestionale. Per ora falli dal gestionale attuale.</p>
     <a class="btn ghost" href="../semplice/index.html">${ic('old')} Apri il gestionale attuale</a>
   </div>`, { title: nameOf(b) });
 }
 
+export function log(el, ctx) {
+  const b = S.bookings.find(x => x.id === el.dataset.id); if (!b) return;
+  logSent(el.dataset.log, b);
+  setTimeout(() => { const open = document.getElementById('sheet'); if (open && el.dataset.log === 'arrivo') { const t = tripById(b.viaggio_id); arrivoSheet(t, stopIndex(b, t)); } ctx.render(); }, 600);
+}
 export const actions = {
+  checkin(el, ctx) { toggleCheckin(el.dataset.id, ctx); },
+  arrivo(el) { arrivoSheet(tripById(V.id), Number(el.dataset.v)); },
+  minuti(el) { V.min = Number(el.dataset.v); arrivoSheet(tripById(V.id), Number(el.dataset.stop)); },
   tab(el, ctx) { V.tab = el.dataset.v; ctx.go('#/viaggio/' + V.id + '?tab=' + V.tab, { replace: true }); },
   filter(el, ctx) { V.f = el.dataset.v; ctx.render(); },
   booking(el) { bookingSheet(el.dataset.id); }

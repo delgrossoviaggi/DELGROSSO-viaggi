@@ -5,11 +5,11 @@ import { num, r2, today, addDays, titleCase, daysBetween } from './util.js';
 
 export const S = {
   trips: [], bookings: [], seats: [], stops: [], tripLayouts: [], busLayouts: [], extLayouts: [],
-  fleet: [], closures: [], cash: null, loadedAt: 0, loading: false, error: ''
+  fleet: [], closures: [], cash: null, sent: [], loadedAt: 0, loading: false, error: ''
 };
 
 const TRIP_COLS = 'id,id_viaggio,titolo,destinazione,luogo_partenza,descrizione,minimo_partecipanti,data_partenza,ora_partenza,prezzo,stato,pubblicato,posti_totali,autobus_id,bis_parent_id,bis_numero,archiviato_at,locandina,sold_out_manual';
-const BOOK_COLS = 'id,viaggio_id,cliente,cliente_nome,telefono,email,posti,totale,pagato,acconto,stato,posti_selezionati,fermata_partenza,giorni_acconto,created_at,note,checkin_effettuato,checkin_stato,riserva_aziendale';
+const BOOK_COLS = 'id,viaggio_id,cliente,cliente_nome,telefono,email,posti,totale,pagato,acconto,stato,posti_selezionati,fermata_partenza,giorni_acconto,created_at,note,checkin_effettuato,checked_in_at,checkin_stato,checkin_operatore,riserva_aziendale';
 
 export async function loadAll() {
   S.loading = true; S.error = '';
@@ -19,7 +19,7 @@ export async function loadAll() {
     S.trips = (trips || []).filter(t => !/annullat/i.test(String(t.stato || '')))
       .sort((a, b) => String(a.data_partenza).localeCompare(String(b.data_partenza)) || num(a.bis_numero) - num(b.bis_numero) || String(a.titolo).localeCompare(String(b.titolo)));
     const ids = S.trips.map(t => t.id), inList = 'in.(' + ids.join(',') + ')', none = Promise.resolve([]);
-    const [bookings, seats, stops, tl, bl, ext, fleet, closures, cash] = await Promise.all([
+    const [bookings, seats, stops, tl, bl, ext, fleet, closures, cash, sent] = await Promise.all([
       ids.length ? get('prenotazioni', { select: BOOK_COLS, viaggio_id: inList, limit: '4000' }) : none,
       ids.length ? get('prenotazione_posti', { select: 'viaggio_id,prenotazione_id,posto', viaggio_id: inList, limit: '8000' }) : none,
       ids.length ? get('viaggi_fermate', { select: 'viaggio_id,nome,orario,punto_incontro,ordine,attiva', viaggio_id: inList }).catch(() => []) : none,
@@ -28,11 +28,12 @@ export async function loadAll() {
       ids.length ? get('dg3_autobus_esterni_viaggio', { select: 'viaggio_id,posti_totali,configurazione', viaggio_id: inList, attivo: 'eq.true' }).catch(() => []) : none,
       get('flotta', { select: 'id,titolo,marca,modello,posti,targa,attivo,foto_gallery', order: 'titolo.asc' }).catch(() => []),
       ids.length ? get('dg_viaggi_chiusure', { select: 'viaggio_id,chiusa_at', viaggio_id: inList, stato_chiusura: 'eq.CHIUSA' }).catch(() => []) : none,
-      rpc('dg_cash_preview_v2', { p_date: today() }).catch(() => null)
+      rpc('dg_cash_preview_v2', { p_date: today() }).catch(() => null),
+      ids.length ? get('dg_whatsapp_invii', { select: 'tipo,viaggio_id,prenotazione_id,inviato_il,inviato_da', viaggio_id: inList, tipo: 'in.(promemoria,arrivo,sollecito)', order: 'inviato_il.desc', limit: '5000' }).catch(() => []) : none
     ]);
     Object.assign(S, {
       bookings: bookings || [], seats: seats || [], stops: stops || [], tripLayouts: tl || [], busLayouts: bl || [],
-      extLayouts: ext || [], fleet: (fleet || []).filter(f => f.attivo !== false), closures: closures || [], cash, loadedAt: Date.now()
+      extLayouts: ext || [], fleet: (fleet || []).filter(f => f.attivo !== false), closures: closures || [], cash, sent: sent || [], loadedAt: Date.now()
     });
   } catch (e) { S.error = e.message; }
   S.loading = false;
@@ -133,4 +134,13 @@ export function seatOwner(t, seat) {
   return bookingsOf(t.id).find(b => seatsOfText(b).includes(seat)) || null;
 }
 
+/* fermata di una prenotazione tra quelle del viaggio («SAN NICANDRO G.co» = «San Nicandro Garganico») */
+export const normStop = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\bg\.?\s*co\b/g, 'garganico').replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
+export function stopIndex(b, t) {
+  const f = normStop(b.fermata_partenza), ss = stopsOf(t).map(s => normStop(s.nome));
+  const i = ss.findIndex(s => f && s && (f.includes(s) || s.includes(f)));
+  return i;
+}
+export const onBoard = b => b.checkin_effettuato === true || String(b.checkin_stato || '').toUpperCase() === 'PRESENTE';
+export const sentFor = (tipo, bookingId) => S.sent.find(x => x.tipo === tipo && x.prenotazione_id === bookingId);
 export const myName = () => (auth.me && (auth.me.nome || auth.me.username)) || '';

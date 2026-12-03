@@ -128,6 +128,9 @@ document.addEventListener('submit', async e => {
   catch (err) { busy = false; loginError = err.message; draw(); }
 });
 document.addEventListener('click', e => {
+  /* link WhatsApp: si apre normalmente, la pagina registra che il messaggio è stato aperto */
+  const lg = e.target.closest('a[data-log]');
+  if (lg) { const f = ROUTES[ctx.route].log; if (f) f(lg, ctx); return; }
   const a = e.target.closest('[data-act]'); if (!a) return;
   const act = a.dataset.act;
   if (act === 'closeSheet') { closeSheet(); return; }
