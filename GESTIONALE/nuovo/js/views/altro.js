@@ -9,7 +9,8 @@ import { photoUrl, photoTag } from '../livrea.js';
 import { sharedActions } from '../prenota.js';
 import { L, loadLavori, noleggiTab, preventiviTab, lavoriActions } from '../lavori.js';
 const V = { tab: 'bus' };
-const TABS = [['bus', 'Bus e scadenze'], ['noleggi', 'Noleggi'], ['preventivi', 'Preventivi']];
+const TABS = [['bus', 'Bus e scadenze'], ['calendario', 'Calendario'], ['noleggi', 'Noleggi'], ['preventivi', 'Preventivi']];
+import { CAL, loadCal, calTab } from '../calendario.js';
 
 export const TIPI = ['Assicurazione', 'Revisione', 'Bollo', 'Tachigrafo', 'Tagliando', 'Altro'];
 const D = { bus: '', tipo: 'Assicurazione', file: null, edit: '' };
@@ -27,6 +28,7 @@ export const dueSoon = () => S.scad.filter(x => x.data <= addDays(today(), 30));
 export function render(params, ctx) {
   if (params && params.tab && TABS.some(t => t[0] === params.tab) && V.hash !== location.hash) { V.hash = location.hash; V.tab = params.tab; }
   const nav = `<nav class="tabs" role="tablist">${TABS.map(([k, l]) => `<button role="tab" aria-selected="${V.tab === k}" class="${V.tab === k ? 'on' : ''}" data-act="aTab" data-v="${k}">${l}</button>`).join('')}</nav>`;
+  if (V.tab === 'calendario') { if (!CAL.mezzi) loadCal(ctx); return `<div class="page altro"><header class="page-head"><h1>Altro</h1><p>Bus, noleggi e preventivi</p></header>${nav}<div class="tab-body">${calTab()}</div></div>`; }
   if (V.tab !== 'bus') {
     let body;
     if (L.error) body = empty('Non disponibile', L.error);
@@ -84,7 +86,7 @@ async function scadSave(el, ctx) {
 export const actions = {
   ...sharedActions,
   ...lavoriActions,
-  aTab(el, ctx) { V.tab = el.dataset.v; if (V.tab !== 'bus') loadLavori(null, true).then(() => ctx.render()); ctx.go('#/altro?tab=' + V.tab, { replace: true }); },
+  aTab(el, ctx) { V.tab = el.dataset.v; if (V.tab === 'calendario') { CAL.mezzi = null; loadCal(ctx); } else if (V.tab !== 'bus') loadLavori(null, true).then(() => ctx.render()); ctx.go('#/altro?tab=' + V.tab, { replace: true }); },
   scadNew(el) { D.tipo = 'Assicurazione'; scadSheet(el.dataset.id); },
   scadEdit(el) { const x = S.scad.find(s => s.id === el.dataset.id); if (x) scadSheet(x.flotta_id, x.id); },
   scadTipo(el) { D.tipo = el.dataset.v; document.querySelectorAll('#sheet [data-act=scadTipo]').forEach(b => { const on = b === el; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); },

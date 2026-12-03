@@ -8,6 +8,7 @@ import { API, rpc, patch, upload } from './api.js';
 import { esc, eur, num, r2, today, uuid, plural, dateShort, titleCase, hhmm } from './util.js';
 import { ic, sheet, closeSheet, toast } from './ui.js';
 import { autoSeats } from './prenota.js';
+import { busyNote, loadCal, CAL } from './calendario.js';
 
 const fleetName = f => f ? titleCase(f.titolo || [f.marca, f.modello].filter(Boolean).join(' ')) : '';
 async function busy(el, label, fn) { if (el) { el.disabled = true; el.dataset.t = el.textContent; el.textContent = label; } try { await fn(); } catch (e) { if (el) { el.disabled = false; el.textContent = el.dataset.t; } toast(e.message, true); } }
@@ -47,6 +48,7 @@ function drawForm(t) {
     <div class="row2 tight"><label class="field">Data<input id="tfData" type="date" value="${v('data_partenza')}"></label><label class="field">Ora<input id="tfOra" type="time" value="${esc(String(t && t.ora_partenza || '').slice(0, 5))}"></label></div>
     <div class="row2 tight"><label class="field">Prezzo a persona (€)<input id="tfPrezzo" type="number" inputmode="decimal" min="0" step="0.01" value="${v('prezzo')}"></label><label class="field">Posti totali<input id="tfPosti" type="number" inputmode="numeric" min="1" value="${v('posti_totali')}"></label></div>
     <label class="field">Autobus<select id="tfBus"><option value="">Da assegnare</option>${S.fleet.map(f => `<option value="${f.id}" ${t && t.autobus_id === f.id ? 'selected' : ''}>${esc(fleetName(f))}${f.posti ? ', ' + num(f.posti) + ' posti' : ''}</option>`).join('')}</select></label>
+    <p class="note warn-n" id="tfBusNote" ${t && busyNote(t.autobus_id, t.data_partenza, t.id) ? '' : 'hidden'}>${t ? esc(busyNote(t.autobus_id, t.data_partenza, t.id)) : ''}</p>
     <span class="field-l">Fermate, orari e punti d'incontro</span>
     <div class="stops-ed">${F.stops.map((s, i) => `<div class="se-row"><span class="stop-no">${i + 1}</span><div class="se-f"><input data-se="nome" data-i="${i}" value="${esc(s.nome)}" placeholder="Fermata" aria-label="Fermata ${i + 1}" autocomplete="off"><div class="se-2"><input data-se="orario" data-i="${i}" type="time" value="${esc(s.orario)}" aria-label="Orario fermata ${i + 1}"><input data-se="punto" data-i="${i}" value="${esc(s.punto)}" placeholder="Punto d'incontro" aria-label="Punto d'incontro fermata ${i + 1}" autocomplete="off"></div></div>
       <div class="se-acts"><button data-act="seUp" data-i="${i}" aria-label="Sposta su" ${i ? '' : 'disabled'}>↑</button><button data-act="seDel" data-i="${i}" aria-label="Togli la fermata">${ic('close')}</button></div></div>`).join('')}</div>
@@ -57,7 +59,10 @@ function drawForm(t) {
     <button class="btn primary" data-act="tfOk">${t ? 'Salva le modifiche' : 'Crea il viaggio'}</button>`, { title: t ? 'Modifica viaggio' : 'Nuovo viaggio', wide: true });
   document.querySelectorAll('#sheet [data-se]').forEach(el => el.addEventListener('input', () => { F.stops[+el.dataset.i][el.dataset.se] = el.value; }));
   const bus = document.getElementById('tfBus'), posti = document.getElementById('tfPosti');
-  if (bus && !t) bus.onchange = () => { const f = S.fleet.find(x => x.id === bus.value); if (f && num(f.posti)) posti.value = num(f.posti); };
+  const note = () => { const n = document.getElementById('tfBusNote'), msg = busyNote(bus.value, (document.getElementById('tfData') || {}).value, t ? t.id : ''); if (n) { n.textContent = msg; n.hidden = !msg; } };
+  if (bus) bus.addEventListener('change', () => { if (!t) { const f = S.fleet.find(x => x.id === bus.value); if (f && num(f.posti)) posti.value = num(f.posti); } note(); });
+  const dt = document.getElementById('tfData'); if (dt) dt.addEventListener('change', note);
+  if (!CAL.mezzi) loadCal(null).then(note);
   F.t = t;
 }
 function keepForm() { /* conserva i campi principali quando si ridisegna per le fermate */

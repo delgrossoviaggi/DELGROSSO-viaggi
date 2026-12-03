@@ -27,17 +27,23 @@ const SOFT = rgb(.96, .975, .99), WHITE = rgb(1, 1, 1), ORANGE = rgb(.80, .33, .
 type R = Record<string, any>;
 const live = (b: R) => !/annull|cancel|eliminat/i.test(T(b.stato));
 const badPay = (p: R) => /annull|storn|rimbors|rifiutat|failed/i.test(T(p.tipo) + " " + T(p.stato)) || !(N(p.importo) > 0);
+/* il compenso di Nicola è a parte: non è una spesa della gita per le quote e non entra nelle quote da passare a Raffaele */
+const isCompenso = (e: R) => /compens/i.test(T(e.categoria) + " " + T(e.descrizione)) && /nicola/i.test(T(e.descrizione) + " " + T(e.note));
 const onBoard = (b: R) => b.checkin_effettuato === true || T(b.checkin_stato).toUpperCase() === "PRESENTE";
 
 /* tutti i conti della gita, gia' pronti per il PDF (funzione pura: si prova anche senza database) */
-export function compute(d: { trips: R[]; bookings: R[]; pays: R[]; qt: R[]; eco: R[]; ops: R[]; back: R[]; buses: string[] }) {
+export function compute(d: { trips: R[]; bookings: R[]; pays: R[]; qt: R[]; eco: R[]; ops: R[]; back: R[]; buses: string[]; comp?: R[]; liq?: R[] }) {
   const main = d.trips.find(t => !t.bis_parent_id) || d.trips[0];
   const bs = d.bookings.filter(b => live(b) && !b.riserva_aziendale);
   const backIds = new Set(d.back.map(x => x.prenotazione_id));
   const sum = (xs: R[], f: (x: R) => number) => r2(xs.reduce((a, x) => a + f(x), 0));
   const pax = sum(bs, b => N(b.posti)), saliti = sum(bs.filter(onBoard), b => N(b.posti)), risaliti = sum(bs.filter(b => backIds.has(b.id)), b => N(b.posti));
   const valore = sum(bs, b => N(b.totale)), incassato = sum(bs, b => N(b.pagato)), residuo = sum(bs, b => Math.max(0, r2(N(b.totale) - N(b.pagato))));
-  const spese = d.eco.filter(e => /uscita/i.test(T(e.tipo))).sort((a, b) => T(a.data_movimento).localeCompare(T(b.data_movimento)) || T(a.created_at).localeCompare(T(b.created_at)));
+  const compEco = d.eco.filter(e => /uscita/i.test(T(e.tipo)) && isCompenso(e));
+  const compensi = (d.comp || []).length ? (d.comp || []).map(x => ({ descrizione: clean(x.descrizione || "Compenso Nicola"), importo: N(x.importo_compenso), ricevuto: r2((d.liq || []).filter(l => l.compenso_id === x.id).reduce((a, l) => a + N(l.importo), 0)) }))
+    : compEco.map(e => ({ descrizione: clean(e.descrizione || "Compenso Nicola"), importo: Math.abs(N(e.importo)), ricevuto: -1 }));
+  const compTot = r2(compensi.reduce((a, x) => a + x.importo, 0));
+  const spese = d.eco.filter(e => /uscita/i.test(T(e.tipo)) && !isCompenso(e)).sort((a, b) => T(a.data_movimento).localeCompare(T(b.data_movimento)) || T(a.created_at).localeCompare(T(b.created_at)));
   const entrate = d.eco.filter(e => /entrata/i.test(T(e.tipo)) && !/automatic/i.test(T(e.origine)));
   const speseTot = sum(spese, e => Math.abs(N(e.importo))), entrateTot = sum(entrate, e => Math.abs(N(e.importo)));
   const name = (id: string, fb?: string) => { const o = d.ops.find(x => x.user_id === id); return cap(clean(o ? (o.nome || o.username) : fb || "Non indicato")); };
@@ -56,7 +62,7 @@ export function compute(d: { trips: R[]; bookings: R[]; pays: R[]; qt: R[]; eco:
     main, buses: d.buses, prenotazioni: bs.length, pax, saliti, risaliti, valore, incassato, residuo,
     spese: spese.map(e => ({ data: e.data_movimento, categoria: clean(e.categoria || "Spesa"), descrizione: clean(e.descrizione && e.descrizione !== e.categoria ? e.descrizione : ""), metodo: clean(e.metodo || "-"), chi: e.operatore_user_id ? name(e.operatore_user_id, e.operatore) : cap(clean(e.operatore || "-")), importo: Math.abs(N(e.importo)), foto: !!e.allegato_path })),
     entrate: entrate.map(e => ({ data: e.data_movimento, categoria: clean(e.categoria || "Entrata"), descrizione: clean(e.descrizione || ""), importo: Math.abs(N(e.importo)) })),
-    speseTot, entrateTot, resta: r2(incassato + entrateTot - speseTot), operatori, debitori
+    speseTot, entrateTot, compensi, compTot, resta: r2(incassato + entrateTot - speseTot - compTot), operatori, debitori
   };
 }
 
@@ -84,7 +90,7 @@ export async function finePdf(c: ReturnType<typeof compute>) {
   /* i tre numeri */
   page.drawRectangle({ x: 42, y: y - 74, width: W - 84, height: 74, color: SOFT, borderColor: LINE, borderWidth: 1 });
   const cw = (W - 84) / 3;
-  [["INCASSATO", euro(c.incassato), GREEN, "su " + euro(c.valore) + " di prenotazioni"], ["SPESE DELLA GITA", euro(c.speseTot), RED, c.spese.length + (c.spese.length === 1 ? " voce" : " voci")], ["RESTA ALLA GITA", euro(c.resta), NAVY, c.entrateTot ? "con " + euro(c.entrateTot) + " di altre entrate" : "incassato meno spese"]]
+  [["INCASSATO", euro(c.incassato), GREEN, "su " + euro(c.valore) + " di prenotazioni"], ["SPESE DELLA GITA", euro(c.speseTot), RED, c.spese.length + (c.spese.length === 1 ? " voce" : " voci")], ["RESTA ALLA GITA", euro(c.resta), NAVY, c.compTot ? "dopo spese e compenso di Nicola" : c.entrateTot ? "con " + euro(c.entrateTot) + " di altre entrate" : "incassato meno spese"]]
     .forEach((k, i) => { const x = 56 + i * cw; page.drawText(k[0] as string, { x, y: y - 20, size: 7.5, font: bold, color: MUTED }); page.drawText(k[1] as string, { x, y: y - 44, size: 16, font: bold, color: k[2] }); page.drawText(k[3] as string, { x, y: y - 60, size: 7.4, font: reg, color: MUTED }); });
   y -= 92;
   page.drawText(c.prenotazioni + " prenotazioni, " + c.pax + " persone" + (c.saliti ? ", salite " + c.saliti : "") + (c.risaliti ? ", risalite al rientro " + c.risaliti : "") + (c.residuo > 0 ? ". Ancora da incassare " + euro(c.residuo) : ". Tutti hanno saldato"), { x: 42, y, size: 9, font: reg, color: INK });
@@ -101,8 +107,22 @@ export async function finePdf(c: ReturnType<typeof compute>) {
     right(euro(o.quote), 340, y, reg, 9.5, INK); right(o.spese ? "- " + euro(o.spese) : "-", 440, y, reg, 9.5, o.spese ? RED : MUTED); right(euro(o.netto), RX - 8, y, bold, 10, NAVY);
     y -= 8; page.drawLine({ start: { x: 42, y }, end: { x: RX, y }, thickness: .5, color: LINE }); y -= 16;
   }
-  page.drawText("Quote: acconti e saldi incassati da ciascuno, piu' o meno le quote gia' passate al collega. Netto: quote meno spese pagate.", { x: 42, y, size: 7.4, font: reg, color: MUTED });
+  page.drawText("Quote: acconti e saldi incassati da ciascuno, piu' o meno le quote gia' passate al collega. Il compenso di Nicola non c'entra.", { x: 42, y, size: 7.4, font: reg, color: MUTED });
   y -= 28;
+
+  /* compenso di Nicola, a parte */
+  if (c.compensi.length) {
+    await heading("COMPENSO DI NICOLA (A PARTE)", euro(c.compTot));
+    for (const x of c.compensi) {
+      await need(20);
+      page.drawText(x.descrizione.slice(0, 70), { x: 46, y, size: 8.8, font: bold, color: INK });
+      right(x.ricevuto < 0 ? "registrato tra le spese" : x.ricevuto >= x.importo - .004 ? "ricevuto da Raffaele" : "ricevuto " + euro(x.ricevuto), 470, y, reg, 8, MUTED);
+      right(euro(x.importo), RX - 4, y, bold, 8.8, NAVY);
+      y -= 18;
+    }
+    page.drawText("E' a parte: non entra nelle quote da passare a Raffaele.", { x: 42, y, size: 7.4, font: reg, color: MUTED });
+    y -= 26;
+  }
 
   /* spese */
   await heading("SPESE DELLA GITA", euro(c.speseTot), RED);
@@ -172,13 +192,17 @@ Deno.serve(async req => {
     const pays = bids.length ? must(await sb.from("pagamenti").select("id,prenotazione_id,importo,tipo,stato,incassato_da_user_id,incassato_da").in("prenotazione_id", bids).limit(10000)) as R[] : [];
     const pids = pays.map(p => p.id);
     const qt = pids.length ? must(await sb.from("dg_quote_transfers_v61").select("pagamento_id,da_operatore_user_id,a_operatore_user_id,importo").eq("tipo_origine", "viaggio").in("pagamento_id", pids).limit(10000)) as R[] : [];
-    const eco = must(await sb.from("economia_movimenti").select("tipo,categoria,descrizione,importo,metodo,origine,operatore,operatore_user_id,allegato_path,data_movimento,created_at").in("viaggio_id", ids).limit(2000)) as R[];
+    const eco = must(await sb.from("economia_movimenti").select("tipo,categoria,descrizione,importo,metodo,origine,operatore,operatore_user_id,allegato_path,data_movimento,created_at,note").in("viaggio_id", ids).limit(2000)) as R[];
     const ops = must(await sb.from("operatori_gestionale").select("user_id,nome,username")) as R[];
+    const compR = await sb.from("dg_compensi_nicola").select("id,descrizione,importo_compenso,viaggio_id").in("viaggio_id", ids);
+    const comp = compR.error ? [] : (compR.data || []) as R[];
+    const liqR = comp.length ? await sb.from("dg_compensi_nicola_liquidazioni").select("compenso_id,importo").in("compenso_id", comp.map(x => x.id)) : { data: [], error: null };
+    const liq = liqR.error ? [] : (liqR.data || []) as R[];
     const backR = await sb.from("dg_rientro_appello").select("prenotazione_id").in("viaggio_id", ids);
     const busIds = trips.map(x => x.autobus_id).filter(Boolean);
     const fleet = busIds.length ? (must(await sb.from("flotta").select("id,titolo,marca,modello,targa").in("id", busIds)) as R[]) : [];
     const buses = trips.sort((a, b) => N(a.bis_numero) - N(b.bis_numero)).map(x => { const f = fleet.find(z => z.id === x.autobus_id); return f ? T(f.titolo || [f.marca, f.modello].filter(Boolean).join(" ")) + (f.targa ? " " + T(f.targa) : "") : ""; }).filter(Boolean);
-    const c = compute({ trips, bookings, pays, qt, eco, ops, back: backR.error ? [] : (backR.data || []), buses });
+    const c = compute({ trips, bookings, pays, qt, eco, ops, back: backR.error ? [] : (backR.data || []), buses, comp, liq });
     const bytes = await finePdf(c);
     const path = "riepiloghi-gita/" + root + ".pdf";
     must(await sb.storage.from("ricevute-prenotazioni").upload(path, bytes, { upsert: true, contentType: "application/pdf", cacheControl: "0" }));

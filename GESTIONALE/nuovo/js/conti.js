@@ -5,6 +5,7 @@ import { S, tripById, myName } from './data.js';
 import { get, post, rpc, auth } from './api.js';
 import { esc, eur, num, r2, today, dateShort, titleCase, plural } from './util.js';
 import { ic, sheet, closeSheet, toast, empty } from './ui.js';
+import { isCompenso } from './gita.js';
 
 export const ACC = { data: null, loading: false, error: '' };
 const CAT = ['Parcheggio', 'Pedaggi', 'Pranzo', 'Carburante', 'Compenso autista', 'Compenso collaboratore', 'Hotel', 'Ingressi e guide', 'Manutenzione', 'Ufficio', 'Altro'];
@@ -152,8 +153,9 @@ export function annoTab() {
   const eco = A.eco.filter(e => !auto(e) && inY(dEco(e)));
   const inc = r2(pays.reduce((a, p) => a + val(p), 0)), nol = r2(rent.reduce((a, p) => a + val(p), 0));
   const altre = r2(eco.filter(e => /entrata/i.test(e.tipo)).reduce((a, e) => a + Math.abs(num(e.importo)), 0));
-  const spese = r2(eco.filter(e => /uscita/i.test(e.tipo)).reduce((a, e) => a + Math.abs(num(e.importo)), 0));
-  const ris = r2(inc + nol + altre - spese);
+  const spese = r2(eco.filter(e => /uscita/i.test(e.tipo) && !isCompenso(e)).reduce((a, e) => a + Math.abs(num(e.importo)), 0));
+  const compN = r2(eco.filter(e => /uscita/i.test(e.tipo) && isCompenso(e)).reduce((a, e) => a + Math.abs(num(e.importo)), 0));
+  const ris = r2(inc + nol + altre - spese - compN);
   const months = Array.from({ length: 12 }, (_, i) => { const m = Y.year + '-' + String(i + 1).padStart(2, '0');
     const e = r2(pays.filter(p => dPay(p).startsWith(m)).reduce((a, p) => a + val(p), 0) + rent.filter(p => String(p.data_pagamento || p.created_at).startsWith(m)).reduce((a, p) => a + val(p), 0) + eco.filter(x => /entrata/i.test(x.tipo) && dEco(x).startsWith(m)).reduce((a, x) => a + Math.abs(num(x.importo)), 0));
     const u = r2(eco.filter(x => /uscita/i.test(x.tipo) && dEco(x).startsWith(m)).reduce((a, x) => a + Math.abs(num(x.importo)), 0));
@@ -166,7 +168,7 @@ export function annoTab() {
   return `<div class="year-bar"><div class="seg" role="group" aria-label="Anno">${years.map(y => `<button class="${Y.year === y ? 'on' : ''}" aria-pressed="${Y.year === y}" data-act="annoY" data-v="${y}">${y}</button>`).join('')}</div>
       <div class="seg small" role="group" aria-label="Come contare"><button class="${Y.mode === 'pagamento' ? 'on' : ''}" data-act="annoM" data-v="pagamento" aria-pressed="${Y.mode === 'pagamento'}">Per data del pagamento</button><button class="${Y.mode === 'gita' ? 'on' : ''}" data-act="annoM" data-v="gita" aria-pressed="${Y.mode === 'gita'}">Per data della gita</button></div></div>
     ${Y.year === '2027' ? `<p class="note">Il 2027 parte da zero: qui ci sono solo gli incassi e le spese del 2027. Il 2026 resta consultabile. I contanti in mano non si azzerano: sono quelli contati nella chiusura della sera.</p>` : ''}
-    <div class="fine-nums"><div><small>Incassi gite</small><b>${eur(inc)}</b><span>${plural(pays.length, 'pagamento', 'pagamenti')}</span></div><div><small>Spese</small><b class="neg">${eur(spese)}</b><span>${nol || altre ? 'noleggi ' + eur(nol) + ', altre entrate ' + eur(altre) : 'tutte le uscite'}</span></div><div class="res"><small>Risultato ${esc(Y.year)}</small><b>${eur(ris)}</b><span>incassi più entrate meno spese</span></div></div>
+    <div class="fine-nums"><div><small>Incassi gite</small><b>${eur(inc)}</b><span>${plural(pays.length, 'pagamento', 'pagamenti')}</span></div><div><small>Spese</small><b class="neg">${eur(spese)}</b><span>${compN ? 'senza i compensi di Nicola (' + eur(compN) + ', a parte)' : nol || altre ? 'noleggi ' + eur(nol) + ', altre entrate ' + eur(altre) : 'tutte le uscite'}</span></div><div class="res"><small>Risultato ${esc(Y.year)}</small><b>${eur(ris)}</b><span>${compN ? 'dopo spese e compensi di Nicola' : 'incassi più entrate meno spese'}</span></div></div>
     <section class="card"><h3>Mese per mese</h3>${months.length ? `<table class="tbl"><thead><tr><th>Mese</th><th>Entrate</th><th>Spese</th><th>Risultato</th></tr></thead><tbody>${months.map(x => `<tr><td>${x.m}</td><td>${eur(x.e)}</td><td>${eur(x.u)}</td><td class="${x.r < 0 ? 'neg' : ''}"><b>${eur(x.r)}</b></td></tr>`).join('')}</tbody></table>` : '<p class="muted">Ancora nessun movimento in questo anno.</p>'}</section>
     <section class="card"><h3>Gita per gita</h3>${trips.length ? `<table class="tbl"><thead><tr><th>Gita</th><th>Incassi</th><th>Spese</th><th>Risultato</th></tr></thead><tbody>${trips.map(x => `<tr><td><b>${esc(tname(x.t))}</b><small>${esc(x.t ? dateShort(x.t.data_partenza) : '')}</small></td><td>${eur(x.e)}</td><td>${eur(x.u)}</td><td class="${x.r < 0 ? 'neg' : ''}"><b>${eur(x.r)}</b></td></tr>`).join('')}</tbody></table>` : '<p class="muted">Nessuna gita in questo anno.</p>'}</section>
     <section class="card"><h3>Incassi per operatore</h3><dl class="kv">${[...byOp].map(([k, v]) => `<dt>${esc(k ? opN(k) : 'Non indicato')}</dt><dd>${eur(v)}</dd>`).join('') || '<dt>Nessuno</dt><dd></dd>'}</dl></section>`;
