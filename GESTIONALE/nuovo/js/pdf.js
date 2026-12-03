@@ -62,8 +62,8 @@ function share(title, load) {
     const canShare = !!(navigator.canShare && navigator.canShare({ files: [R.file] }));
     const wa = R.tel && waNumber(R.tel) ? waHref(R.tel, R.text) : '';
     sheet(`<div class="pdf-ready">
-      <div class="pdf-card">${ic('doc')}<div><b>${esc(R.file.name)}</b><small>per ${esc(R.who)}</small></div></div>
-      ${canShare ? `<button class="btn wa" id="pdfShare">${ic('chat')} Manda il PDF su WhatsApp</button><p class="muted small">Si apre il menu del telefono: scegli WhatsApp e poi ${esc(R.who)}. Il messaggio è già scritto.</p>`
+      <div class="pdf-card">${ic('doc')}<div><b>${esc(R.file.name)}</b>${R.who ? `<small>per ${esc(R.who)}</small>` : ''}</div></div>
+      ${canShare ? `<button class="btn wa" id="pdfShare">${ic('chat')} Manda il PDF su WhatsApp</button><p class="muted small">Si apre il menu del telefono: scegli WhatsApp e poi ${R.who ? esc(R.who) : 'la chat'}. Il messaggio è già scritto.</p>`
         : wa ? `<a class="btn wa" id="pdfChat" href="${esc(wa)}" target="_blank" rel="noopener">${ic('chat')} Apri la chat e scarica il PDF</a><p class="muted small">Dal computer WhatsApp non prende allegati dal link: il PDF si scarica, trascinalo nella chat prima di inviare.</p>` : ''}
       <div class="row2"><a class="btn ghost" href="${esc(R.url)}" target="_blank" rel="noopener">${ic('doc')} Apri il PDF</a><button class="btn ghost" id="pdfDown">${ic('down')} Scarica</button></div>
       <details class="wa-preview"><summary>Vedi il messaggio</summary><p>${esc(R.text).replace(/\n/g, '<br>')}</p></details>
@@ -75,5 +75,7 @@ function share(title, load) {
     document.getElementById('pdfDown').onclick = down;
   }).catch(e => { closeSheet(); toast(e.message, true); });
 }
+/* PDF qualsiasi preparato dal server: loader() restituisce { url, name, who, tel, text } */
+export function sharePdf(title, loader) { share(title, async () => { const R = await loader(); return { ...R, file: await fileFrom(R.url, safe(String(R.name || 'documento').replace(/\.pdf$/i, '')) + '.pdf') }; }); }
 export const openReceipt = pid => share('Ricevuta', () => receipt(pid));
 export const openConfirmation = bid => share('Conferma di prenotazione', () => confirmation(bid));

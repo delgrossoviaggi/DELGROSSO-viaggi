@@ -11,6 +11,11 @@ import { titleCase, dateShort, today } from '../util.js';
 import { patch, post, del, get, auth } from '../api.js';
 import { openReceipt, openConfirmation } from '../pdf.js';
 import { waitBanner, waitSheet, addWait, askRemove, removeWait, markContacted } from '../attesa.js';
+import { contiTab, loadConti, spesaSheet, pickCat, pickMet, saveSpesa, quoteSheet, quoteDo, finePdf } from '../gita.js';
+import { posterSheet, posterShare, posterDown } from '../locandina.js';
+import { rpc } from '../api.js';
+import { dayWords } from '../util.js';
+import { firstName } from '../messaggi.js';
 import { toast, closeSheet } from '../ui.js';
 
 const V = { id: '', q: '', f: 'tutti', tab: 'passeggeri', min: 10, leg: 'andata' };
@@ -111,7 +116,8 @@ function seatMap(t) {
 
 function info(t) {
   const stops = stopsOf(t);
-  return `<section class="card"><h3>Fermate e orari</h3>${stops.length ? routeLine(t).replace('class="route"', 'class="route vertical"') : '<p class="muted">Nessuna fermata inserita.</p>'}</section>
+  return `<section class="card poster-card"><div><h3>Locandina per WhatsApp</h3><p class="muted">Un'immagine della gita con data, prezzo, fermate e la foto del bus, pronta per lo stato o per i gruppi.</p></div><button class="btn primary" data-act="poster">${ic('globe')} Crea la locandina</button></section>
+  <section class="card"><h3>Fermate e orari</h3>${stops.length ? routeLine(t).replace('class="route"', 'class="route vertical"') : '<p class="muted">Nessuna fermata inserita.</p>'}</section>
   <section class="card"><h3>Dati del viaggio</h3><dl class="kv">
     <dt>Prezzo</dt><dd>${t.prezzo ? eur(t.prezzo) + ' a persona' : '—'}</dd>
     <dt>Posti</dt><dd>${num(t.posti_totali)}</dd>
@@ -122,7 +128,9 @@ function info(t) {
   ${t.descrizione ? `<section class="card"><h3>Descrizione sul sito</h3><div class="desc">${esc(t.descrizione).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>')}</div></section>` : ''}`;
 }
 
-export function render(params) {
+let CTX = null;
+export function render(params, ctx) {
+  CTX = ctx;
   const t = tripById(params.id);
   if (!t) return `<div class="page">${empty('Viaggio non trovato', 'Forse è stato archiviato o annullato.')}<p><a class="btn ghost" href="#/viaggi">${ic('back')} Torna ai viaggi</a></p></div>`;
   if (V.id !== t.id) { V.id = t.id; V.q = ''; V.f = 'tutti'; V.leg = defaultLeg(t); }
@@ -130,11 +138,11 @@ export function render(params) {
   if (V.hash !== location.hash) { V.hash = location.hash; if (params.tab) V.tab = params.tab; if (params.f) V.f = params.f; }
   const group = busGroup(t), st = tripStats(t);
   const onb = st.bs.filter(onBoard).reduce((a, b) => a + num(b.posti), 0), prom = st.bs.filter(b => !b.riserva_aziendale), promOk = prom.filter(b => sentFor('promemoria', b.id)).length;
-  const tabs = [['passeggeri', 'Passeggeri', st.bs.length], ['imbarco', 'Imbarco', onb + '/' + st.pax], ['messaggi', 'Messaggi', promOk + '/' + prom.length], ['piantina', 'Piantina', st.free ? (st.free === 1 ? '1 libero' : st.free + ' liberi') : 'pieno'], ['info', 'Fermate e info', stopsOf(t).length + ' fermate']];
+  const tabs = [['passeggeri', 'Passeggeri', st.bs.length], ['imbarco', 'Imbarco', onb + '/' + st.pax], ['messaggi', 'Messaggi', promOk + '/' + prom.length], ['piantina', 'Piantina', st.free ? (st.free === 1 ? '1 libero' : st.free + ' liberi') : 'pieno'], ['conti', 'Conti', ''], ['info', 'Fermate e info', stopsOf(t).length + ' fermate']];
   return `<div class="page viaggio">
     ${header(t, group)}
     <nav class="tabs" role="tablist">${tabs.map(([k, l, n]) => `<button role="tab" aria-selected="${V.tab === k}" class="${V.tab === k ? 'on' : ''}" data-act="tab" data-v="${k}">${l}${n !== '' ? ` <small>${n}</small>` : ''}</button>`).join('')}</nav>
-    <div class="tab-body">${V.tab === 'piantina' ? seatMap(t) : V.tab === 'info' ? info(t) : V.tab === 'imbarco' ? imbarco(t) : V.tab === 'messaggi' ? messaggi(t) : passengers(t)}</div>
+    <div class="tab-body">${V.tab === 'piantina' ? seatMap(t) : V.tab === 'info' ? info(t) : V.tab === 'imbarco' ? imbarco(t) : V.tab === 'messaggi' ? messaggi(t) : V.tab === 'conti' ? contiTab(t, CTX) : passengers(t)}</div>
   </div>`;
 }
 export const title = 'Viaggio';
@@ -253,6 +261,7 @@ function bookingSheet(id) {
       ${b.telefono ? `<a class="btn ghost" href="${esc(telHref(b.telefono))}">${ic('phone')} Chiama</a>` : ''}
       ${/^\d{11,15}$/.test(wa) && !needsReminder(b) ? `<a class="btn ghost" href="https://wa.me/${wa}" target="_blank" rel="noopener">${ic('chat')} WhatsApp</a>` : ''}
     </div>
+    ${t && !isClosed(t) && layoutFor(t).length ? `<button class="btn ghost wide-btn" data-act="cambiaPosti" data-id="${b.id}">${ic('seat')} Cambia posti</button>` : ''}
     ${needsReminder(b) && waHref(b.telefono, '') ? `<a class="btn wa" href="${esc(waHref(b.telefono, reminderText(b)))}" target="_blank" rel="noopener" data-log="sollecito" data-id="${b.id}">${ic('chat')} Ricorda ${num(b.pagato) > 0 ? 'il saldo' : 'l’acconto'} su WhatsApp</a>
     <details class="wa-preview"><summary>Vedi il messaggio</summary><p>${esc(reminderText(b)).replace(/\n/g, '<br>')}</p></details>` : ''}
     <section class="bk-pays"><h3>Pagamenti e ricevute</h3><div id="bkPays"><p class="muted">Carico i pagamenti</p></div></section>
@@ -271,6 +280,58 @@ async function loadPays(b) {
       <button class="btn ghost small" data-act="ricevuta" data-id="${p.id}">${ic('doc')} Ricevuta</button></div>`).join('') : '<p class="muted">Nessun pagamento registrato.</p>';
   } catch (e) { if (box()) box().innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
 }
+/* ---------- CAMBIO POSTI: dalla piantina, poi il messaggio al cliente col nuovo numero ---------- */
+const PK = { id: '', sel: new Set() };
+function seatPickSheet(id) {
+  const b = S.bookings.find(x => x.id === id); if (!b) return;
+  const t = tripById(b.viaggio_id); if (!t) return;
+  if (isClosed(t)) return toast('Il viaggio è chiuso: i posti non si cambiano più.', true);
+  PK.id = id; PK.sel = new Set(seatsOf(b));
+  const need = num(b.posti), rows = layoutFor(t), cols = Math.max(...rows.map(r => (r.cells || []).length), 1);
+  sheet(`<p class="pk-head">Scegli <b>${plural(need, 'posto', 'posti')}</b> per ${esc(nameOf(b))}: <span id="pkCount">${PK.sel.size} di ${need}</span></p>
+    <div class="map-legend"><span><i class="lg sel"></i>Suoi</span><span><i class="lg free"></i>Libero</span><span><i class="lg busy"></i>Occupato</span></div>
+    <div class="pk-wrap"><div class="seatmap" style="--cols:${cols}"><div class="front"><span class="wheel" aria-hidden="true"></span><span>Autista</span></div>${rows.map(r => `<div class="seatrow">${(r.cells || []).map(c => {
+      if (c.type !== 'seat') return `<span class="cell ${c.type === 'door' ? 'door' : 'gap'}">${c.type === 'door' ? 'porta' : ''}</span>`;
+      const s = seatId(c), o = seatOwner(t, s);
+      if (o && o.id !== b.id) return `<span class="cell seat busy${o.riserva_aziendale ? ' res' : ''}" aria-label="Posto ${esc(s)} occupato">${esc(s)}</span>`;
+      if (!seatUsable(c) && !PK.sel.has(s)) return `<span class="cell seat off">${esc(s)}</span>`;
+      return `<button class="cell seat ${PK.sel.has(s) ? 'sel' : 'free'}" data-act="pk" data-v="${esc(s)}" aria-pressed="${PK.sel.has(s)}" aria-label="Posto ${esc(s)}">${esc(s)}</button>`;
+    }).join('')}</div>`).join('')}</div></div>
+    <button class="btn primary" id="pkSave" data-act="pkSave" ${PK.sel.size === need ? '' : 'disabled'}>Salva i nuovi posti</button>
+    <button class="btn ghost" data-act="booking" data-id="${b.id}">Annulla</button>`, { title: 'Cambia posti', wide: true });
+}
+function pkToggle(el) {
+  const b = S.bookings.find(x => x.id === PK.id); if (!b) return;
+  const s = el.dataset.v, need = num(b.posti);
+  if (PK.sel.has(s)) PK.sel.delete(s);
+  else if (PK.sel.size >= need) {
+    if (need === 1) { const old = [...PK.sel][0]; PK.sel.clear(); const ob = document.querySelector(`#sheet [data-act=pk][data-v="${CSS.escape(old)}"]`); if (ob) { ob.className = 'cell seat free'; ob.setAttribute('aria-pressed', 'false'); } PK.sel.add(s); }
+    else return toast(`Hai già scelto ${need} posti: togline uno prima.`, true);
+  } else PK.sel.add(s);
+  const on = PK.sel.has(s); el.className = 'cell seat ' + (on ? 'sel' : 'free'); el.setAttribute('aria-pressed', on);
+  const n = document.getElementById('pkCount'); if (n) n.textContent = PK.sel.size + ' di ' + need;
+  const sv = document.getElementById('pkSave'); if (sv) sv.disabled = PK.sel.size !== need;
+}
+async function pkSave(el, ctx) {
+  const b = S.bookings.find(x => x.id === PK.id); if (!b) return;
+  const t = tripById(b.viaggio_id), seats = [...PK.sel].sort((x, y) => num(x) - num(y));
+  if (seats.join() === seatsOf(b).join()) return closeSheet();
+  el.disabled = true; el.textContent = 'Salvo…';
+  try {
+    await rpc('dg_save_booking_v13', { p_id: b.id, p_seats: seats, p_data: {
+      viaggio_id: b.viaggio_id, cliente: b.cliente_nome || b.cliente, cliente_nome: b.cliente_nome || b.cliente, telefono: b.telefono || null, email: b.email || null,
+      posti: num(b.posti), totale: num(b.totale), stato: b.stato || 'In attesa acconto', note: b.note || null,
+      fermata_partenza: b.fermata_partenza || 'Non indicata', giorni_acconto: num(b.giorni_acconto) || 2 } });
+    const text = `Ciao ${firstName(b)}! Ti confermo ${seats.length > 1 ? 'i nuovi posti' : 'il nuovo posto'} per «${tripName(t)}» di ${dayWords(t.data_partenza)}: n. ${seats.join(', ')}.\nA presto! ${myName() ? myName() + ', ' : ''}DELGROSSO Viaggi`;
+    const wa = waHref(b.telefono, text);
+    sheet(`<div class="closed-ok">${ic('check')}<div><b>Posti aggiornati</b><small>${esc(nameOf(b))} ora ha ${seats.length > 1 ? 'i posti' : 'il posto'} n. ${esc(seats.join(', '))}</small></div></div>
+      ${wa ? `<a class="btn wa" href="${esc(wa)}" target="_blank" rel="noopener">${ic('chat')} Avvisa ${esc(firstName(b))} su WhatsApp</a>
+      <details class="wa-preview"><summary>Vedi il messaggio</summary><p>${esc(text).replace(/\n/g, '<br>')}</p></details>` : ''}
+      <button class="btn ghost" data-act="closeSheet">Chiudi</button>`, { title: 'Cambia posti' });
+    ctx.refresh();
+  } catch (e) { el.disabled = false; el.textContent = 'Salva i nuovi posti'; toast(e.message, true); }
+}
+
 async function toggleBack(id, ctx) {
   const b = S.bookings.find(x => x.id === id); if (!b || !S.backReady) return;
   const was = backOf(b);
@@ -301,10 +362,24 @@ export const actions = {
   attesaTogli(el) { askRemove(el.dataset.id); },
   attesaEsito(el, ctx) { removeWait(el.dataset.id, el.dataset.v, tripById(V.id)).then(() => ctx.render()); },
   ricevuta(el) { openReceipt(el.dataset.id); },
+  cambiaPosti(el) { seatPickSheet(el.dataset.id); },
+  pk(el) { pkToggle(el); },
+  pkSave(el, ctx) { pkSave(el, ctx); },
+  poster() { posterSheet(tripById(V.id)); },
+  posterShare() { posterShare(); },
+  posterDown() { posterDown(); },
+  spesa() { spesaSheet(tripById(V.id)); },
+  spesaCat(el) { pickCat(el); },
+  spesaMet(el) { pickMet(el); },
+  spesaSalva(el, ctx) { saveSpesa(el, tripById(V.id), ctx); },
+  quotePassa() { quoteSheet(tripById(V.id)); },
+  quoteOk(el, ctx) { quoteDo(el, tripById(V.id), ctx); },
+  finePdf() { finePdf(tripById(V.id)); },
+  contiReload(el, ctx) { loadConti(tripById(V.id), ctx, true); },
   conferma(el) { openConfirmation(el.dataset.id); },
   arrivo(el) { arrivoSheet(tripById(V.id), Number(el.dataset.v)); },
   minuti(el) { V.min = Number(el.dataset.v); arrivoSheet(tripById(V.id), Number(el.dataset.stop)); },
-  tab(el, ctx) { V.tab = el.dataset.v; ctx.go('#/viaggio/' + V.id + '?tab=' + V.tab, { replace: true }); },
+  tab(el, ctx) { V.tab = el.dataset.v; if (V.tab === 'conti') loadConti(tripById(V.id), ctx, true); ctx.go('#/viaggio/' + V.id + '?tab=' + V.tab, { replace: true }); },
   filter(el, ctx) { V.f = el.dataset.v; ctx.render(); },
   booking(el) { bookingSheet(el.dataset.id); }
 };

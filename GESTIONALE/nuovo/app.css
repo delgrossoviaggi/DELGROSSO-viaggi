@@ -716,3 +716,54 @@ button.cell{border:0;padding:0}
 
 .stop-no.ok-no{background:var(--verde)}
 .board-stop header:has(.stop-no.miss),.board-stop.done header{grid-template-columns:auto 1fr}
+
+/* ---------- conti della gita ---------- */
+.conti-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+@media (min-width:900px){.conti-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}}
+.conti-grid .card{margin:0}
+.fine-nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:4px 0 14px}
+.fine-nums div{display:flex;flex-direction:column;background:var(--carta);border-radius:12px;padding:10px 12px;min-width:0}
+.fine-nums small{color:var(--grigio);font-size:13px;font-weight:600}
+.fine-nums b{font-size:22px;font-style:italic;font-variation-settings:"wdth" 118;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.fine-nums span{color:var(--grigio);font-size:12.5px}
+.fine-nums .res{background:var(--blu-notte);color:#fff}
+.fine-nums .res small,.fine-nums .res span{color:#B9C8E4}
+.fine-nums .res b{color:var(--ambra)}
+@media (max-width:420px){.fine-nums b{font-size:19px}}
+.fine-kv{margin-bottom:14px}
+.fine .btn{width:100%;margin-top:8px}
+.neg-chip{background:var(--rosso-bg);color:var(--rosso)}
+.btn.add-spesa{width:100%;margin:2px 0 12px}
+.spese{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.spese li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--carta);border-radius:12px;padding:10px 12px}
+.sp-cat{font-size:12.5px;font-weight:700;background:var(--bianco);border:1px solid var(--linea);border-radius:99px;padding:3px 9px;color:var(--grigio)}
+.sp-who{display:flex;flex-direction:column;min-width:0}
+.sp-who b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sp-who small{color:var(--grigio);font-size:13px}
+.spese li > b{font-variant-numeric:tabular-nums}
+@media (max-width:420px){.sp-cat{display:none}.spese li{grid-template-columns:minmax(0,1fr) auto}}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.chip.pick{border:1px solid var(--linea);background:var(--bianco);color:var(--asfalto);font-size:15px;padding:9px 14px;min-height:42px;border-radius:99px;font-weight:600}
+.chip.pick.on{background:var(--blu);border-color:var(--blu);color:#fff}
+.seg.met{display:flex;width:100%;margin:0 0 12px}
+.seg.met button{flex:1;padding:11px 6px}
+.filebtn{position:relative;width:100%;margin:2px 0 8px;overflow:hidden}
+.filebtn input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.filebtn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ---------- locandina ---------- */
+.poster-card{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:linear-gradient(120deg,var(--blu-notte),var(--blu-notte-2));color:#fff;border:0}
+.poster-card h3{margin-bottom:4px}
+.poster-card .muted{color:#B9C8E4;margin:0;max-width:52ch}
+.poster-card .btn{background:var(--ambra);color:var(--blu-notte)}
+.poster-prev{display:grid;place-items:center;background:var(--linea-2);border-radius:14px;padding:12px;margin-bottom:12px}
+.poster-prev img{width:min(100%,300px);height:auto;border-radius:10px;box-shadow:var(--ombra)}
+
+/* ---------- cambio posti ---------- */
+.wide-btn{width:100%;margin-bottom:8px}
+.pk-head{margin:0 0 10px;font-size:16px}
+.pk-head span{font-weight:800;color:var(--blu)}
+.pk-wrap{display:flex;justify-content:center;margin-bottom:12px}
+.seat.sel{background:var(--ambra);border:0;color:var(--blu-notte)}
+.lg.sel{background:var(--ambra)}
+@media (max-width:480px){.fine-nums{grid-template-columns:1fr 1fr}.fine-nums .res{grid-column:1/-1;flex-direction:row;flex-wrap:wrap;align-items:baseline;gap:4px 10px}.fine-nums .res small{width:100%}}
