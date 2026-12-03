@@ -58,7 +58,7 @@ export function nextTicket(g) {
       <span class="pill ${s.k}">${esc(s.t)}</span>
     </span>
     <span class="ticket-title">${esc(tripName(m))}</span>
-    ${routeLine(m)}
+    ${routeLine(m).replace('class="route"', 'class="route only-wide"')}${routeLine(m, { compact: true }).replace('class="route compact"', 'class="route compact only-narrow"')}
     <span class="ticket-foot">
       <span><small>Passeggeri</small><b>${st.pax}<i>/${st.cap}</i></b></span>
       <span><small>${g.buses.length > 1 ? 'Autobus' : 'Posti liberi'}</small><b>${g.buses.length > 1 ? g.buses.length : st.free}</b></span>

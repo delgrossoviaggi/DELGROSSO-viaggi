@@ -122,12 +122,14 @@ h2.month{font-size:15px;font-weight:700;color:var(--grigio);text-transform:capit
 .route li::before{content:"";position:absolute;top:9px;left:6px;right:0;height:2px;background:var(--blu);opacity:.35}
 .route li:last-child::before{display:none}
 .route li.dest i{background:var(--ambra);border-color:var(--ambra);width:13px;height:13px;top:3px}
-.route b{font-size:14.5px;font-weight:700;line-height:1.2;overflow-wrap:anywhere}
+.route b{font-size:14.5px;font-weight:700;line-height:1.2}
 .route li.dest{flex:0 0 auto}
 .route small{color:var(--grigio);font-size:13px}
 .route small.luogo{font-size:12.5px}
 .route.compact li{min-width:0;flex:0 1 auto;padding:16px 26px 0 0}
-@media (max-width:520px){.route b{font-size:13.5px}.route li{min-width:64px}}
+@media (max-width:520px){.route b{font-size:13.5px}.route li{min-width:80px}}
+.only-narrow{display:none}
+@media (max-width:520px){.only-wide{display:none}.only-narrow{display:flex}}
 .route.compact li::before{right:6px}
 .route.compact b{font-size:14px;font-weight:600;white-space:nowrap}
 .route.compact small{white-space:nowrap}
@@ -361,3 +363,73 @@ button.cell{border:0;padding:0}
 @media (min-width:960px){#toast{bottom:28px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}.swoosh.draw path{stroke-dashoffset:0}}
 .pax-seats i{font-style:normal;opacity:.75;font-weight:700}
+
+/* ======================================================================
+   ASPETTI DA PROVARE (menu dell'operatore → Aspetto)
+   ====================================================================== */
+.logo-b{display:none!important}
+.um-title{margin:6px 12px 6px;font-size:12.5px;font-weight:700;color:var(--grigio)}
+.um-temi{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:0 4px 8px;border-bottom:1px solid var(--linea-2);margin-bottom:4px}
+.um-temi button{display:flex!important;align-items:center;gap:8px;padding:9px 10px!important;border:1px solid var(--linea)!important;border-radius:10px;font-size:14.5px}
+.um-temi button.on{border-color:var(--blu)!important;box-shadow:inset 0 0 0 1px var(--blu);color:var(--blu)}
+.sw{width:18px;height:18px;border-radius:50%;flex:0 0 auto;border:1px solid rgba(0,0,0,.12)}
+.sw-livrea{background:linear-gradient(135deg,#0B1B3F 55%,#F5A623 55%)}
+.sw-chiara{background:linear-gradient(135deg,#fff 55%,#1747A6 55%)}
+.sw-scura{background:linear-gradient(135deg,#0A1430 55%,#5B8DEF 55%)}
+.sw-foto{background:url(img/hero-bus-telefono.jpg) center/cover}
+
+/* ---------- CHIARA: tutto bianco, blu e arancione come dettagli ---------- */
+[data-tema="chiara"] .appbar{background:var(--bianco);color:var(--asfalto);box-shadow:0 1px 0 var(--linea)}
+[data-tema="chiara"] .logo-w{display:none!important}
+[data-tema="chiara"] .logo-b{display:block!important}
+[data-tema="chiara"] .appbar .icon-btn:hover,[data-tema="chiara"] .usermenu summary:hover{background:var(--carta)}
+[data-tema="chiara"] .topnav a{color:var(--grigio)}
+[data-tema="chiara"] .topnav a:hover{color:var(--asfalto);background:var(--carta)}
+[data-tema="chiara"] .topnav a.on{color:var(--blu);background:var(--cielo)}
+[data-tema="chiara"] .avatar{background:var(--blu);color:#fff}
+[data-tema="chiara"] .hero,[data-tema="chiara"] .trip-hero{background:var(--bianco);color:var(--asfalto);border:1px solid var(--linea);border-top:0}
+[data-tema="chiara"] .hero h1,[data-tema="chiara"] .trip-hero h1{color:var(--blu-notte)}
+[data-tema="chiara"] .hero-date,[data-tema="chiara"] .trip-when,[data-tema="chiara"] .back,[data-tema="chiara"] .trip-hero-time small{color:var(--grigio)}
+[data-tema="chiara"] .hero-facts div{background:var(--cielo);border-color:transparent}
+[data-tema="chiara"] .hero-facts small{color:var(--grigio)}
+[data-tema="chiara"] .hero-facts b{color:var(--blu)}
+[data-tema="chiara"] .trip-hero-time b{color:var(--blu)}
+[data-tema="chiara"] .trip-hero .pill.ghost,[data-tema="chiara"] .trip-hero .pill.off{background:var(--linea-2);color:var(--grigio)}
+[data-tema="chiara"] .trip-hero .route li i{background:var(--bianco);border-color:var(--blu)}
+[data-tema="chiara"] .trip-hero .route li::before{background:var(--blu)}
+[data-tema="chiara"] .trip-hero .route small{color:var(--grigio)}
+[data-tema="chiara"] .login-art{background:var(--bianco);border-bottom:1px solid var(--linea)}
+[data-tema="chiara"] .login-art img{content:url(img/logo-blu.png)}
+
+/* ---------- SCURA: blu notte ovunque, testi chiari ---------- */
+[data-tema="scura"]{
+  --carta:#081129; --bianco:#0F1C3D; --asfalto:#EAF0FF; --grigio:#9FB0D3; --grigio-2:#7182A6; --linea:#1F2F5A; --linea-2:#18264D;
+  --cielo:#18306A; --blu:#6C9BFF; --blu-2:#8DB2FF; --ambra-bg:rgba(245,166,35,.16); --ambra-testo:#FFC266;
+  --verde:#4FD3A0; --verde-bg:rgba(79,211,160,.14); --rosso:#FF8A7E; --rosso-bg:rgba(255,138,126,.14);
+  --ombra:0 1px 2px rgba(0,0,0,.4),0 12px 30px -18px rgba(0,0,0,.8); color-scheme:dark
+}
+[data-tema="scura"] .appbar{background:#050C20}
+[data-tema="scura"] .hero,[data-tema="scura"] .trip-hero{background:linear-gradient(160deg,#13275A,#0A1638 70%)}
+[data-tema="scura"] .hero-facts div{background:rgba(8,17,41,.75)}
+[data-tema="scura"] .pax-seats{background:#2A55B8}
+[data-tema="scura"] .seat.busy{background:#2A55B8}
+[data-tema="scura"] .seat.free{border-color:#3A4C7C}
+[data-tema="scura"] .btn.primary{background:#2A55B8}
+[data-tema="scura"] .filters button.on{background:#2A55B8;border-color:#2A55B8}
+[data-tema="scura"] .pill.full{color:#081129}
+[data-tema="scura"] .chip.res{background:var(--ambra);color:#081129}
+[data-tema="scura"] .ticket-foot{background:#0C1734}
+[data-tema="scura"] .ticket::before,[data-tema="scura"] .ticket::after{background:var(--carta)}
+[data-tema="scura"] .field input{background:#0B1633;color:var(--asfalto)}
+[data-tema="scura"] .usermenu-box{background:#0F1C3D}
+
+/* ---------- FOTO: in alto il vostro bus ---------- */
+[data-tema="foto"] .hero{background:linear-gradient(100deg,rgba(11,27,63,.96) 0%,rgba(11,27,63,.82) 38%,rgba(11,27,63,.25) 72%,rgba(11,27,63,.05)),url(img/hero-bus.jpg) 70% 55%/cover;padding-top:34px;padding-bottom:30px}
+[data-tema="foto"] .hero .swoosh{display:none}
+[data-tema="foto"] .hero-facts div{background:rgba(11,27,63,.78);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+[data-tema="foto"] .trip-hero{background:linear-gradient(100deg,rgba(11,27,63,.97) 0%,rgba(11,27,63,.9) 50%,rgba(11,27,63,.55)),url(img/hero-bus.jpg) 75% 50%/cover}
+@media (max-width:700px){
+  [data-tema="foto"] .hero{background:linear-gradient(180deg,rgba(11,27,63,.15) 0%,rgba(11,27,63,.55) 34%,rgba(11,27,63,.96) 62%),url(img/hero-bus-telefono.jpg) center top/100% auto no-repeat,var(--blu-notte);padding-top:150px}
+}
+@media (min-width:960px){[data-tema="foto"] .hero{padding-top:56px;padding-bottom:48px}}
+[data-tema="foto"] .login-art{background:linear-gradient(180deg,rgba(11,27,63,.35),rgba(11,27,63,.85)),url(img/hero-bus.jpg) 70% 50%/cover}

@@ -10,6 +10,16 @@ import * as viaggio from './views/viaggio.js';
 import * as soon from './views/prossimamente.js';
 
 const ROUTES = { oggi, viaggi, viaggio, clienti: soon, soldi: soon, altro: soon };
+/* aspetto: si prova dal menu dell'operatore, resta salvato su questo telefono o computer */
+const TEMI = [['livrea', 'Livrea'], ['chiara', 'Chiara'], ['scura', 'Scura'], ['foto', 'Foto']];
+const tema = () => document.documentElement.dataset.tema || 'livrea';
+function setTema(k) {
+  if (!TEMI.some(t => t[0] === k)) k = 'livrea';
+  document.documentElement.dataset.tema = k;
+  try { localStorage.setItem('dg-nuovo-tema', k); } catch {}
+  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = k === 'chiara' ? '#ffffff' : '#0B1B3F';
+}
+setTema(new URLSearchParams(location.search).get('tema') || (() => { try { return localStorage.getItem('dg-nuovo-tema'); } catch { return null; } })() || 'livrea');
 const NAV = [['oggi', 'Oggi', 'today'], ['viaggi', 'Viaggi', 'bus'], ['clienti', 'Clienti', 'people'], ['soldi', 'Soldi', 'money'], ['altro', 'Altro', 'grid']];
 const app = document.getElementById('app');
 let state = 'boot', loginError = '', busy = false;
@@ -53,12 +63,15 @@ function shell(inner) {
   return `<div class="shell">
     <header class="appbar">
       <div class="appbar-in">
-        <a class="logo" href="#/oggi" aria-label="DELGROSSO Viaggi, vai a Oggi"><img src="img/logo-bianco.png" alt="DELGROSSO Viaggi"></a>
+        <a class="logo" href="#/oggi" aria-label="DELGROSSO Viaggi, vai a Oggi"><img class="logo-w" src="img/logo-bianco.png" alt="DELGROSSO Viaggi"><img class="logo-b" src="img/logo-blu.png" alt=""></a>
         <nav class="topnav" aria-label="Menu">${NAV.map(link).join('')}</nav>
         <div class="appbar-tools">
           <button class="icon-btn" data-act="reload" aria-label="Aggiorna i dati">${ic('refresh', S.loading ? 'spin' : '')}</button>
           <details class="usermenu"><summary aria-label="Menu operatore"><span class="avatar">${esc((myName() || '?').slice(0, 1).toUpperCase())}</span><span class="uname">${esc(myName())}</span></summary>
-            <div class="usermenu-box"><a href="../semplice/index.html">${ic('old')} Gestionale attuale</a><button data-act="logout">${ic('out')} Esci</button></div>
+            <div class="usermenu-box">
+              <p class="um-title">Aspetto</p>
+              <div class="um-temi">${TEMI.map(([k, l]) => `<button class="${tema() === k ? 'on' : ''}" aria-pressed="${tema() === k}" data-act="tema" data-v="${k}"><i class="sw sw-${k}"></i>${l}</button>`).join('')}</div>
+              <a href="../semplice/index.html">${ic('old')} Gestionale attuale</a><button data-act="logout">${ic('out')} Esci</button></div>
           </details>
         </div>
       </div>
@@ -119,6 +132,7 @@ document.addEventListener('click', e => {
   const act = a.dataset.act;
   if (act === 'closeSheet') { closeSheet(); return; }
   if (act === 'reload') { refresh(true); return; }
+  if (act === 'tema') { setTema(a.dataset.v); draw(); toast('Aspetto: ' + a.textContent.trim()); return; }
   if (act === 'logout') { logout(); state = 'login'; loginError = ''; draw(); return; }
   const fn = ROUTES[ctx.route].actions && ROUTES[ctx.route].actions[act];
   if (fn) { e.preventDefault(); fn(a, ctx, e); }
