@@ -1,0 +1,93 @@
+/* Collegamento al database (lo stesso del gestionale attuale) e sessione dell'operatore.
+   Accesso con nome e password tramite la funzione dg2-operator-login, come oggi.
+   La sessione di questo gestionale è separata da quella del «semplice». */
+import { num } from './util.js';
+
+export const API = 'https://chkuayhbmitdmzmmvona.supabase.co';
+export const KEY = 'sb_publishable_H29K1BV5ZE1rT8xo0PIzVA_wF6zC7je';
+const STORE = 'dg-nuovo-session';
+
+let session = null;
+let refreshing = null;
+export const auth = { me: null, operators: [], onExpired: () => {} };
+
+function save(s) {
+  session = { ...s, expires_at: s.expires_at || Math.floor(Date.now() / 1000) + num(s.expires_in || 3600) };
+  try { localStorage.setItem(STORE, JSON.stringify(session)); } catch {}
+}
+export function logout() {
+  session = null; auth.me = null;
+  try { localStorage.removeItem(STORE); } catch {}
+}
+export function restore() {
+  try { session = JSON.parse(localStorage.getItem(STORE) || 'null'); } catch { session = null; }
+  return !!(session && session.refresh_token);
+}
+
+const MESSAGES = {
+  IMPORTO_SUPERIORE_AL_RESIDUO: 'L’importo supera quanto resta da pagare.',
+  IMPORTO_NON_VALIDO: 'Importo non valido.',
+  POSTI_INSUFFICIENTI: 'Non ci sono abbastanza posti liberi su questo viaggio.',
+  DATI_PRENOTAZIONE_NON_VALIDI: 'Mancano dati della prenotazione (nome o fermata).',
+  OPERATORE_NON_AUTORIZZATO: 'Operatore non autorizzato.',
+  PRENOTAZIONE_NON_TROVATA: 'Prenotazione non trovata: aggiorna.',
+  VIAGGIO_NON_TROVATO: 'Viaggio non trovato: aggiorna.',
+  VIAGGIO_CHIUSO: 'Il viaggio è chiuso.',
+  OPERAZIONE_NON_AUTORIZZATA: 'Operazione non autorizzata.'
+};
+export function friendly(m) {
+  const s = String(m || '');
+  for (const k in MESSAGES) if (s.includes(k)) return MESSAGES[k];
+  if (/POSTI_.*OCCUPAT/i.test(s)) return 'Uno o più posti sono già occupati: scegline altri.';
+  return s.slice(0, 240);
+}
+
+async function raw(path, opt = {}, withAuth = true) {
+  const headers = { apikey: KEY, Accept: 'application/json', ...(opt.headers || {}) };
+  if (withAuth) { await ensureToken(); headers.Authorization = 'Bearer ' + session.access_token; }
+  const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), opt.timeout || 20000);
+  let res;
+  try { res = await fetch(API + path, { ...opt, headers, signal: ctl.signal, cache: 'no-store' }); }
+  catch (e) { throw new Error(e.name === 'AbortError' ? 'Connessione lenta: riprova tra poco.' : 'Nessuna connessione internet.'); }
+  finally { clearTimeout(tm); }
+  const text = await res.text();
+  let data = null;
+  if (text) { try { data = JSON.parse(text); } catch { data = text; } }
+  if (!res.ok) {
+    if (res.status === 401 && withAuth) { logout(); auth.onExpired(); throw new Error('Accesso scaduto: entra di nuovo.'); }
+    throw new Error(friendly(data && (data.message || data.error_description || data.msg || data.error) || ('Errore ' + res.status)));
+  }
+  return data;
+}
+
+async function ensureToken() {
+  if (!session || !session.refresh_token) throw new Error('Accesso richiesto.');
+  if (num(session.expires_at) * 1000 > Date.now() + 90000) return;
+  if (refreshing) return refreshing;
+  refreshing = (async () => {
+    const next = await raw('/auth/v1/token?grant_type=refresh_token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: session.refresh_token }) }, false);
+    if (!next || !next.access_token || (session.user && next.user && next.user.id !== session.user.id)) throw new Error('Sessione non valida.');
+    save(next);
+  })();
+  try { await refreshing; } finally { refreshing = null; }
+}
+
+export const get = (table, params) => raw('/rest/v1/' + table + '?' + new URLSearchParams(params).toString());
+export const rpc = (name, args) => raw('/rest/v1/rpc/' + name, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(args || {}) });
+
+export async function login(username, password) {
+  const data = await raw('/functions/v1/dg2-operator-login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }) }, false);
+  if (!data || !data.access_token) throw new Error('Nome o password non corretti.');
+  save(data);
+  try { await authorize(); } catch (e) { logout(); throw e; }
+}
+
+export async function authorize() {
+  const ok = await rpc('is_gestionale_admin', {});
+  if (ok !== true) throw new Error('Questo account non è un operatore del gestionale.');
+  const rows = await get('operatori_gestionale', { select: 'user_id,username,nome,attivo,ruolo' });
+  const uid = session.user && session.user.id;
+  auth.me = (rows || []).find(o => o.user_id === uid && o.attivo === true) || null;
+  if (!auth.me) throw new Error('Operatore non attivo.');
+  auth.operators = (rows || []).filter(o => o.attivo === true);
+}
