@@ -41,6 +41,20 @@ export function stopFor(fermata: string, stops: { nome: string; orario: string |
   return best;
 }
 
+/* quello che il cliente ha aggiunto alla fermata: «San Severo - FERMATA BAR FIAT» -> «FERMATA BAR FIAT» */
+export function extraOf(raw: string, stop: string, others: string[] = []) {
+  const k = normStop(stop); if (!k) return "";
+  const known = others.map(normStop).filter(Boolean);
+  const out: string[] = [];
+  for (const part of T(raw).split(/\s*[-–(),]\s*|\s+-|-\s+/).map(x => x.trim()).filter(Boolean)) {
+    const n = normStop(part);
+    if (!n || n === k || k.includes(n) || known.some(o => o === n || o.includes(n) || n.includes(o) && n.length - o.length < 4)) continue;
+    if (n.startsWith(k + " ")) { out.push(part.split(/\s+/).slice(k.split(" ").length).join(" ")); continue; }
+    out.push(part);
+  }
+  return out.join(", ").replace(/[()]/g, "").trim();
+}
+
 async function operator(req: Request) {
   const token = T(req.headers.get("authorization")).replace(/^Bearer\s+/i, "");
   if (!token) return null;
@@ -89,7 +103,7 @@ Deno.serve(async req => {
     const posti = ((seats.data || []) as R[]).map(x => T(x.posto)).filter(Boolean);
     return J({ success: true, stato: "valida", trip,
       nome: T(b.cliente_nome || b.cliente), persone: N(b.posti), posti: (posti.length ? posti : T(b.posti_selezionati).split(/[,;\s]+/).filter(x => /^\d{1,4}$/.test(x))).sort((a, c) => N(a) - N(c)),
-      fermata: s ? s.nome : T(b.fermata_partenza), orario: s && s.orario ? s.orario : (s && all[0] && s.nome === all[0].nome ? t.ora_partenza : null), punto: s ? s.punto : null,
+      fermata: s ? s.nome : T(b.fermata_partenza), orario: s && s.orario ? s.orario : (s && all[0] && s.nome === all[0].nome ? t.ora_partenza : null), punto: s ? (s.punto || extraOf(T(b.fermata_partenza), s.nome, all.map(x => x.nome)) || null) : null,
       partenza: t.ora_partenza, prima: all[0] ? all[0].nome : "",
       bus_no: N(t.bis_numero) || 1, bus_tot: ((group.data || []) as R[]).length || 1, bus: f ? T(f.titolo || [f.marca, f.modello].filter(Boolean).join(" ")) : T(t.autobus), targa: f ? T(f.targa) : "",
       totale: r2(N(b.totale)), pagato: r2(N(b.pagato)), resto: r2(Math.max(0, N(b.totale) - N(b.pagato))) });
