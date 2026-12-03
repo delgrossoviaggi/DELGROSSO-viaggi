@@ -3,6 +3,7 @@ import { S, tripGroups, groupStats, tripName, isOnline, isSoldOut, hasBus, accon
 import { esc, eur, num, today, addDays, dateShort, plural, cap } from '../util.js';
 import { ic, empty } from '../ui.js';
 import { swoosh, rideRow, nextTicket } from '../components.js';
+import { skyNow } from '../livrea.js';
 
 export function render() {
   const t0 = today(), hour = Number(new Date().toLocaleTimeString('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit' }));
@@ -32,7 +33,7 @@ export function render() {
     <ul>${noBus.map(t => item(`#/viaggio/${t.id}?tab=info`, tripName(t) + (busNo(t) > 1 ? ' bus ' + busNo(t) : ''), [dateShort(t.data_partenza)])).join('')}</ul></section>`);
 
   return `<div class="page oggi">
-    <section class="hero">
+    <section class="hero sky-${skyNow()}">
       ${swoosh('draw')}
       <div class="hero-in">
         <p class="hero-date">${esc(cap(new Date().toLocaleDateString('it-IT', { timeZone: 'Europe/Rome', weekday: 'long', day: 'numeric', month: 'long' })))}</p>

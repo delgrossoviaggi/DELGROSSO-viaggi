@@ -1,10 +1,10 @@
 /* SCHEDA VIAGGIO: passeggeri per fermata, piantina, fermate e informazioni.
    Un viaggio con più bus si guarda bus per bus, con il riepilogo di tutti in alto. */
-import { S, tripById, busGroup, groupStats, tripStats, tripName, stopsOf, isOnline, isSoldOut, isClosed, hasBus, busName, busNo,
+import { fleetOf, S, tripById, busGroup, groupStats, tripStats, tripName, stopsOf, isOnline, isSoldOut, isClosed, hasBus, busName, busNo,
   bookingsOf, nameOf, seatsOf, payState, residuo, accontoScaduto, layoutFor, seatId, seatUsable, seatOwner } from '../data.js';
 import { esc, eur, num, fold, dateLong, hhmm, plural, waNumber, telHref, whenIt, phoneDigits } from '../util.js';
 import { ic, empty, sheet } from '../ui.js';
-import { swoosh, routeLine, firstTime, stateOf, busTabs } from '../components.js';
+import { swoosh, routeLine, firstTime, stateOf, busTabs, scene, photoUrl, photoTag } from '../components.js';
 
 const V = { id: '', q: '', f: 'tutti', tab: 'passeggeri' };
 const FILTERS = [['tutti', 'Tutti'], ['dapagare', 'Devono pagare'], ['acconto', 'Con acconto'], ['pagati', 'Pagati'], ['scaduti', 'Acconto scaduto']];
@@ -26,6 +26,10 @@ function header(t, group) {
       ${routeLine(t)}
     </div>
   </header>
+  <section class="trip-scene">
+    ${scene({ dest: t.destinazione || tripName(t), time, pax: tripStats(t).pax, cap: tripStats(t).cap, cls: 'big' })}
+    ${busCard(t)}
+  </section>
   ${busTabs(group, t, V.tab)}
   <div class="facts">
     <div><small>Passeggeri${group.length > 1 ? ' (tutti i bus)' : ''}</small><b>${gs.pax}<i>/${gs.cap}</i></b></div>
@@ -33,6 +37,16 @@ function header(t, group) {
     <div><small>Da incassare</small><b class="${gs.res > 0 ? 'due' : ''}">${eur(gs.res)}</b></div>
   </div>`;
 }
+
+function busCard(t) {
+  const f = fleetOf(t), url = photoUrl(f, 720, 450), st = tripStats(t);
+  return `<div class="buscard">
+    ${url ? photoTag(url, busName(t), 'big') : `<span class="busphoto big none">${ic('bus')}<small>${hasBus(t) ? 'Bus esterno' : 'Nessun bus'}</small></span>`}
+    <div class="buscard-txt"><small>${group1(t)}</small><b>${esc(busName(t) || 'Bus da assegnare')}</b>
+      <span>${f && f.targa ? `Targa ${esc(f.targa)}` : ''}</span><span>${st.pax} passeggeri su ${st.cap} posti</span></div>
+  </div>`;
+}
+const group1 = t => busGroup(t).length > 1 ? 'Bus ' + busNo(t) + ' di questa gita' : 'Il bus di questa gita';
 
 function matches(b) {
   if (V.f === 'dapagare' && !(residuo(b) > 0 && !b.riserva_aziendale)) return false;

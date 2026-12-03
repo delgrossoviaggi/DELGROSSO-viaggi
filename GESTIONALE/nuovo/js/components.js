@@ -1,5 +1,6 @@
 /* Pezzi grafici condivisi: la corsa (riga del tabellone), la linea del percorso, il ricciolo della livrea. */
-import { groupStats, tripStats, tripName, stopsOf, isOnline, isSoldOut, isClosed, hasBus, busNo } from './data.js';
+import { groupStats, tripStats, tripName, stopsOf, isOnline, isSoldOut, isClosed, hasBus, busNo, busName, fleetOf } from './data.js';
+import { scene, coach, photoUrl, photoTag } from './livrea.js';
 import { esc, eur, dateParts, hhmm, titleCase, plural, daysBetween, today } from './util.js';
 import { ic } from './ui.js';
 
@@ -41,8 +42,8 @@ export function rideRow(g, { showDate = true } = {}) {
       ${routeLine(m, { compact: true })}
     </span>
     <span class="ride-side">
+      <span class="ride-coach">${coach({ pax: st.pax, cap: st.cap, w: 128, label: false })}</span>
       <span class="seats ${pct >= 100 ? 'full' : ''}"><b>${st.pax}</b><span>/${st.cap}</span></span>
-      <span class="meter"><i style="--w:${pct}%"></i></span>
       <span class="ride-meta">${g.buses.length > 1 ? `<span class="pill blue">${g.buses.length} bus</span>` : ''}${g.buses.some(t => !hasBus(t)) ? '<span class="pill warn">Bus da assegnare</span>' : ''}<span class="pill ${s.k}">${esc(s.t)}</span></span>
       ${st.res > 0 ? `<span class="ride-due">da incassare <b>${eur(st.res)}</b></span>` : st.pax ? '<span class="ride-ok">tutto incassato</span>' : ''}
     </span>
@@ -58,6 +59,8 @@ export function nextTicket(g) {
       <span class="pill ${s.k}">${esc(s.t)}</span>
     </span>
     <span class="ticket-title">${esc(tripName(m))}</span>
+    ${scene({ dest: m.destinazione || tripName(m), time: firstTime(m), pax: st.pax, cap: st.cap, cls: 'in-ticket' })}
+    ${busChips(g.buses)}
     ${routeLine(m).replace('class="route"', 'class="route only-wide"')}${routeLine(m, { compact: true }).replace('class="route compact"', 'class="route compact only-narrow"')}
     <span class="ticket-foot">
       <span><small>Passeggeri</small><b>${st.pax}<i>/${st.cap}</i></b></span>
@@ -68,5 +71,10 @@ export function nextTicket(g) {
   </a>`;
 }
 
-export const busTabs = (group, current, tab) => group.length > 1 ? `<div class="bus-tabs" role="group" aria-label="Autobus">${group.map(b => { const s = tripStats(b); return `<a class="${b.id === current.id ? 'on' : ''}" ${b.id === current.id ? 'aria-current="true"' : ''} href="#/viaggio/${b.id}?tab=${tab}">${ic('bus')}<b>Bus ${busNo(b)}</b><small>${s.pax}/${s.cap}</small></a>`; }).join('')}</div>` : '';
-export { plural };
+/* i bus della gita: foto della flotta (o bus esterno), nome e posti */
+export function busChips(buses) {
+  return `<span class="busrow">${buses.map(t => { const f = fleetOf(t), s = tripStats(t), url = photoUrl(f, 240, 150);
+    return `<span class="buschip">${url ? photoTag(url, busName(t), 'mini') : `<span class="busphoto mini none">${ic('bus')}</span>`}<span class="buschip-txt">${buses.length > 1 ? `<small class="busno">Bus ${busNo(t)}</small>` : ''}<b>${esc(busName(t) || 'Bus da assegnare')}</b><small>${s.pax} su ${s.cap} posti</small></span></span>`; }).join('')}</span>`;
+}
+export const busTabs = (group, current, tab) => group.length > 1 ? `<div class="bus-tabs" role="group" aria-label="Autobus">${group.map(b => { const s = tripStats(b); return `<a class="${b.id === current.id ? 'on' : ''}" ${b.id === current.id ? 'aria-current="true"' : ''} href="#/viaggio/${b.id}?tab=${tab}">${photoUrl(fleetOf(b), 160, 100) ? photoTag(photoUrl(fleetOf(b), 160, 100), '', 'tab') : ic('bus')}<b>Bus ${busNo(b)}</b><small>${s.pax}/${s.cap}</small></a>`; }).join('')}</div>` : '';
+export { plural, scene, coach, photoUrl, photoTag };

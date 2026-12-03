@@ -11,15 +11,15 @@ import * as soon from './views/prossimamente.js';
 
 const ROUTES = { oggi, viaggi, viaggio, clienti: soon, soldi: soon, altro: soon };
 /* aspetto: si prova dal menu dell'operatore, resta salvato su questo telefono o computer */
-const TEMI = [['livrea', 'Livrea'], ['chiara', 'Chiara'], ['scura', 'Scura'], ['foto', 'Foto']];
-const tema = () => document.documentElement.dataset.tema || 'livrea';
+const TEMI = [['viva', 'Livrea viva'], ['livrea', 'Livrea'], ['chiara', 'Chiara'], ['scura', 'Scura'], ['foto', 'Foto']];
+const tema = () => document.documentElement.dataset.tema || 'viva';
 function setTema(k) {
-  if (!TEMI.some(t => t[0] === k)) k = 'livrea';
+  if (!TEMI.some(t => t[0] === k)) k = 'viva';
   document.documentElement.dataset.tema = k;
   try { localStorage.setItem('dg-nuovo-tema', k); } catch {}
   const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = k === 'chiara' ? '#ffffff' : '#0B1B3F';
 }
-setTema(new URLSearchParams(location.search).get('tema') || (() => { try { return localStorage.getItem('dg-nuovo-tema'); } catch { return null; } })() || 'livrea');
+setTema(new URLSearchParams(location.search).get('tema') || (() => { try { return localStorage.getItem('dg-nuovo-tema'); } catch { return null; } })() || 'viva');
 const NAV = [['oggi', 'Oggi', 'today'], ['viaggi', 'Viaggi', 'bus'], ['clienti', 'Clienti', 'people'], ['soldi', 'Soldi', 'money'], ['altro', 'Altro', 'grid']];
 const app = document.getElementById('app');
 let state = 'boot', loginError = '', busy = false;

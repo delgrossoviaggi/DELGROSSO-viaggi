@@ -433,3 +433,79 @@ button.cell{border:0;padding:0}
 }
 @media (min-width:960px){[data-tema="foto"] .hero{padding-top:56px;padding-bottom:48px}}
 [data-tema="foto"] .login-art{background:linear-gradient(180deg,rgba(11,27,63,.35),rgba(11,27,63,.85)),url(img/hero-bus.jpg) 70% 50%/cover}
+
+/* ======================================================================
+   LIVREA VIVA: bus di lato, meta a tratto blu, cielo dell'ora
+   ====================================================================== */
+.coach{display:block;height:auto;max-width:100%;overflow:visible}
+.coach .body{fill:#fff;stroke:var(--blu);stroke-width:2.2}
+.coach .glass{fill:#CFE0FA;stroke:var(--blu);stroke-width:1.6}
+.coach .win{fill:#E4ECF8;stroke:var(--blu);stroke-width:1.3}
+.coach .win.on{fill:var(--ambra)}
+.coach .door{fill:#E4ECF8;stroke:var(--blu);stroke-width:1.3}
+.coach .riccio{fill:none;stroke:var(--ambra);stroke-width:5;stroke-linecap:round}
+.coach .brand{font:italic 800 12.5px var(--font);font-variation-settings:"wdth" 120;fill:var(--blu)}
+.coach .wheel{fill:#1F2433} .coach .hub{fill:#B9C1CF}
+.coach .win.on{animation:luce .5s ease-out both}
+@keyframes luce{from{fill:#E4ECF8}}
+
+.scene{position:relative;border-radius:var(--r2);overflow:hidden;aspect-ratio:360/150;isolation:isolate}
+.scene-sky{position:absolute;inset:0;width:100%;height:100%}
+.scene .skyline{fill:none;stroke:var(--blu);stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+.scene .skyline circle{fill:var(--blu);stroke:none}
+.scene .fumo{stroke-dasharray:3 4;opacity:.6}
+.scene .road{fill:#C8CFDA} .scene .lane{stroke:#fff;stroke-width:2;stroke-dasharray:14 12}
+.scene-bus{position:absolute;left:4%;width:58%;bottom:2.5%}
+.scene-bus .coach{width:100%}
+.scene.alba{background:linear-gradient(180deg,#5A6FB0 0%,#F3A976 62%,#FFD7A8 100%)}
+.scene.alba .sole{fill:#FFC85C}
+.scene.alba .skyline{stroke:#1A3170}
+.scene.alba .skyline circle{fill:#1A3170}
+.scene.giorno{background:linear-gradient(180deg,#9EC3FA 0%,#DCEAFE 75%,#EEF5FF 100%)}
+.scene.giorno .sole{fill:#FFD166}
+.scene.sera{background:linear-gradient(180deg,#081536 0%,#1A2F6B 100%)}
+.scene.sera .luna{fill:#F3E7C4} .scene.sera .luna-ombra{fill:#0E1F4C}
+.scene.sera .skyline{stroke:#8FB0EE} .scene.sera .skyline circle{fill:#8FB0EE}
+.scene.sera .road{fill:#273158} .scene.sera .lane{stroke:#4A5788}
+.scene.sera .coach .win.on{fill:#FFC24D;filter:drop-shadow(0 0 4px rgba(255,194,77,.9))}
+.scene.in-ticket{margin:0 -4px}
+
+/* nella riga corsa: il bus piccolo al posto della barra */
+.ride-side{grid-template-columns:auto auto}
+.ride-coach{display:block;width:128px}
+.ride-coach .coach{width:128px}
+@media (max-width:700px){.ride-side{grid-template-columns:auto 1fr;align-items:center}.ride-coach{width:110px}.ride-coach .coach{width:110px}}
+
+/* foto dei bus */
+.busphoto{display:block;object-fit:cover;background:var(--cielo);color:var(--blu)}
+.busphoto.none{display:grid;place-items:center;align-content:center;gap:2px}
+.busphoto.none small{font-size:12px;color:var(--grigio)}
+.busrow{display:flex;flex-wrap:wrap;gap:8px}
+.buschip{display:flex;align-items:center;gap:10px;background:var(--carta);border:1px solid var(--linea);border-radius:14px;padding:6px 12px 6px 6px;min-width:0}
+.busphoto.mini{width:64px;height:42px;border-radius:9px;flex:0 0 auto}
+.buschip-txt{display:flex;flex-direction:column;min-width:0;line-height:1.25}
+.buschip b{font-size:14px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.buschip small{color:var(--grigio);font-size:12.5px}
+.buschip .busno{color:var(--blu);font-weight:700}
+.bus-tabs .busphoto.tab{grid-row:span 2;width:48px;height:32px;border-radius:7px}
+.trip-scene{display:grid;gap:12px;margin:16px 0 4px}
+.buscard{display:grid;grid-template-columns:150px 1fr;gap:14px;align-items:center;background:var(--bianco);border:1px solid var(--linea);border-radius:var(--r2);padding:10px}
+.busphoto.big{width:150px;height:96px;border-radius:12px}
+.buscard-txt{display:flex;flex-direction:column;gap:2px;min-width:0}
+.buscard-txt small{color:var(--blu);font-weight:700;font-size:12.5px}
+.buscard-txt b{font-size:17px;font-weight:800;font-style:italic;font-variation-settings:"wdth" 112}
+.buscard-txt span{color:var(--grigio);font-size:14px}
+.trip-scene>*{min-width:0}
+@media (min-width:960px){.trip-scene{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);align-items:stretch}.scene.big{aspect-ratio:auto;height:100%;min-height:250px}.buscard{grid-template-columns:1fr;align-content:start}.busphoto.big{width:100%;height:170px}}
+@media (max-width:420px){.buscard{grid-template-columns:110px 1fr}.busphoto.big{width:110px;height:74px}}
+
+/* tema LIVREA VIVA: la fascia di Oggi ha il cielo dell'ora vera */
+[data-tema="viva"] .hero.sky-alba{background:linear-gradient(170deg,#24386F 0%,#6E5B8F 45%,#E9926A 100%)}
+[data-tema="viva"] .hero.sky-giorno{background:linear-gradient(170deg,#0E2A6B 0%,#1747A6 55%,#4C82E0 100%)}
+[data-tema="viva"] .hero.sky-sera{background:linear-gradient(170deg,#050C22 0%,#0B1B3F 60%,#1A2D63 100%)}
+[data-tema="viva"] .hero .hero-facts div{background:rgba(8,18,44,.42);border-color:rgba(255,255,255,.18);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+[data-tema="viva"] .trip-hero{background:var(--blu-notte)}
+.sw-viva{background:conic-gradient(#F3A976 0 33%,#1747A6 0 66%,#0B1B3F 0)}
+
+[data-tema="scura"] .coach .body{fill:#E9EEF8}
+@media (min-width:700px){.scene.in-ticket{aspect-ratio:auto;height:clamp(160px,22vw,230px)}}

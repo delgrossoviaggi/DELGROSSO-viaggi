@@ -26,7 +26,7 @@ export async function loadAll() {
       ids.length ? get('dg28_trip_layouts', { select: 'viaggio_id,autobus_id,configurazione', viaggio_id: inList }).catch(() => []) : none,
       get('dg28_bus_layouts', { select: 'autobus_id,configurazione' }).catch(() => []),
       ids.length ? get('dg3_autobus_esterni_viaggio', { select: 'viaggio_id,posti_totali,configurazione', viaggio_id: inList, attivo: 'eq.true' }).catch(() => []) : none,
-      get('flotta', { select: 'id,titolo,marca,modello,posti,targa,attivo', order: 'titolo.asc' }).catch(() => []),
+      get('flotta', { select: 'id,titolo,marca,modello,posti,targa,attivo,foto_gallery', order: 'titolo.asc' }).catch(() => []),
       ids.length ? get('dg_viaggi_chiusure', { select: 'viaggio_id,chiusa_at', viaggio_id: inList, stato_chiusura: 'eq.CHIUSA' }).catch(() => []) : none,
       rpc('dg_cash_preview_v2', { p_date: today() }).catch(() => null)
     ]);
@@ -108,6 +108,7 @@ export function stopsOf(t) {
   if (st.length) return st.map(s => ({ nome: titleCase(s.nome), orario: s.orario, luogo: s.punto_incontro || '' }));
   return String(t.luogo_partenza || '').split(/\s*[|]\s*|\s+-\s*|\s*-\s+/).map(x => x.trim()).filter(Boolean).map(n => ({ nome: titleCase(n), orario: null, luogo: '' }));
 }
+export const fleetOf = t => t && t.autobus_id ? S.fleet.find(x => x.id === t.autobus_id) || null : null;
 export function busName(t) {
   if (t.autobus_id) { const f = S.fleet.find(x => x.id === t.autobus_id); return f ? titleCase(f.titolo || [f.marca, f.modello].filter(Boolean).join(' ')) : 'Bus della flotta'; }
   const ex = S.extLayouts.find(x => x.viaggio_id === t.id);
