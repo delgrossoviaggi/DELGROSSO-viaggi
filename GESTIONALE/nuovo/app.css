@@ -933,3 +933,6 @@ button.cell{border:0;padding:0}
 .warn-n{background:var(--ambra-bg);color:var(--ambra-testo)}
 .warn-n[hidden]{display:none}
 .banner.bad{display:flex;gap:8px;align-items:flex-start}
+/* percorso compatto: un nome lungo si accorcia invece di finire sopra la destinazione */
+.route.compact li:first-child{flex:0 1 auto;min-width:0;max-width:62%}
+.route.compact li:first-child b{overflow:hidden;text-overflow:ellipsis;display:block}
