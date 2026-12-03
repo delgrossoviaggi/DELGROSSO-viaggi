@@ -7,6 +7,10 @@ import { esc, today, addDays, daysBetween, dateShort, titleCase, plural } from '
 import { ic, sheet, closeSheet, toast, empty } from '../ui.js';
 import { photoUrl, photoTag } from '../livrea.js';
 import { sharedActions } from '../prenota.js';
+import { L, loadLavori, noleggiTab, preventiviTab, lavoriActions } from '../lavori.js';
+const V = { tab: 'bus' };
+const TABS = [['bus', 'Bus e scadenze'], ['calendario', 'Calendario'], ['noleggi', 'Noleggi'], ['preventivi', 'Preventivi']];
+import { CAL, loadCal, calTab } from '../calendario.js';
 
 export const TIPI = ['Assicurazione', 'Revisione', 'Bollo', 'Tachigrafo', 'Tagliando', 'Altro'];
 const D = { bus: '', tipo: 'Assicurazione', file: null, edit: '' };
@@ -21,11 +25,21 @@ export function scadState(x) {
 }
 export const dueSoon = () => S.scad.filter(x => x.data <= addDays(today(), 30));
 
-export function render() {
+export function render(params, ctx) {
+  if (params && params.tab && TABS.some(t => t[0] === params.tab) && V.hash !== location.hash) { V.hash = location.hash; V.tab = params.tab; }
+  const nav = `<nav class="tabs" role="tablist">${TABS.map(([k, l]) => `<button role="tab" aria-selected="${V.tab === k}" class="${V.tab === k ? 'on' : ''}" data-act="aTab" data-v="${k}">${l}</button>`).join('')}</nav>`;
+  if (V.tab === 'calendario') { if (!CAL.mezzi) loadCal(ctx); return `<div class="page altro"><header class="page-head"><h1>Altro</h1><p>Bus, noleggi e preventivi</p></header>${nav}<div class="tab-body">${calTab()}</div></div>`; }
+  if (V.tab !== 'bus') {
+    let body;
+    if (L.error) body = empty('Non disponibile', L.error);
+    else if (!L.ren) { loadLavori(ctx); body = '<div class="boot inline"><p>Carico</p></div>'; }
+    else body = V.tab === 'noleggi' ? noleggiTab() : preventiviTab();
+    return `<div class="page altro"><header class="page-head"><h1>Altro</h1><p>Bus, noleggi e preventivi</p></header>${nav}<div class="tab-body">${body}</div></div>`;
+  }
   const fleet = S.fleet.slice().sort((a, b) => fleetName(a).localeCompare(fleetName(b), 'it'));
   const soon = dueSoon();
   return `<div class="page altro">
-    <header class="page-head"><h1>Altro</h1><p>Bus della flotta e scadenze</p></header>
+    <header class="page-head"><h1>Altro</h1><p>Bus, noleggi e preventivi</p></header>${nav}
     ${soon.length ? `<div class="banner warn-b">${ic('alert')}<span><b>${plural(soon.length, 'scadenza', 'scadenze')} entro 30 giorni</b>: ${soon.slice(0, 3).map(x => esc(x.tipo) + ' ' + esc(fleetName(S.fleet.find(f => f.id === x.flotta_id)))).join(', ')}${soon.length > 3 ? '…' : ''}</span></div>` : ''}
     <div class="bus-grid">${fleet.map(f => { const xs = S.scad.filter(x => x.flotta_id === f.id), ph = photoUrl(f, 640, 360);
       return `<section class="card bus-card">
@@ -33,10 +47,7 @@ export function render() {
         ${xs.length ? `<ul class="scad-list">${xs.map(x => { const s = scadState(x); return `<li><button class="scad" ${x.kind === 'doc' ? `data-act="scadEdit" data-id="${x.id}"` : 'disabled'}><span><b>${esc(x.tipo)}</b>${x.note ? `<small>${esc(x.note)}</small>` : ''}</span><span class="chip ${s.k}">${esc(s.t)}</span></button></li>`; }).join('')}</ul>` : '<p class="muted small">Nessuna scadenza segnata.</p>'}
         <button class="btn ghost small add-scad" data-act="scadNew" data-id="${f.id}">${ic('plus')} Aggiungi scadenza</button>
       </section>`; }).join('') || empty('Nessun bus nella flotta')}</div>
-    <section class="card quiet"><h3>Prossimamente qui</h3><ul class="soon-list">
-      <li>${ic('clock')}<span>Noleggi e preventivi</span></li><li>${ic('clock')}<span>Gestione del sito: gite online, foto, sold out</span></li><li>${ic('clock')}<span>Documenti e locandine</span></li></ul>
-      <p class="muted">Intanto queste cose si fanno dal gestionale attuale, sugli stessi dati.</p>
-      <a class="btn ghost" href="../semplice/index.html">${ic('old')} Apri il gestionale attuale</a></section>
+    <p class="muted small">Il sito (gite online, sold out, locandine) si gestisce dalla pagina di ogni viaggio, in «Fermate e info». Il gestionale di prima resta disponibile dal menu in alto a destra.</p>
   </div>`;
 }
 export const title = 'Altro';
@@ -74,6 +85,8 @@ async function scadSave(el, ctx) {
 }
 export const actions = {
   ...sharedActions,
+  ...lavoriActions,
+  aTab(el, ctx) { V.tab = el.dataset.v; if (V.tab === 'calendario') { CAL.mezzi = null; loadCal(ctx); } else if (V.tab !== 'bus') loadLavori(null, true).then(() => ctx.render()); ctx.go('#/altro?tab=' + V.tab, { replace: true }); },
   scadNew(el) { D.tipo = 'Assicurazione'; scadSheet(el.dataset.id); },
   scadEdit(el) { const x = S.scad.find(s => s.id === el.dataset.id); if (x) scadSheet(x.flotta_id, x.id); },
   scadTipo(el) { D.tipo = el.dataset.v; document.querySelectorAll('#sheet [data-act=scadTipo]').forEach(b => { const on = b === el; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); },

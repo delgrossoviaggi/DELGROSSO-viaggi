@@ -15,6 +15,8 @@ const C = {};                     /* dati per gita: { eco, pays, qt, loading, er
 const D = { cat: 'Pedaggi', met: 'Contanti', file: null };
 const rootOf = t => (busGroup(t)[0] || t).id;
 const isAutoIn = e => /automatic/i.test(String(e.origine || ''));
+/* il compenso di Nicola è a parte: non è una spesa qualsiasi e non entra nelle quote da passare a Raffaele */
+export const isCompenso = e => /compens/i.test(String(e.categoria || '') + ' ' + String(e.descrizione || '')) && /nicola/i.test(String(e.descrizione || '') + ' ' + String(e.note || ''));
 const badPay = p => /annull|storn|rimbors|rifiutat|failed/i.test(String(p.tipo || '') + ' ' + String(p.stato || '')) || !(num(p.importo) > 0);
 
 export async function loadConti(t, ctx, force = false) {
@@ -28,8 +30,12 @@ export async function loadConti(t, ctx, force = false) {
       bids.length ? get('pagamenti', { select: 'id,prenotazione_id,viaggio_id,importo,tipo,stato,metodo,metodo_pagamento,incassato_da_user_id,incassato_da', prenotazione_id: 'in.(' + bids.join(',') + ')', limit: '3000' }) : []
     ]);
     const pids = (pays || []).map(p => p.id);
+    const [comp, liq] = await Promise.all([
+      get('dg_compensi_nicola', { select: 'id,data_compenso,viaggio_id,descrizione,importo_compenso', viaggio_id: 'in.(' + ids.join(',') + ')' }).catch(() => []),
+      get('dg_compensi_nicola_liquidazioni', { select: 'compenso_id,importo' }).catch(() => [])
+    ]);
     const qt = pids.length ? await get('dg_quote_transfers_v61', { select: 'pagamento_id,da_operatore_user_id,a_operatore_user_id,importo,created_at', tipo_origine: 'eq.viaggio', pagamento_id: 'in.(' + pids.join(',') + ')', limit: '3000' }).catch(() => []) : [];
-    C[root] = { eco: eco || [], pays: pays || [], qt: qt || [], loading: false, error: '' };
+    C[root] = { eco: eco || [], pays: pays || [], qt: qt || [], comp: (comp || []).map(x => ({ ...x, got: r2((liq || []).filter(l => l.compenso_id === x.id).reduce((a, l) => a + num(l.importo), 0)) })), loading: false, error: '' };
   } catch (e) { C[root] = { loading: false, error: e.message }; }
   if (ctx) ctx.render();
 }
@@ -64,9 +70,11 @@ export function contiTab(t, ctx) {
   const bs = g.flatMap(x => bookingsOf(x.id)).filter(b => !b.riserva_aziendale);
   const pax = bs.reduce((a, b) => a + num(b.posti), 0), on = bs.filter(onBoard).reduce((a, b) => a + num(b.posti), 0), back = bs.filter(backOf).reduce((a, b) => a + num(b.posti), 0);
   const tot = r2(bs.reduce((a, b) => a + num(b.totale), 0)), paid = r2(bs.reduce((a, b) => a + num(b.pagato), 0)), due = r2(bs.reduce((a, b) => a + residuo(b), 0));
-  const out = c.eco.filter(e => /uscita/i.test(e.tipo)), inn = c.eco.filter(e => /entrata/i.test(e.tipo) && !isAutoIn(e));
+  const out = c.eco.filter(e => /uscita/i.test(e.tipo) && !isCompenso(e)), inn = c.eco.filter(e => /entrata/i.test(e.tipo) && !isAutoIn(e));
   const spese = r2(out.reduce((a, e) => a + Math.abs(num(e.importo)), 0)), extra = r2(inn.reduce((a, e) => a + Math.abs(num(e.importo)), 0));
-  const res = r2(paid + extra - spese);
+  const compRows = (c.comp || []).length ? c.comp : c.eco.filter(e => /uscita/i.test(e.tipo) && isCompenso(e)).map(e => ({ descrizione: e.descrizione, importo_compenso: Math.abs(num(e.importo)), got: null }));
+  const comp = r2(compRows.reduce((a, x) => a + num(x.importo_compenso), 0));
+  const res = r2(paid + extra - spese - comp);
   const q = quote(c), me = auth.me && auth.me.user_id, ops = auth.operators.filter(o => /^(nicola|raffaele)$/i.test(String(o.username || '')));
   const other = ops.find(o => o.user_id !== me), myQ = r2(q[me] || 0);
   const opN = o => titleCase(o.nome || o.username);
@@ -76,16 +84,20 @@ export function contiTab(t, ctx) {
       <div class="fine-nums">
         <div><small>Incassato</small><b>${eur(paid)}</b><span>su ${eur(tot)}</span></div>
         <div><small>Spese</small><b class="neg">${eur(spese)}</b><span>${plural(out.length, 'voce', 'voci')}</span></div>
-        <div class="res"><small>Resta alla gita</small><b>${eur(res)}</b><span>${extra ? 'con ' + eur(extra) + ' di altre entrate' : 'incassato meno spese'}</span></div>
+        <div class="res"><small>Resta alla gita</small><b>${eur(res)}</b><span>${comp ? 'dopo spese e compenso di Nicola' : extra ? 'con ' + eur(extra) + ' di altre entrate' : 'incassato meno spese'}</span></div>
       </div>
       <dl class="kv fine-kv">
         <dt>Passeggeri</dt><dd>${pax}${on ? `, saliti ${on}` : ''}${back ? `, risaliti ${back}` : ''}</dd>
         <dt>Da incassare</dt><dd class="${due > 0 ? 'due' : 'ok'}">${due > 0 ? eur(due) : 'niente, tutti in regola'}</dd>
         ${ops.map(o => `<dt>Quote di ${esc(opN(o))}</dt><dd>${eur(q[o.user_id] || 0)}</dd>`).join('')}
       </dl>
+      <p class="muted small">Le quote sono solo acconti e saldi incassati: il compenso di Nicola è a parte e non c'entra.</p>
       ${myQ > 0.004 && other ? `<button class="btn ghost" data-act="quotePassa">Passa le mie quote a ${esc(opN(other))} (${eur(myQ)})</button>` : ''}
       <button class="btn primary" data-act="finePdf">${ic('doc')} PDF di fine gita</button>
     </section>
+    ${comp ? `<section class="card comp-card"><div class="sec-row"><h3>Compenso di Nicola</h3><span class="total-chip">${eur(comp)}</span></div>
+      <ul class="spese">${compRows.map(x => `<li><div class="sp-who"><b>${esc(x.descrizione || 'Compenso')}</b><small>${x.got == null ? 'registrato tra le spese' : x.got >= num(x.importo_compenso) - .004 ? 'ricevuto da Raffaele' : 'ricevuto ' + eur(x.got) + ' di ' + eur(x.importo_compenso)}</small></div><b>${eur(x.importo_compenso)}</b></li>`).join('')}</ul>
+      <p class="muted small">È a parte: non è tra le spese della gita e non entra nelle quote da passare a Raffaele.</p></section>` : ''}
     <section class="card">
       <div class="sec-row"><h3>Spese della gita</h3><span class="total-chip neg-chip">${eur(spese)}</span></div>
       <button class="btn primary add-spesa" data-act="spesa">${ic('plus')} Aggiungi una spesa</button>

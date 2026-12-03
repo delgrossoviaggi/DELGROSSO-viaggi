@@ -41,6 +41,17 @@ export function render() {
   if (waitHot.length) todo.push(`<section class="todo warn">
     <header><span class="badge">${ic('alert')}</span><div><h3>Posti liberi per chi è in lista d'attesa</h3><p>Il messaggio WhatsApp per il primo in lista è già pronto.</p></div></header>
     <ul>${waitHot.map(({ g, w, free }) => item(`#/viaggio/${g.main.id}?tab=passeggeri`, tripName(g.main) + ' ' + dateShort(g.main.data_partenza), [plural(free, 'posto libero', 'posti liberi'), 'primo in lista: ' + waitName(w[0])])).join('')}</ul></section>`);
+  /* domani si parte: promemoria ancora da mandare */
+  const tomorrow = addDays(t0, 1);
+  const prom = groups.filter(g => g.main.data_partenza === tomorrow).map(g => { const bs = g.buses.flatMap(t => S.bookings.filter(b => b.viaggio_id === t.id && !b.riserva_aziendale && !/annull/i.test(b.stato || ''))); return { g, tot: bs.length, todo: bs.filter(b => !S.sent.some(x => x.tipo === 'promemoria' && x.prenotazione_id === b.id)).length }; }).filter(x => x.todo > 0);
+  if (prom.length) todo.unshift(`<section class="todo">
+    <header><span class="badge">${ic('chat')}</span><div><h3>Domani si parte: manda i promemoria</h3><p>Fermata, orario e posti a ogni passeggero, già scritti.</p></div></header>
+    <ul>${prom.map(({ g, tot, todo: n }) => item(`#/viaggio/${g.main.id}?tab=messaggi`, tripName(g.main), [n + ' su ' + tot + ' ancora da mandare'])).join('')}</ul></section>`);
+  /* gite con pochi iscritti rispetto al minimo */
+  const low = groups.filter(g => g.main.data_partenza > t0 && g.main.data_partenza <= addDays(t0, 21) && num(g.main.minimo_partecipanti) > 0).map(g => ({ g, pax: groupStats(g.buses).pax, min: num(g.main.minimo_partecipanti) })).filter(x => x.pax < x.min);
+  if (low.length) todo.push(`<section class="todo warn">
+    <header><span class="badge">${ic('people')}</span><div><h3>Gite sotto il numero minimo</h3><p>Mancano iscritti nelle prossime 3 settimane: valuta un annuncio ai clienti.</p></div></header>
+    <ul>${low.map(({ g, pax, min }) => item(`#/viaggio/${g.main.id}?tab=passeggeri`, tripName(g.main) + ' ' + dateShort(g.main.data_partenza), [pax + ' iscritti su un minimo di ' + min])).join('')}</ul></section>`);
   const scad = dueSoon();
   if (scad.length) todo.push(`<section class="todo warn">
     <header><span class="badge">${ic('bus')}</span><div><h3>Scadenze dei bus</h3><p>Assicurazioni, revisioni e bolli da rinnovare entro 30 giorni.</p></div></header>

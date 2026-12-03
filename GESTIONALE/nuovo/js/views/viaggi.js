@@ -3,6 +3,7 @@ import { S, tripGroups, tripName } from '../data.js';
 import { esc, fold, today, monthLabel, plural } from '../util.js';
 import { ic, empty } from '../ui.js';
 import { rideRow } from '../components.js';
+import { tripForm, tripActions } from '../gestviaggio.js';
 
 const V = { when: 'next', q: '' };
 
@@ -20,7 +21,7 @@ export function render() {
     body += rideRow(g);
   }
   return `<div class="page viaggi">
-    <header class="page-head"><div><h1>Viaggi</h1><p>${plural(tripGroups(S.trips.filter(t => t.data_partenza >= t0)).length, 'partenza in programma', 'partenze in programma')}</p></div></header>
+    <header class="page-head"><div><h1>Viaggi</h1><p>${plural(tripGroups(S.trips.filter(t => t.data_partenza >= t0)).length, 'partenza in programma', 'partenze in programma')}</p></div><button class="btn primary" data-act="nuovoViaggio">${ic('plus')} Nuovo viaggio</button></header>
     <div class="toolbar">
       <div class="seg" role="group" aria-label="Quali viaggi"><button class="${V.when === 'next' ? 'on' : ''}" aria-pressed="${V.when === 'next'}" data-act="when" data-v="next">In partenza</button><button class="${V.when === 'past' ? 'on' : ''}" aria-pressed="${V.when === 'past'}" data-act="when" data-v="past">Ultimi 10 giorni</button></div>
       <label class="search">${ic('search')}<input type="search" data-input="q" value="${esc(V.q)}" placeholder="Cerca destinazione o data" aria-label="Cerca viaggio"></label>
@@ -30,6 +31,8 @@ export function render() {
 }
 export const title = 'Viaggi';
 export const actions = {
+  ...tripActions(() => null),
+  nuovoViaggio() { tripForm(''); },
   when(el, ctx) { V.when = el.dataset.v; ctx.render(); }
 };
 export const inputs = {

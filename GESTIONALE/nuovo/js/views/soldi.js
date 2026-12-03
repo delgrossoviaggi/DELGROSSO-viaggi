@@ -6,8 +6,11 @@ import { auth, rpc } from '../api.js';
 import { esc, eur, num, r2, today, dateLong, dateShort, clock, titleCase, plural, cap } from '../util.js';
 import { ic, empty, sheet, closeSheet, toast } from '../ui.js';
 import { openReceipt } from '../pdf.js';
+import { ACC, loadAcc, transferSheet, transferOk, spesaGenSheet, sgPick, spesaGenOk, quoteTab, compTab, compNewSheet, compOk, compLinkSheet, compLinkOk, annoTab, Y, other } from '../conti.js';
+import { sharedActions } from '../prenota.js';
 
-const V = { counted: '', note: '', busy: false };
+const V = { counted: '', note: '', busy: false, tab: 'oggi' };
+const TABS = [['oggi', 'Oggi'], ['anno', 'Contabilità'], ['quote', 'Quote'], ['compensi', 'Compensi']];
 const opOf = id => auth.operators.find(o => o.user_id === id);
 const opName = (id, fallback) => { const o = opOf(id); return o ? titleCase(o.nome || o.username) : titleCase(fallback || 'Senza operatore'); };
 const cashNow = () => S.cash && S.cash.success && S.cash.saldo_teorico != null ? num(S.cash.saldo_teorico) : null;
@@ -73,17 +76,20 @@ function incassi() {
   </section>`;
 }
 
-export function render() {
+export function render(params, ctx) {
+  if (params && params.tab && TABS.some(t => t[0] === params.tab) && V.hash !== location.hash) { V.hash = location.hash; V.tab = params.tab; }
+  const o = other();
+  let body;
+  if (V.tab === 'oggi') body = `<div class="soldi-grid">${cashHero()}${closing()}</div>
+    <div class="cash-acts">${o ? `<button class="btn ghost" data-act="transfer">${ic('swap')} Consegna contanti a ${esc(titleCase(o.nome || o.username))}</button>` : ''}<button class="btn ghost" data-act="spesaGen">${ic('plus')} Nuova spesa</button></div>
+    ${incassi()}`;
+  else if (ACC.error) body = `${empty('Conti non disponibili', ACC.error)}<button class="btn ghost" data-act="accReload">${ic('refresh')} Riprova</button>`;
+  else if (!ACC.data) { loadAcc(ctx); body = '<div class="boot inline"><p>Carico i conti</p></div>'; }
+  else body = V.tab === 'anno' ? annoTab() : V.tab === 'quote' ? quoteTab() : compTab();
   return `<div class="page soldi">
     <header class="page-head"><h1>Soldi</h1><p>${esc(cap(dateLong(today())))}</p></header>
-    <div class="soldi-grid">${cashHero()}${closing()}</div>
-    ${incassi()}
-    <section class="card quiet"><h3>Prossimamente qui</h3><ul class="soon-list">
-      <li>${ic('clock')}<span>Registrare acconti e saldi, con la ricevuta che parte da sola</span></li>
-      <li>${ic('clock')}<span>Consegne di contanti tra operatori e spese di viaggio</span></li>
-      <li>${ic('clock')}<span>Quote per viaggio, compensi e contabilità per anno (dal 1° gennaio 2027 si riparte da zero)</span></li></ul>
-      <p class="muted">Intanto queste operazioni si fanno dal gestionale attuale, sugli stessi dati.</p>
-      <a class="btn ghost" href="../semplice/index.html">${ic('old')} Apri il gestionale attuale</a></section>
+    <nav class="tabs" role="tablist">${TABS.map(([k, l]) => `<button role="tab" aria-selected="${V.tab === k}" class="${V.tab === k ? 'on' : ''}" data-act="sTab" data-v="${k}">${l}</button>`).join('')}</nav>
+    <div class="tab-body">${body}</div>
   </div>`;
 }
 export const title = 'Soldi';
@@ -93,6 +99,13 @@ export const inputs = {
   note(el) { V.note = el.value; }
 };
 export const actions = {
+  ...sharedActions,
+  sTab(el, ctx) { V.tab = el.dataset.v; if (V.tab !== 'oggi') loadAcc(null, true).then(() => ctx.render()); ctx.go('#/soldi?tab=' + V.tab, { replace: true }); },
+  accReload(el, ctx) { loadAcc(ctx, true); },
+  transfer() { transferSheet(); }, trOk(el, ctx) { transferOk(el, ctx); },
+  spesaGen() { spesaGenSheet(); }, sgCat(el) { sgPick(el, 'cat'); }, sgMet(el) { sgPick(el, 'met'); }, sgOk(el, ctx) { spesaGenOk(el, ctx); },
+  compNew() { compNewSheet(); }, compOk(el, ctx) { compOk(el, ctx); }, compLink(el) { compLinkSheet(el.dataset.id); }, compLinkOk(el, ctx) { compLinkOk(el, ctx); },
+  annoY(el, ctx) { Y.year = el.dataset.v; ctx.render(); }, annoM(el, ctx) { Y.mode = el.dataset.v; ctx.render(); },
   ricevuta(el) { openReceipt(el.dataset.id); },
   chiudi() {
     if (V.counted === '' || !(num(V.counted) >= 0)) return toast('Scrivi quanti contanti hai contato.', true);

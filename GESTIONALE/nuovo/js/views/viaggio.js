@@ -8,12 +8,16 @@ import { swoosh, routeLine, firstTime, stateOf, busTabs, scene, photoUrl, photoT
 import { reminderText, waHref, needsReminder, promemoriaText, arrivoText, logSent, sentFor } from '../messaggi.js';
 import { stopIndex, onBoard, backOf, myName, isRefund, signed } from '../data.js';
 import { titleCase, dateShort, today } from '../util.js';
-import { patch, post, del, get, auth } from '../api.js';
+import { patch, post, del, get, auth, fn } from '../api.js';
 import { openReceipt, openConfirmation } from '../pdf.js';
 import { waitBanner, waitSheet, addWait, askRemove, removeWait, markContacted } from '../attesa.js';
 import { contiTab, loadConti, spesaSheet, pickCat, pickMet, saveSpesa, quoteSheet, quoteDo, finePdf } from '../gita.js';
 import { posterSheet, posterShare, posterDown } from '../locandina.js';
 import { newBooking, sharedActions } from '../prenota.js';
+import { manageButtons, manageActions } from '../gestione.js';
+import { manageCard, tripActions, tripForm } from '../gestviaggio.js';
+import { mapSheet, routeUrl } from '../mappa.js';
+import { sharePdf } from '../pdf.js';
 import { rpc } from '../api.js';
 import { dayWords } from '../util.js';
 import { firstName } from '../messaggi.js';
@@ -118,7 +122,8 @@ function seatMap(t) {
 
 function info(t) {
   const stops = stopsOf(t);
-  return `<section class="card poster-card"><div><h3>Locandina per WhatsApp</h3><p class="muted">Un'immagine della gita con data, prezzo, fermate e la foto del bus, pronta per lo stato o per i gruppi.</p></div><button class="btn primary" data-act="poster">${ic('globe')} Crea la locandina</button></section>
+  return `<section class="card map-card"><div><h3>Mappa del giorno</h3><p class="muted">Le fermate sulla mappa con orari, punti d'incontro e quante persone salgono a ognuna.</p></div><div class="row2"><button class="btn primary" data-act="mappa">${ic('pin')} Apri la mappa</button><a class="btn ghost" href="${esc(routeUrl(busGroup(t)[0] || t))}" target="_blank" rel="noopener">Percorso in Google Maps</a></div></section>
+  ${manageCard(t)}<section class="card poster-card"><div><h3>Locandina per WhatsApp</h3><p class="muted">Un'immagine della gita con data, prezzo, fermate e la foto del bus, pronta per lo stato o per i gruppi.</p></div><button class="btn primary" data-act="poster">${ic('globe')} Crea la locandina</button></section>
   <section class="card"><h3>Fermate e orari</h3>${stops.length ? routeLine(t).replace('class="route"', 'class="route vertical"') : '<p class="muted">Nessuna fermata inserita.</p>'}</section>
   <section class="card"><h3>Dati del viaggio</h3><dl class="kv">
     <dt>Prezzo</dt><dd>${t.prezzo ? eur(t.prezzo) + ' a persona' : '—'}</dd>
@@ -194,7 +199,7 @@ function imbarco(t) {
       <span class="br-who"><b>${esc(nameOf(b))}</b><small>${plural(num(b.posti), 'persona', 'persone')}${seats.length ? ', posti ' + esc(seats.join(' ')) : ''}</small>${ok && b.checked_in_at ? `<small class="ok">salito ${esc(whenIt(b.checked_in_at))}</small>` : ''}</span>
       ${residuo(b) > 0 ? `<span class="chip none">deve ${eur(residuo(b))}</span>` : ''}
     </button>`; };
-  return `${legSwitch(on, tot, S.backReady ? pp(all.filter(backOf)) : null)}<div class="board-sum"><div><b>${on}</b><span>/${tot} saliti</span></div><span class="meter"><i style="--w:${tot ? Math.round(on / tot * 100) : 0}%"></i></span></div>
+  return `<button class="btn ghost wide-btn" data-act="listaPdf">${ic('doc')} Lista passeggeri per l'autista (PDF)</button>${legSwitch(on, tot, S.backReady ? pp(all.filter(backOf)) : null)}<div class="board-sum"><div><b>${on}</b><span>/${tot} saliti</span></div><span class="meter"><i style="--w:${tot ? Math.round(on / tot * 100) : 0}%"></i></span></div>
     ${groups.map(g => { const n = g.bs.reduce((a, b) => a + num(b.posti), 0), k = g.bs.filter(onBoard).reduce((a, b) => a + num(b.posti), 0);
       return `<section class="board-stop">
         <header><span class="stop-no">${g.i >= 0 ? g.i + 1 : '?'}</span><div><h3>${esc(g.s.nome)}</h3><small>${hhmm(g.s.orario) ? 'ore ' + esc(hhmm(g.s.orario)) : ''}${g.s.luogo ? (hhmm(g.s.orario) ? ', ' : '') + esc(g.s.luogo) : ''}</small></div><span class="stop-count ${k >= n ? 'ok' : ''}">${k}/${n}</span></header>
@@ -269,8 +274,7 @@ function bookingSheet(id) {
     ${residuo(b) > 0 && !b.riserva_aziendale ? `<button class="btn primary wide-btn" data-act="incassa" data-id="${b.id}">${ic('money')} Registra un pagamento (deve ${eur(residuo(b))})</button>` : ''}
     <section class="bk-pays"><h3>Pagamenti e ricevute</h3><div id="bkPays"><p class="muted">Carico i pagamenti</p></div></section>
     <button class="btn ghost" data-act="conferma" data-id="${b.id}">${ic('doc')} Conferma di prenotazione in PDF</button>
-    <p class="note">Per modificare nome, persone o totale, o annullare la prenotazione, usa ancora il gestionale attuale.</p>
-    <a class="btn ghost" href="../semplice/index.html">${ic('old')} Apri il gestionale attuale</a>
+    ${t && !isClosed(t) && !b.riserva_aziendale ? manageButtons(b) : ''}
   </div>`, { title: nameOf(b) });
   loadPays(b);
 }
@@ -358,7 +362,11 @@ export function log(el, ctx) {
 }
 export const actions = {
   ...sharedActions,
+  ...manageActions,
+  ...tripActions(() => tripById(V.id)),
   nuova() { newBooking(V.id); },
+  mappa() { mapSheet(tripById(V.id)); },
+  listaPdf() { const t = tripById(V.id); sharePdf('Lista passeggeri', async () => { const r = await fn('dg67-booking-pdf', { action: 'passengers', tripId: t.id }); if (!r || !r.success || !r.signedUrl) throw new Error((r && r.error) || 'Lista non pronta: riprova.'); return { url: r.signedUrl, name: r.filename || 'Lista_passeggeri', who: '', tel: '', text: `Lista passeggeri «${tripName(t)}» ${dateShort(t.data_partenza)}${busGroup(t).length > 1 ? ', bus ' + busNo(t) : ''}.` }; }); },
   checkin(el, ctx) { toggleCheckin(el.dataset.id, ctx); },
   rientro(el, ctx) { toggleBack(el.dataset.id, ctx); },
   leg(el, ctx) { V.leg = el.dataset.v; ctx.render(); },
