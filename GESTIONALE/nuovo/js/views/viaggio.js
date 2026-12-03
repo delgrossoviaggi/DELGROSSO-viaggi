@@ -14,6 +14,8 @@ import { waitBanner, waitSheet, addWait, askRemove, removeWait, markContacted } 
 import { contiTab, loadConti, spesaSheet, pickCat, pickMet, saveSpesa, quoteSheet, quoteDo, finePdf } from '../gita.js';
 import { posterSheet, posterShare, posterDown } from '../locandina.js';
 import { newBooking, sharedActions } from '../prenota.js';
+import { manageButtons, manageActions } from '../gestione.js';
+import { manageCard, tripActions, tripForm } from '../gestviaggio.js';
 import { rpc } from '../api.js';
 import { dayWords } from '../util.js';
 import { firstName } from '../messaggi.js';
@@ -118,7 +120,7 @@ function seatMap(t) {
 
 function info(t) {
   const stops = stopsOf(t);
-  return `<section class="card poster-card"><div><h3>Locandina per WhatsApp</h3><p class="muted">Un'immagine della gita con data, prezzo, fermate e la foto del bus, pronta per lo stato o per i gruppi.</p></div><button class="btn primary" data-act="poster">${ic('globe')} Crea la locandina</button></section>
+  return `${manageCard(t)}<section class="card poster-card"><div><h3>Locandina per WhatsApp</h3><p class="muted">Un'immagine della gita con data, prezzo, fermate e la foto del bus, pronta per lo stato o per i gruppi.</p></div><button class="btn primary" data-act="poster">${ic('globe')} Crea la locandina</button></section>
   <section class="card"><h3>Fermate e orari</h3>${stops.length ? routeLine(t).replace('class="route"', 'class="route vertical"') : '<p class="muted">Nessuna fermata inserita.</p>'}</section>
   <section class="card"><h3>Dati del viaggio</h3><dl class="kv">
     <dt>Prezzo</dt><dd>${t.prezzo ? eur(t.prezzo) + ' a persona' : '—'}</dd>
@@ -269,8 +271,7 @@ function bookingSheet(id) {
     ${residuo(b) > 0 && !b.riserva_aziendale ? `<button class="btn primary wide-btn" data-act="incassa" data-id="${b.id}">${ic('money')} Registra un pagamento (deve ${eur(residuo(b))})</button>` : ''}
     <section class="bk-pays"><h3>Pagamenti e ricevute</h3><div id="bkPays"><p class="muted">Carico i pagamenti</p></div></section>
     <button class="btn ghost" data-act="conferma" data-id="${b.id}">${ic('doc')} Conferma di prenotazione in PDF</button>
-    <p class="note">Per modificare nome, persone o totale, o annullare la prenotazione, usa ancora il gestionale attuale.</p>
-    <a class="btn ghost" href="../semplice/index.html">${ic('old')} Apri il gestionale attuale</a>
+    ${t && !isClosed(t) && !b.riserva_aziendale ? manageButtons(b) : ''}
   </div>`, { title: nameOf(b) });
   loadPays(b);
 }
@@ -358,6 +359,8 @@ export function log(el, ctx) {
 }
 export const actions = {
   ...sharedActions,
+  ...manageActions,
+  ...tripActions(() => tripById(V.id)),
   nuova() { newBooking(V.id); },
   checkin(el, ctx) { toggleCheckin(el.dataset.id, ctx); },
   rientro(el, ctx) { toggleBack(el.dataset.id, ctx); },

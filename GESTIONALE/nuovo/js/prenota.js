@@ -24,7 +24,7 @@ export function freeSeats(t, except = '') {
   }
   return out.sort((a, b) => num(a) - num(b));
 }
-function autoSeats(t, n) {
+export function autoSeats(t, n) {
   const free = freeSeats(t).map(Number).filter(x => x > 0);
   if (free.length < n) return [];
   for (let k = 0; k + n <= free.length; k++) if (free[k + n - 1] - free[k] === n - 1) return free.slice(k, k + n).map(String);

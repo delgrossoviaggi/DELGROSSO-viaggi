@@ -840,3 +840,59 @@ button.cell{border:0;padding:0}
 .btn.add-scad{width:100%;margin:0}
 .banner.warn-b{display:flex;gap:10px;align-items:flex-start;background:var(--ambra-bg);color:var(--ambra-testo);padding:12px 14px;border-radius:var(--r1);margin-bottom:12px}
 .fine-nums.cli-nums{grid-template-columns:repeat(3,minmax(0,1fr))}
+
+/* ---------- gestione della prenotazione ---------- */
+.manage-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+.mg{display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;background:var(--bianco);border:1px solid var(--linea);border-radius:14px;padding:12px;min-height:74px;font-weight:600;font-size:15px}
+.mg .ic{color:var(--blu)}
+.mg.danger{color:var(--rosso)} .mg.danger .ic{color:var(--rosso)}
+.btn.danger{background:var(--rosso);color:#fff;width:100%;margin-top:8px}
+.row2.tight{margin:0}
+.move-list{display:flex;flex-direction:column;gap:6px;margin-bottom:10px;max-height:48vh;overflow:auto}
+.mv{display:flex;gap:12px;align-items:center;background:var(--bianco);border:1px solid var(--linea);border-radius:12px;padding:12px;cursor:pointer}
+.mv input{width:22px;height:22px;accent-color:var(--blu)}
+.mv span{display:flex;flex-direction:column}
+.mv small{color:var(--grigio)}
+.mv:has(input:checked){border-color:var(--blu);background:var(--cielo)}
+.sheet-body > .btn.ghost{width:100%;margin-top:8px}
+
+/* ---------- soldi: schede, consegne, contabilità ---------- */
+.cash-acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.cash-acts .btn{width:100%}
+@media (max-width:520px){.cash-acts{grid-template-columns:1fr}}
+.q-tot{margin-top:0}
+.q-list{list-style:none;margin:10px 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.q-list li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;align-items:center;background:var(--bianco);border:1px solid var(--linea);border-radius:14px;padding:12px 14px}
+.q-t{display:flex;flex-direction:column;min-width:0} .q-t small{color:var(--grigio);font-size:13.5px}
+.q-ops{display:flex;gap:14px} .q-ops span{display:flex;flex-direction:column;align-items:flex-end} .q-ops small{color:var(--grigio);font-size:12.5px}
+.q-list .btn.small{grid-column:1/-1;width:100%}
+.year-bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.year-bar .seg button{font-variant-numeric:tabular-nums}
+.tbl{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.tbl th{text-align:right;font-size:13px;color:var(--grigio);font-weight:700;padding:6px 8px;border-bottom:1px solid var(--linea)}
+.tbl td{text-align:right;padding:9px 8px;border-bottom:1px solid var(--linea-2);font-size:15px}
+.tbl th:first-child,.tbl td:first-child{text-align:left}
+.tbl td small{display:block;color:var(--grigio);font-size:12.5px}
+.tbl td.neg b{color:var(--rosso)}
+@media (max-width:520px){.tbl td,.tbl th{padding:8px 4px;font-size:13.5px}}
+/* ---------- noleggi, preventivi, gestione viaggio ---------- */
+.job{display:flex;flex-direction:column;gap:8px}
+.job h3{margin:0}
+.job-sub{margin:0;color:var(--grigio);font-size:14.5px}
+.job-amt{margin:0;font-size:22px;font-weight:800;font-style:italic;font-variation-settings:"wdth" 118}
+.job .row2{margin:0}
+.job-n{margin:0}
+.gv .manage-grid{margin-bottom:0}
+.stops-ed{display:flex;flex-direction:column;gap:8px;margin-bottom:8px}
+.se-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:start;background:var(--bianco);border:1px solid var(--linea);border-radius:14px;padding:10px}
+.se-f{display:flex;flex-direction:column;gap:6px;min-width:0}
+.se-f input{font:inherit;min-height:44px;border:1px solid var(--linea);border-radius:10px;padding:0 10px;background:var(--carta);min-width:0;width:100%}
+.se-2{display:grid;grid-template-columns:110px minmax(0,1fr);gap:6px}
+.se-acts{display:flex;flex-direction:column;gap:6px}
+.se-acts button{width:40px;height:40px;border:1px solid var(--linea);border-radius:10px;background:var(--bianco);display:grid;place-items:center}
+.se-acts button:disabled{opacity:.35}
+.se-acts .ic{width:18px;height:18px}
+.field textarea{font:inherit;border:1px solid var(--linea);border-radius:14px;padding:10px 14px;background:var(--bianco);resize:vertical}
+.page-head .btn.primary{width:auto}
+.row2 > *{min-width:0}
+.field input,.field select,.field textarea{width:100%;min-width:0}
