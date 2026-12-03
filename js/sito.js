@@ -187,6 +187,41 @@ function prog(txt){
   const inline=s=>esc(s).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\n/g,'<br>');
   return blocks.map(b=>/^#{1,3}\s/.test(b)?`<h3>${inline(b.replace(/^#{1,3}\s*/,''))}</h3>`:`<p>${inline(b)}</p>`).join('');
 }
+/* gita al completo: lista d'attesa dal sito (finisce nella lista d'attesa del gestionale) */
+const WAIT_FN='https://chkuayhbmitdmzmmvona.supabase.co/functions/v1/dg107-attesa-sito',WAIT_KEY='sb_publishable_H29K1BV5ZE1rT8xo0PIzVA_wF6zC7je';
+function waitForm(t,st,msg){
+  return `<form class="form wait-form" id="attesa" novalidate>
+    <div><span class="pill sold">Al completo</span><h3 style="margin-top:10px">Mettiti in lista d’attesa</h3><p class="muted" style="margin-top:4px">Se si libera un posto ti scriviamo su WhatsApp, in ordine di richiesta.</p></div>
+    <label class="field">Nome e cognome<input name="nome" required autocomplete="name"></label>
+    <label class="field">Cellulare <small>per avvisarti su WhatsApp</small><input name="telefono" type="tel" inputmode="tel" required autocomplete="tel"></label>
+    <div class="two"><label class="field">Persone<select name="posti">${[1,2,3,4,5,6,7,8].map(n=>`<option>${n}</option>`).join('')}</select></label>
+    ${st.length?`<label class="field">Da dove sali?<select name="fermata">${st.map(x=>`<option>${esc(x)}</option>`).join('')}</select></label>`:'<input type="hidden" name="fermata" value="">'}</div>
+    <input name="sito" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
+    <label class="check"><input type="checkbox" name="ok" required><span>Accetto che DELGROSSO Viaggi usi questi dati solo per avvisarmi di questa gita (<a href="privacy.html">privacy</a>).</span></label>
+    <p class="wait-err" role="alert" hidden style="color:#FF9A8F;font-weight:600;margin:0"></p>
+    <button class="btn btn-oro btn-largo" type="submit">Avvisami se si libera un posto</button>
+    <a class="link-freccia" href="${WA}?text=${msg}" target="_blank" rel="noopener">Oppure scrivici su WhatsApp</a>
+  </form>`;
+}
+function wireWait(t){
+  const f=$('#attesa');if(!f)return;
+  f.addEventListener('submit',async e=>{
+    e.preventDefault();
+    const d=new FormData(f),err=f.querySelector('.wait-err'),btn=f.querySelector('button[type=submit]');
+    const bad=m=>{err.textContent=m;err.hidden=false};
+    err.hidden=true;
+    if(String(d.get('nome')||'').trim().split(/\s+/).length<2)return bad('Scrivi nome e cognome.');
+    if(String(d.get('telefono')||'').replace(/\D/g,'').length<9)return bad('Scrivi il tuo numero di cellulare.');
+    if(!d.get('ok'))return bad('Spunta il consenso per farti ricontattare.');
+    btn.disabled=true;btn.textContent='Invio…';
+    try{
+      const r=await fetch(WAIT_FN,{method:'POST',headers:{'Content-Type':'application/json',apikey:WAIT_KEY},body:JSON.stringify({tripId:t.id,nome:d.get('nome'),telefono:d.get('telefono'),posti:Number(d.get('posti')||1),fermata:d.get('fermata')||'',sito:d.get('sito')||'',consenso:true})});
+      const j=await r.json().catch(()=>({}));
+      if(!r.ok||!j.success)throw new Error(j.error||'Non è stato possibile salvare la richiesta.');
+      f.outerHTML=`<div class="wait-ok" id="attesa" role="status"><span class="pill ok">Fatto</span><h3 style="margin-top:10px">Sei in lista d’attesa</h3><p class="muted" style="margin-top:4px">${j.gia?'Eri già in lista per questa gita: ':''}Se si libera un posto per ${esc(tripName(t))} ti scriviamo su WhatsApp. Non serve fare altro.</p></div>`;
+    }catch(x){btn.disabled=false;btn.textContent='Avvisami se si libera un posto';bad(x.message+' Puoi anche scriverci su WhatsApp.')}
+  });
+}
 async function detail(){
   const host=$('#tripDetail'),id=new URLSearchParams(location.search).get('id');
   let list;try{list=await trips()}catch(e){host.innerHTML=tripsError;$('#tripTitle').textContent='Gita';return}
@@ -197,7 +232,7 @@ async function detail(){
   $('#tripTitle').textContent=name;$('#tripLead').textContent=dLong(t.data_partenza).replace(/^./,c=>c.toUpperCase())+(hhmm(t.ora_partenza)&&hhmm(t.ora_partenza)!=='00:00'?' · partenza ore '+hhmm(t.ora_partenza):'');
   const msg=encodeURIComponent(`Buongiorno, vorrei informazioni sulla gita ${name} del ${dLong(t.data_partenza)}.`);
   const cta=a.sold
-    ?`<a class="btn btn-wa btn-largo" href="${WA}?text=${msg}" target="_blank" rel="noopener">Al completo · chiedi se si liberano posti</a>`
+    ?waitForm(t,st,msg)
     :`<a class="btn btn-oro btn-largo" href="prenota.html?viaggio=${encodeURIComponent(t.id)}">Scegli i posti e prenota</a>`;
   host.innerHTML=`<div class="trip-layout">
    <div>${img?`<img class="poster-big" src="${esc(img)}" alt="Locandina della gita ${esc(name)}">`:`<div class="poster-fallback">${esc(name)}</div>`}</div>
@@ -215,8 +250,9 @@ async function detail(){
     <div class="note-box">Per bloccare i posti serve un acconto entro 2 giorni dalla prenotazione: nella conferma trovi il numero da chiamare. Trascorsi 2 giorni senza acconto, i posti vengono svincolati.</div>
    </div></div>`;
   // su telefono il pulsante resta sempre visibile in basso
-  const b=document.createElement('div');b.className='bar';b.innerHTML=`<div class="info"><b>${eur(t.prezzo)} a persona</b><span>${a.sold?'Al completo':a.known?a.free+(a.free===1?' posto libero':' posti liberi'):'Posti da verificare'}</span></div>${a.sold?`<a class="btn btn-wa" href="${WA}?text=${msg}" target="_blank" rel="noopener">Chiedi</a>`:`<a class="btn btn-oro" href="prenota.html?viaggio=${encodeURIComponent(t.id)}">Prenota</a>`}`;
+  const b=document.createElement('div');b.className='bar';b.innerHTML=`<div class="info"><b>${eur(t.prezzo)} a persona</b><span>${a.sold?'Al completo':a.known?a.free+(a.free===1?' posto libero':' posti liberi'):'Posti da verificare'}</span></div>${a.sold?`<a class="btn btn-oro" href="#attesa">Lista d’attesa</a>`:`<a class="btn btn-oro" href="prenota.html?viaggio=${encodeURIComponent(t.id)}">Prenota</a>`}`;
   document.body.appendChild(b);document.body.classList.add('has-bar');
+  if(a.sold)wireWait(t);
   photos().then(p=>{const u=shuffle(p.gite).slice(0,8);if(!u.length)return;const st=$('#tripPhotos');st.innerHTML=u.map((x,i)=>`<button type="button" data-g="${i}" style="border:0;padding:0;background:none;cursor:zoom-in" aria-label="Ingrandisci la foto ${i+1}"><img src="${esc(x)}" alt="" loading="lazy" decoding="async"></button>`).join('');st.onclick=e=>{const k=e.target.closest('[data-g]');if(k)lightbox(u,Number(k.dataset.g))};$('#tripPhotosWrap').hidden=false}).catch(()=>{});
 }
 

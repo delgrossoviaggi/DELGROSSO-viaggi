@@ -1037,3 +1037,32 @@ button.cell{border:0;padding:0}
 .town.unk .t-bar i{background:var(--grigio-2)}
 .town small{color:var(--grigio);font-size:13.5px}
 .t-h{margin:20px 0 4px;font-size:15px}
+
+/* ---------- prenota da un messaggio ---------- */
+.hero-btn{margin-top:14px;background:var(--ambra);color:var(--blu-notte);border:0;width:auto;display:inline-flex;gap:8px;align-items:center;font-weight:750;position:relative;z-index:1}
+.hero-btn .ic{width:20px;height:20px}
+#rdText{font:inherit;border:1px solid var(--linea);border-radius:14px;padding:12px 14px;background:var(--carta);resize:vertical;min-height:120px}
+.rd-list{list-style:none;margin:14px 0;padding:0;display:flex;flex-direction:column;gap:4px}
+.rd-list li{display:grid;grid-template-columns:90px minmax(0,1fr);gap:10px;padding:9px 12px;border-radius:10px;background:var(--carta)}
+.rd-list li.ok{background:var(--verde-bg)}
+.rd-k{font-weight:700;color:var(--grigio);font-size:14px}
+.rd-list li.ok .rd-k{color:var(--verde)}
+.rd-v{font-weight:650}
+.rd-v em{font-style:normal;font-weight:500;color:var(--grigio)}
+.rd-trips{margin:6px 0 12px}
+
+/* ---------- libera i posti ---------- */
+.todo-acts{padding:10px 16px 14px}
+.sv-trip{margin:14px 0}
+.sv-trip h3{font-size:16px;margin:0 0 8px}
+.sv-trip h3 small{color:var(--grigio);font-weight:600;font-size:13.5px}
+.sv-row{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:center;padding:10px 12px;border:1px solid var(--linea-2);border-radius:12px;background:var(--carta);margin-bottom:6px;cursor:pointer}
+.sv-row.on{border-color:var(--rosso);background:var(--rosso-bg)}
+.sv-row input{width:22px;height:22px;accent-color:var(--rosso)}
+.sv-row span{display:flex;flex-direction:column;min-width:0}
+.sv-row small{color:var(--grigio);font-size:13px}
+.sv-sum{margin:8px 0 12px;padding-left:20px;color:var(--asfalto)}
+.sv-sum li{margin:3px 0}
+.link-btn{border:0;background:none;padding:0;color:var(--blu);font:inherit;font-weight:700;cursor:pointer;text-decoration:underline;text-underline-offset:2px;margin-right:6px}
+.avvisa .avvisa-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}
+.avvisa .avvisa-row select{flex:1 1 200px}

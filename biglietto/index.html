@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0B1B3F">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Il tuo biglietto · DELGROSSO Viaggi</title>
+<link rel="icon" href="../GESTIONALE/delgrosso-app-icon-152.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:ital,wdth,wght@0,62..125,400..900;1,62..125,400..900&display=swap" rel="stylesheet">
+<style>
+:root{--blu:#1747A6;--notte:#0B1B3F;--ambra:#F5A623;--ambra-t:#9A5B00;--ambra-bg:#FFF3DC;--carta:#F4F6FA;--asfalto:#172033;--grigio:#5D6879;--linea:#E0E5EE;--verde:#0E7F57;--verde-bg:#E1F3EB;--rosso:#C2362B;--rosso-bg:#FCE9E6}
+*{box-sizing:border-box}
+html{background:#0B1B3F}
+body{margin:0;font-family:Archivo,system-ui,sans-serif;background:var(--notte);color:var(--asfalto);font-size:17px;line-height:1.35;min-height:100vh}
+.top{color:#fff;padding:calc(18px + env(safe-area-inset-top)) 20px 70px;position:relative;overflow:hidden;text-align:center}
+.top::after{content:"";position:absolute;left:-15%;right:-15%;bottom:-60px;height:120px;border-top:5px solid var(--ambra);border-radius:50%;transform:rotate(-3deg)}
+.top img{height:44px}
+.top p{margin:8px 0 0;color:#A9BBDD;font-weight:600;font-size:15px}
+main{max-width:460px;margin:-46px auto 0;padding:0 14px calc(30px + env(safe-area-inset-bottom));position:relative;z-index:1}
+.tk{background:#fff;border-radius:22px;overflow:hidden;box-shadow:0 18px 40px rgba(0,0,0,.35)}
+.tk-head{padding:22px 22px 16px}
+.tk-head small{display:block;color:var(--grigio);font-weight:650;font-size:14px}
+.tk h1{margin:4px 0 2px;font-size:30px;font-weight:850;font-style:italic;font-stretch:112%;line-height:1.05;letter-spacing:-.01em}
+.tk-date{font-size:18px;font-weight:650;margin:0}
+.cut{position:relative;height:22px}
+.cut::before{content:"";position:absolute;left:22px;right:22px;top:50%;border-top:2px dashed var(--linea)}
+.cut i{position:absolute;top:0;width:22px;height:22px;border-radius:50%;background:var(--notte)}
+.cut i:first-child{left:-11px}.cut i:last-child{right:-11px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px 14px;padding:14px 22px 20px}
+.f small{display:block;color:var(--grigio);font-weight:650;font-size:13px;margin-bottom:2px}
+.f b{display:block;font-size:19px;font-weight:800;line-height:1.2}
+.f span{display:block;color:var(--grigio);font-size:14px;margin-top:2px}
+.f.wide{grid-column:1/-1}
+.big{font-size:40px!important;font-style:italic;font-stretch:115%;color:var(--blu);letter-spacing:-.02em}
+.seats{font-size:26px!important;font-style:italic;font-stretch:112%;color:var(--blu)}
+.map{display:inline-flex;align-items:center;gap:6px;margin-top:8px;color:var(--blu);font-weight:700;font-size:15px;text-decoration:none}
+.pay{margin:0 22px 20px;border-radius:14px;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+.pay.due{background:var(--ambra-bg);color:var(--ambra-t)}
+.pay.ok{background:var(--verde-bg);color:var(--verde)}
+.pay b{font-size:22px;font-weight:850;font-style:italic}
+.pay small{display:block;font-size:13.5px;font-weight:600;opacity:.9}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:52px;border-radius:14px;font-weight:750;text-decoration:none;font-size:16px}
+.btn.wa{background:#1FAF55;color:#fff}
+.btn.tel{background:rgba(255,255,255,.1);color:#fff;border:1px solid rgba(255,255,255,.25)}
+.btn svg{width:20px;height:20px}
+.note{color:#A9BBDD;font-size:14px;text-align:center;margin:18px 8px 0}
+.msg{background:#fff;border-radius:22px;padding:30px 22px;text-align:center}
+.msg b{display:block;font-size:22px;margin-bottom:6px}
+.msg p{margin:0;color:var(--grigio)}
+:focus-visible{outline:3px solid var(--ambra);outline-offset:2px}
+</style>
+</head>
+<body>
+<header class="top"><img src="../assets/logo-bianco.png" alt="DELGROSSO Viaggi"><p>Il tuo biglietto</p></header>
+<main id="app" aria-live="polite"><div class="msg"><b>Carico il biglietto…</b></div></main>
+<script type="module">
+/* IL BIGLIETTO DEL CLIENTE: si apre dal link mandato su WhatsApp da DELGROSSO Viaggi. */
+const API = 'https://chkuayhbmitdmzmmvona.supabase.co', KEY = 'sb_publishable_H29K1BV5ZE1rT8xo0PIzVA_wF6zC7je';
+const WA = '393208815899', NICOLA = '+393662127916', RAFFAELE = '+393205730466';
+const TOKEN = decodeURIComponent(location.hash.replace(/^#/, '')).trim();
+const app = document.getElementById('app');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const title = s => String(s || '').toLowerCase().replace(/(^|[\s'(-])([a-zà-ù])/g, (m, a, b) => a + b.toUpperCase()).replace(/\bG\.co\b/i, 'G.co').replace(/\s*\(\s*[A-Za-z]{2}\s*\)\s*$/, '');
+const trip = t => title(String(t.titolo || t.destinazione || 'Gita').replace(/\s*[-–—]?\s*\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}.*$/, '').replace(/\s*[—-]\s*bis.*$/i, ''));
+const day = iso => { const s = new Date(String(iso).slice(0, 10) + 'T12:00:00Z').toLocaleDateString('it-IT', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' }); return s.charAt(0).toUpperCase() + s.slice(1); };
+const hhmm = v => { const s = String(v || '').slice(0, 5); return s && s !== '00:00' ? s.replace(/^0(?=\d)/, '') : ''; };
+const eur = v => Number(v || 0).toLocaleString('it-IT', { style: 'currency', currency: 'EUR', minimumFractionDigits: Number(v) % 1 ? 2 : 0 });
+const IWA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 18.5V6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7A2.5 2.5 0 0 1 17.5 16H8z"/></svg>';
+const ITEL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h3l1.6 4.2-2 1.3a12 12 0 0 0 6 6l1.3-2L20 14v3a2 2 0 0 1-2 2A16 16 0 0 1 4 5a2 2 0 0 1 2-2z"/></svg>';
+const IPIN = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg>';
+const contacts = (d) => `<div class="acts"><a class="btn wa" href="https://wa.me/${WA}?text=${encodeURIComponent('Buongiorno, scrivo per la mia prenotazione' + (d && d.trip ? ' per ' + trip(d.trip) + ' di ' + day(d.trip.data).toLowerCase() : '') + (d && d.nome ? ' (' + title(d.nome) + ')' : '') + '.')}" target="_blank" rel="noopener">${IWA} WhatsApp</a><a class="btn tel" href="tel:${NICOLA}">${ITEL} Chiama</a></div>`;
+const msg = (h, p, d) => { app.innerHTML = `<div class="msg"><b>${esc(h)}</b><p>${esc(p)}</p></div>${contacts(d)}`; };
+
+async function load() {
+  if (!TOKEN) return msg('Link incompleto', 'Apri il link intero che ti abbiamo mandato su WhatsApp.');
+  let d;
+  try {
+    const r = await fetch(API + '/functions/v1/dg106-biglietto', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: KEY }, body: JSON.stringify({ action: 'view', token: TOKEN }), cache: 'no-store' });
+    d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.success) return msg('Biglietto non disponibile', d.error || 'Riprova tra poco.');
+  } catch { return msg('Nessuna connessione', 'Controlla internet e riapri il link.'); }
+  if (d.stato === 'annullata') return msg('Prenotazione annullata', `La prenotazione per ${trip(d.trip)} di ${day(d.trip.data).toLowerCase()} non è più valida. Per informazioni scrivici.`, d);
+  if (d.stato === 'passata') return msg('Gita già fatta', `${trip(d.trip)}, ${day(d.trip.data).toLowerCase()}. Grazie per aver viaggiato con noi!`, d);
+  const ora = hhmm(d.orario), part = hhmm(d.partenza), punto = d.punto ? d.punto : '';
+  const mapQ = encodeURIComponent((punto ? punto + ', ' : '') + String(d.fermata).replace(/\bG\.?\s*co\b/i, 'Garganico'));
+  document.title = trip(d.trip) + ' · il tuo biglietto';
+  app.innerHTML = `<article class="tk">
+      <div class="tk-head"><small>${esc(title(d.nome))}</small><h1>${esc(trip(d.trip))}</h1><p class="tk-date">${esc(day(d.trip.data))}</p></div>
+      <div class="cut" aria-hidden="true"><i></i><i></i></div>
+      <div class="grid">
+        <div class="f wide"><small>Sali a</small><b>${esc(title(d.fermata) || 'Fermata da confermare')}</b>${punto ? `<span>${esc(punto)}</span>` : ''}
+          ${d.fermata ? `<a class="map" href="https://www.google.com/maps/search/?api=1&query=${mapQ}" target="_blank" rel="noopener">${IPIN} Apri in Google Maps</a>` : ''}</div>
+        <div class="f"><small>Orario</small>${ora ? `<b class="big">${esc(ora)}</b>` : `<b>Da confermare</b><span>${part ? 'Partenza da ' + esc(title(d.prima)) + ' alle ' + esc(part) + ': l’orario della tua fermata te lo mandiamo nel promemoria' : 'Te lo mandiamo nel promemoria'}</span>`}</div>
+        <div class="f"><small>${d.persone === 1 ? 'Posto' : 'Posti'}</small>${d.posti.length ? `<b class="seats">${esc(d.posti.join(' · '))}</b>` : '<b>Da assegnare</b>'}<span>${d.persone === 1 ? '1 persona' : d.persone + ' persone'}</span></div>
+        <div class="f wide"><small>Bus</small><b>${d.bus_tot > 1 ? 'Bus ' + d.bus_no + ', ' : ''}${esc(title(d.bus) || 'Gran Turismo DELGROSSO')}</b>${d.targa ? `<span>Targa ${esc(d.targa)}</span>` : ''}</div>
+      </div>
+      ${d.resto > 0 ? `<div class="pay due"><div><small>Resta da pagare</small><b>${eur(d.resto)}</b></div><div style="text-align:right"><small>su ${eur(d.totale)}</small><small>pagati ${eur(d.pagato)}</small></div></div>`
+        : `<div class="pay ok"><div><small>Pagamento</small><b>Tutto pagato</b></div><div style="text-align:right"><small>${eur(d.totale)}</small></div></div>`}
+    </article>
+    ${contacts(d)}
+    <p class="note">Il biglietto si aggiorna da solo se cambia qualcosa. Per domande scrivici su WhatsApp.</p>`;
+}
+load();
+</script>
+</body>
+</html>
