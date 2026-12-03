@@ -13,6 +13,7 @@ import { openReceipt, openConfirmation } from '../pdf.js';
 import { waitBanner, waitSheet, addWait, askRemove, removeWait, markContacted } from '../attesa.js';
 import { contiTab, loadConti, spesaSheet, pickCat, pickMet, saveSpesa, quoteSheet, quoteDo, finePdf } from '../gita.js';
 import { posterSheet, posterShare, posterDown } from '../locandina.js';
+import { newBooking, sharedActions } from '../prenota.js';
 import { rpc } from '../api.js';
 import { dayWords } from '../util.js';
 import { firstName } from '../messaggi.js';
@@ -94,6 +95,7 @@ function passengers(t) {
   const counts = Object.fromEntries(FILTERS.map(([k]) => { const f = V.f; V.f = k; const q = V.q; V.q = ''; const n = all.filter(matches).length; V.f = f; V.q = q; return [k, n]; }));
   return `${waitBanner(t)}<div class="toolbar">
       <label class="search">${ic('search')}<input type="search" data-input="q" value="${esc(V.q)}" placeholder="Nome, telefono o numero di posto" aria-label="Cerca passeggero"></label>
+      ${!isClosed(t) && tripStats(t).free > 0 ? `<button class="btn primary new-bk" data-act="nuova">${ic('plus')}<span>Nuova prenotazione</span></button>` : ''}
     </div>
     <div class="filters" role="group" aria-label="Filtra passeggeri">${FILTERS.map(([k, l]) => counts[k] || k === 'tutti' ? `<button class="${V.f === k ? 'on' : ''}" aria-pressed="${V.f === k}" data-act="filter" data-v="${k}">${l} <small>${counts[k]}</small></button>` : '').join('')}</div>
     ${list.length ? [...groups].map(([stop, bs]) => `<section class="stop-group"><h3>${ic('pin')} ${esc(stop)} <small>${plural(bs.reduce((a, b) => a + num(b.posti), 0), 'persona', 'persone')}</small></h3>${bs.map(row).join('')}</section>`).join('')
@@ -105,7 +107,7 @@ const titleOr = s => String(s || 'Fermata non indicata').trim().replace(/\s+/g, 
 
 function seatMap(t) {
   const rows = layoutFor(t), cols = Math.max(...rows.map(r => (r.cells || []).length), 1);
-  return `<div class="map-legend"><span><i class="lg free"></i>Libero</span><span><i class="lg busy"></i>Occupato</span><span><i class="lg res"></i>Posti DELGROSSO</span></div>
+  return `${!isClosed(t) && tripStats(t).free > 0 ? `<button class="btn primary new-bk map-new" data-act="nuova">${ic('plus')}<span>Prenota posti liberi</span></button>` : ''}<div class="map-legend"><span><i class="lg free"></i>Libero</span><span><i class="lg busy"></i>Occupato</span><span><i class="lg res"></i>Posti DELGROSSO</span></div>
   <div class="seatmap" style="--cols:${cols}"><div class="front"><span class="wheel" aria-hidden="true"></span><span>Autista</span></div>${rows.map(r => `<div class="seatrow">${(r.cells || []).map(c => {
     if (c.type !== 'seat') return `<span class="cell ${c.type === 'door' ? 'door' : 'gap'}">${c.type === 'door' ? 'porta' : ''}</span>`;
     const id = seatId(c), o = seatOwner(t, id);
@@ -264,9 +266,10 @@ function bookingSheet(id) {
     ${t && !isClosed(t) && layoutFor(t).length ? `<button class="btn ghost wide-btn" data-act="cambiaPosti" data-id="${b.id}">${ic('seat')} Cambia posti</button>` : ''}
     ${needsReminder(b) && waHref(b.telefono, '') ? `<a class="btn wa" href="${esc(waHref(b.telefono, reminderText(b)))}" target="_blank" rel="noopener" data-log="sollecito" data-id="${b.id}">${ic('chat')} Ricorda ${num(b.pagato) > 0 ? 'il saldo' : 'l’acconto'} su WhatsApp</a>
     <details class="wa-preview"><summary>Vedi il messaggio</summary><p>${esc(reminderText(b)).replace(/\n/g, '<br>')}</p></details>` : ''}
+    ${residuo(b) > 0 && !b.riserva_aziendale ? `<button class="btn primary wide-btn" data-act="incassa" data-id="${b.id}">${ic('money')} Registra un pagamento (deve ${eur(residuo(b))})</button>` : ''}
     <section class="bk-pays"><h3>Pagamenti e ricevute</h3><div id="bkPays"><p class="muted">Carico i pagamenti</p></div></section>
     <button class="btn ghost" data-act="conferma" data-id="${b.id}">${ic('doc')} Conferma di prenotazione in PDF</button>
-    <p class="note">Per registrare incassi o modificare la prenotazione usa ancora il gestionale attuale: arriva qui nella prossima fase.</p>
+    <p class="note">Per modificare nome, persone o totale, o annullare la prenotazione, usa ancora il gestionale attuale.</p>
     <a class="btn ghost" href="../semplice/index.html">${ic('old')} Apri il gestionale attuale</a>
   </div>`, { title: nameOf(b) });
   loadPays(b);
@@ -354,6 +357,8 @@ export function log(el, ctx) {
   setTimeout(() => { const open = document.getElementById('sheet'); if (open && el.dataset.log === 'arrivo') { const t = tripById(b.viaggio_id); arrivoSheet(t, stopIndex(b, t)); } ctx.render(); }, 600);
 }
 export const actions = {
+  ...sharedActions,
+  nuova() { newBooking(V.id); },
   checkin(el, ctx) { toggleCheckin(el.dataset.id, ctx); },
   rientro(el, ctx) { toggleBack(el.dataset.id, ctx); },
   leg(el, ctx) { V.leg = el.dataset.v; ctx.render(); },

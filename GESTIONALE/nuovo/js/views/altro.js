@@ -1,0 +1,81 @@
+/* ALTRO: i bus della flotta con le loro scadenze (assicurazione, revisione, bollo, tachigrafo…).
+   Le scadenze sono i «Documenti» del gestionale attuale (documenti_gestionali con bus e data di scadenza),
+   più le prossime manutenzioni. In Oggi compare un avviso un mese prima. */
+import { S } from '../data.js';
+import { post, patch, upload } from '../api.js';
+import { esc, today, addDays, daysBetween, dateShort, titleCase, plural } from '../util.js';
+import { ic, sheet, closeSheet, toast, empty } from '../ui.js';
+import { photoUrl, photoTag } from '../livrea.js';
+import { sharedActions } from '../prenota.js';
+
+export const TIPI = ['Assicurazione', 'Revisione', 'Bollo', 'Tachigrafo', 'Tagliando', 'Altro'];
+const D = { bus: '', tipo: 'Assicurazione', file: null, edit: '' };
+export const fleetName = f => f ? titleCase(f.titolo || [f.marca, f.modello].filter(Boolean).join(' ')) : 'Bus';
+/* stato di una scadenza: scaduta, entro 30 giorni, a posto */
+export function scadState(x) {
+  const d = daysBetween(today(), x.data);
+  if (d < 0) return { k: 'none', t: 'scaduta da ' + plural(-d, 'giorno', 'giorni') };
+  if (d === 0) return { k: 'none', t: 'scade oggi' };
+  if (d <= 30) return { k: 'part', t: 'tra ' + plural(d, 'giorno', 'giorni') };
+  return { k: 'ok', t: dateShort(x.data) };
+}
+export const dueSoon = () => S.scad.filter(x => x.data <= addDays(today(), 30));
+
+export function render() {
+  const fleet = S.fleet.slice().sort((a, b) => fleetName(a).localeCompare(fleetName(b), 'it'));
+  const soon = dueSoon();
+  return `<div class="page altro">
+    <header class="page-head"><h1>Altro</h1><p>Bus della flotta e scadenze</p></header>
+    ${soon.length ? `<div class="banner warn-b">${ic('alert')}<span><b>${plural(soon.length, 'scadenza', 'scadenze')} entro 30 giorni</b>: ${soon.slice(0, 3).map(x => esc(x.tipo) + ' ' + esc(fleetName(S.fleet.find(f => f.id === x.flotta_id)))).join(', ')}${soon.length > 3 ? '…' : ''}</span></div>` : ''}
+    <div class="bus-grid">${fleet.map(f => { const xs = S.scad.filter(x => x.flotta_id === f.id), ph = photoUrl(f, 640, 360);
+      return `<section class="card bus-card">
+        <div class="bc-top">${ph ? photoTag(ph, fleetName(f), 'bc-photo') : `<span class="bc-ph">${ic('bus')}</span>`}<div><h3>${esc(fleetName(f))}</h3><small>${esc(f.targa || 'senza targa')}${f.posti ? ', ' + f.posti + ' posti' : ''}</small></div></div>
+        ${xs.length ? `<ul class="scad-list">${xs.map(x => { const s = scadState(x); return `<li><button class="scad" ${x.kind === 'doc' ? `data-act="scadEdit" data-id="${x.id}"` : 'disabled'}><span><b>${esc(x.tipo)}</b>${x.note ? `<small>${esc(x.note)}</small>` : ''}</span><span class="chip ${s.k}">${esc(s.t)}</span></button></li>`; }).join('')}</ul>` : '<p class="muted small">Nessuna scadenza segnata.</p>'}
+        <button class="btn ghost small add-scad" data-act="scadNew" data-id="${f.id}">${ic('plus')} Aggiungi scadenza</button>
+      </section>`; }).join('') || empty('Nessun bus nella flotta')}</div>
+    <section class="card quiet"><h3>Prossimamente qui</h3><ul class="soon-list">
+      <li>${ic('clock')}<span>Noleggi e preventivi</span></li><li>${ic('clock')}<span>Gestione del sito: gite online, foto, sold out</span></li><li>${ic('clock')}<span>Documenti e locandine</span></li></ul>
+      <p class="muted">Intanto queste cose si fanno dal gestionale attuale, sugli stessi dati.</p>
+      <a class="btn ghost" href="../semplice/index.html">${ic('old')} Apri il gestionale attuale</a></section>
+  </div>`;
+}
+export const title = 'Altro';
+
+function scadSheet(busId, editId = '') {
+  const f = S.fleet.find(x => x.id === busId), x = editId ? S.scad.find(s => s.id === editId) : null;
+  D.bus = busId; D.edit = editId; D.file = null; if (x) D.tipo = TIPI.includes(x.tipo) ? x.tipo : 'Altro';
+  sheet(`${x ? `<p class="big-q">${esc(x.tipo)}: scadenza attuale <b>${esc(dateShort(x.data))}</b></p><p class="muted">Rinnovata? Metti la nuova data di scadenza.</p>`
+      : `<div class="chips" role="group" aria-label="Che scadenza">${TIPI.map(t => `<button class="chip pick ${t === D.tipo ? 'on' : ''}" data-act="scadTipo" data-v="${t}" aria-pressed="${t === D.tipo}">${t}</button>`).join('')}</div>`}
+    <label class="field">${x ? 'Nuova data di scadenza' : 'Data di scadenza'}<input id="scData" type="date" value="${x ? '' : ''}" min="${addDays(today(), -365)}"></label>
+    <label class="field">Nota (facoltativa)<input id="scNote" value="${esc(x ? x.note : '')}" placeholder="es. compagnia, numero polizza" autocomplete="off"></label>
+    <label class="btn ghost filebtn">${ic('doc')}<span id="scFileL">Foto o PDF del documento (facoltativo)</span><input id="scFile" type="file" accept="image/*,application/pdf"></label>
+    <button class="btn primary" data-act="scadSave">${x ? 'Salva la nuova data' : 'Aggiungi la scadenza'}</button>`, { title: (x ? 'Rinnova, ' : 'Scadenza, ') + fleetName(f) });
+  const fi = document.getElementById('scFile');
+  if (fi) fi.onchange = () => { D.file = fi.files && fi.files[0] || null; document.getElementById('scFileL').textContent = D.file ? D.file.name : 'Foto o PDF del documento (facoltativo)'; };
+}
+async function scadSave(el, ctx) {
+  const data = (document.getElementById('scData') || {}).value || '', note = ((document.getElementById('scNote') || {}).value || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) return toast('Scegli la data di scadenza.', true);
+  const f = S.fleet.find(x => x.id === D.bus);
+  el.disabled = true; el.textContent = 'Salvo…';
+  try {
+    const row = { scadenza: data, note: note || null };
+    if (D.file) {
+      const ext = D.file.type === 'application/pdf' ? 'pdf' : D.file.type === 'image/png' ? 'png' : 'jpg';
+      const path = 'documenti/' + today().slice(0, 4) + '/' + Date.now() + '-' + D.tipo.toLowerCase() + '.' + ext;
+      if (D.file.size > 15 * 1024 * 1024) throw new Error('Il file è troppo grande (massimo 15 MB).');
+      await upload('gestionale-documenti', path, D.file);
+      Object.assign(row, { storage_bucket: 'gestionale-documenti', storage_path: path, mime_type: D.file.type || null, dimensione: D.file.size });
+    }
+    if (D.edit) await patch('documenti_gestionali', { id: 'eq.' + D.edit }, row);
+    else await post('documenti_gestionali', { ...row, categoria: D.tipo, titolo: D.tipo + ' ' + fleetName(f), flotta_id: D.bus });
+    closeSheet(); toast(D.edit ? 'Nuova data salvata' : 'Scadenza aggiunta'); ctx.refresh();
+  } catch (e) { el.disabled = false; el.textContent = 'Riprova'; toast(e.message, true); }
+}
+export const actions = {
+  ...sharedActions,
+  scadNew(el) { D.tipo = 'Assicurazione'; scadSheet(el.dataset.id); },
+  scadEdit(el) { const x = S.scad.find(s => s.id === el.dataset.id); if (x) scadSheet(x.flotta_id, x.id); },
+  scadTipo(el) { D.tipo = el.dataset.v; document.querySelectorAll('#sheet [data-act=scadTipo]').forEach(b => { const on = b === el; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); },
+  scadSave(el, ctx) { scadSave(el, ctx); }
+};

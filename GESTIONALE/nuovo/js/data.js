@@ -5,7 +5,7 @@ import { num, r2, today, addDays, titleCase, daysBetween, dayOf } from './util.j
 
 export const S = {
   trips: [], bookings: [], seats: [], stops: [], tripLayouts: [], busLayouts: [], extLayouts: [],
-  fleet: [], closures: [], cash: null, sent: [], wait: [], back: [], backReady: false, paysToday: [], closesToday: [],
+  fleet: [], closures: [], cash: null, sent: [], wait: [], back: [], backReady: false, paysToday: [], closesToday: [], scad: [],
   loadedAt: 0, loading: false, error: ''
 };
 
@@ -20,7 +20,7 @@ export async function loadAll() {
     S.trips = (trips || []).filter(t => !/annullat/i.test(String(t.stato || '')))
       .sort((a, b) => String(a.data_partenza).localeCompare(String(b.data_partenza)) || num(a.bis_numero) - num(b.bis_numero) || String(a.titolo).localeCompare(String(b.titolo)));
     const ids = S.trips.map(t => t.id), inList = 'in.(' + ids.join(',') + ')', none = Promise.resolve([]);
-    const [bookings, seats, stops, tl, bl, ext, fleet, closures, cash, sent, wait, back, pays, closes] = await Promise.all([
+    const [bookings, seats, stops, tl, bl, ext, fleet, closures, cash, sent, wait, back, pays, closes, docs, mans] = await Promise.all([
       ids.length ? get('prenotazioni', { select: BOOK_COLS, viaggio_id: inList, limit: '4000' }) : none,
       ids.length ? get('prenotazione_posti', { select: 'viaggio_id,prenotazione_id,posto', viaggio_id: inList, limit: '8000' }) : none,
       ids.length ? get('viaggi_fermate', { select: 'viaggio_id,nome,orario,punto_incontro,ordine,attiva', viaggio_id: inList }).catch(() => []) : none,
@@ -34,13 +34,16 @@ export async function loadAll() {
       ids.length ? get('lista_attesa', { select: 'id,viaggio_id,nome,cognome,telefono,fermata_partenza,posti,stato,priorita,note,contattato_at,created_at', viaggio_id: inList, stato: 'eq.In attesa', order: 'priorita.desc,created_at.asc' }).catch(() => []) : none,
       ids.length ? get('dg_rientro_appello', { select: 'prenotazione_id,viaggio_id,risalito_at,operatore', viaggio_id: inList }).catch(() => null) : none,
       get('pagamenti', { select: 'id,prenotazione_id,viaggio_id,cliente,importo,tipo,stato,metodo,metodo_pagamento,receipt_number,receipt_professional_path,created_at,data_pagamento,incassato_da,incassato_da_user_id', created_at: 'gte.' + addDays(today(), -1) + 'T00:00:00Z', order: 'created_at.desc', limit: '500' }).catch(() => []),
-      get('cassa_chiusure', { select: 'data_chiusura,operatore_user_id,operatore,saldo_teorico,contanti_contati,differenza,note,created_at', data_chiusura: 'eq.' + today() }).catch(() => [])
+      get('cassa_chiusure', { select: 'data_chiusura,operatore_user_id,operatore,saldo_teorico,contanti_contati,differenza,note,created_at', data_chiusura: 'eq.' + today() }).catch(() => []),
+      get('documenti_gestionali', { select: 'id,categoria,titolo,flotta_id,scadenza,note,storage_path', flotta_id: 'not.is.null', scadenza: 'not.is.null', order: 'scadenza.asc', limit: '1000' }).catch(() => []),
+      get('manutenzioni_flotta', { select: 'id,tipo,descrizione,flotta_id,prossima_data', prossima_data: 'not.is.null', order: 'prossima_data.asc', limit: '1000' }).catch(() => [])
     ]);
     Object.assign(S, {
       bookings: bookings || [], seats: seats || [], stops: stops || [], tripLayouts: tl || [], busLayouts: bl || [],
       extLayouts: ext || [], fleet: (fleet || []).filter(f => f.attivo !== false), closures: closures || [], cash, sent: sent || [],
       wait: wait || [], back: back || [], backReady: back !== null,
       paysToday: (pays || []).filter(p => dayOf(p.created_at) === today() && !/annullat|bozza/i.test(String(p.stato || ''))), closesToday: closes || [],
+      scad: [...(docs || []).map(d => ({ id: d.id, kind: 'doc', tipo: d.categoria || 'Scadenza', flotta_id: d.flotta_id, data: d.scadenza, note: d.note || '', foto: d.storage_path || '' })), ...(mans || []).map(m => ({ id: m.id, kind: 'man', tipo: m.tipo || 'Manutenzione', flotta_id: m.flotta_id, data: m.prossima_data, note: m.descrizione || '' }))].sort((a, b) => String(a.data).localeCompare(String(b.data))),
       loadedAt: Date.now()
     });
   } catch (e) { S.error = e.message; }

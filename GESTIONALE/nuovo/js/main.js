@@ -9,8 +9,10 @@ import * as viaggi from './views/viaggi.js';
 import * as viaggio from './views/viaggio.js';
 import * as soon from './views/prossimamente.js';
 import * as soldi from './views/soldi.js';
+import * as clienti from './views/clienti.js';
+import * as altro from './views/altro.js';
 
-const ROUTES = { oggi, viaggi, viaggio, clienti: soon, soldi, altro: soon };
+const ROUTES = { oggi, viaggi, viaggio, clienti, soldi, altro };
 /* aspetto: si prova dal menu dell'operatore, resta salvato su questo telefono o computer */
 const TEMI = [['viva', 'Livrea viva'], ['livrea', 'Livrea'], ['chiara', 'Chiara'], ['scura', 'Scura'], ['foto', 'Foto']];
 const tema = () => document.documentElement.dataset.tema || 'viva';

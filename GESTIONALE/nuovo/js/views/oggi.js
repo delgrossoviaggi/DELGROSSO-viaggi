@@ -8,6 +8,7 @@ import { reminderText, waHref, logSent } from '../messaggi.js';
 import { firstTime, stateOf, destOf } from '../components.js';
 import { waitFor } from '../attesa.js';
 import { waitName } from '../data.js';
+import { dueSoon, scadState, fleetName } from './altro.js';
 
 export function render() {
   const t0 = today(), hour = Number(new Date().toLocaleTimeString('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit' }));
@@ -40,6 +41,10 @@ export function render() {
   if (waitHot.length) todo.push(`<section class="todo warn">
     <header><span class="badge">${ic('alert')}</span><div><h3>Posti liberi per chi è in lista d'attesa</h3><p>Il messaggio WhatsApp per il primo in lista è già pronto.</p></div></header>
     <ul>${waitHot.map(({ g, w, free }) => item(`#/viaggio/${g.main.id}?tab=passeggeri`, tripName(g.main) + ' ' + dateShort(g.main.data_partenza), [plural(free, 'posto libero', 'posti liberi'), 'primo in lista: ' + waitName(w[0])])).join('')}</ul></section>`);
+  const scad = dueSoon();
+  if (scad.length) todo.push(`<section class="todo warn">
+    <header><span class="badge">${ic('bus')}</span><div><h3>Scadenze dei bus</h3><p>Assicurazioni, revisioni e bolli da rinnovare entro 30 giorni.</p></div></header>
+    <ul>${scad.slice(0, 6).map(x => item('#/altro', x.tipo + ' ' + fleetName(S.fleet.find(f => f.id === x.flotta_id)), [scadState(x).t])).join('')}</ul></section>`);
   if (noBus.length) todo.push(`<section class="todo warn">
     <header><span class="badge">${ic('bus')}</span><div><h3>${plural(noBus.length, 'viaggio in vendita', 'viaggi in vendita')} senza autobus</h3><p>Assegna il bus per avere la piantina giusta.</p></div></header>
     <ul>${noBus.map(t => item(`#/viaggio/${t.id}?tab=info`, tripName(t) + (busNo(t) > 1 ? ' bus ' + busNo(t) : ''), [dateShort(t.data_partenza)])).join('')}</ul></section>`);
