@@ -898,21 +898,10 @@ button.cell{border:0;padding:0}
 .field input,.field select,.field textarea{width:100%;min-width:0}
 .comp-card{border-left:5px solid var(--ambra)}
 
-/* ---------- mappa del giorno ---------- */
+/* ---------- percorso del giorno ---------- */
 .map-card{display:flex;flex-direction:column;gap:10px}
 .map-card h3{margin-bottom:4px} .map-card .muted{margin:0}
-.map-card .row2{margin:0}
-.map-box{height:min(52vh,420px);border-radius:14px;overflow:hidden;background:var(--linea-2);margin-bottom:12px;position:relative;display:grid;place-items:center}
-.map-box.leaflet-container{display:block}
-.map-miss{position:absolute;left:10px;right:10px;bottom:10px;z-index:500;background:var(--bianco);padding:8px 10px;border-radius:10px;margin:0;font-size:14px}
-.dg-pin{display:grid;place-items:center}
-.dg-pin span{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--blu);color:#fff;font-weight:800;border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35)}
-.dg-pin.dest span{background:var(--ambra);color:var(--blu-notte)}
-.map-stops{list-style:none;margin:0 0 12px;padding:0;display:flex;flex-direction:column;gap:6px}
-.map-stops li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:center;background:var(--bianco);border:1px solid var(--linea-2);border-radius:12px;padding:8px 10px}
-.map-stops li span:last-child{display:flex;flex-direction:column}
-.map-stops small{color:var(--grigio);font-size:13.5px}
-.map-stops .dest .stop-no{background:var(--ambra);color:var(--blu-notte)}
+.map-card .btn{align-self:flex-start}
 .sheet-body > a.btn.primary{width:100%}
 
 /* ---------- calendario dei bus ---------- */

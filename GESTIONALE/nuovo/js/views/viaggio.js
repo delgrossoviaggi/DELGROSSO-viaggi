@@ -16,7 +16,7 @@ import { posterSheet, posterShare, posterDown } from '../locandina.js';
 import { newBooking, sharedActions } from '../prenota.js';
 import { manageButtons, manageActions } from '../gestione.js';
 import { manageCard, tripActions, tripForm } from '../gestviaggio.js';
-import { mapSheet, routeUrl } from '../mappa.js';
+import { routeUrl } from '../percorso.js';
 import { sharePdf } from '../pdf.js';
 import { rpc } from '../api.js';
 import { dayWords } from '../util.js';
@@ -122,7 +122,7 @@ function seatMap(t) {
 
 function info(t) {
   const stops = stopsOf(t);
-  return `<section class="card map-card"><div><h3>Mappa del giorno</h3><p class="muted">Le fermate sulla mappa con orari, punti d'incontro e quante persone salgono a ognuna.</p></div><div class="row2"><button class="btn primary" data-act="mappa">${ic('pin')} Apri la mappa</button><a class="btn ghost" href="${esc(routeUrl(busGroup(t)[0] || t))}" target="_blank" rel="noopener">Percorso in Google Maps</a></div></section>
+  return `<section class="card map-card"><div><h3>Percorso del giorno</h3><p class="muted">Le fermate nell'ordine e l'arrivo, aperti in Google Maps.</p></div><a class="btn ghost" href="${esc(routeUrl(busGroup(t)[0] || t))}" target="_blank" rel="noopener">${ic('pin')} Percorso in Google Maps</a></section>
   ${manageCard(t)}<section class="card poster-card"><div><h3>Locandina per WhatsApp</h3><p class="muted">Un'immagine della gita con data, prezzo, fermate e la foto del bus, pronta per lo stato o per i gruppi.</p></div><button class="btn primary" data-act="poster">${ic('globe')} Crea la locandina</button></section>
   <section class="card"><h3>Fermate e orari</h3>${stops.length ? routeLine(t).replace('class="route"', 'class="route vertical"') : '<p class="muted">Nessuna fermata inserita.</p>'}</section>
   <section class="card"><h3>Dati del viaggio</h3><dl class="kv">
@@ -365,7 +365,6 @@ export const actions = {
   ...manageActions,
   ...tripActions(() => tripById(V.id)),
   nuova() { newBooking(V.id); },
-  mappa() { mapSheet(tripById(V.id)); },
   listaPdf() { const t = tripById(V.id); sharePdf('Lista passeggeri', async () => { const r = await fn('dg67-booking-pdf', { action: 'passengers', tripId: t.id }); if (!r || !r.success || !r.signedUrl) throw new Error((r && r.error) || 'Lista non pronta: riprova.'); return { url: r.signedUrl, name: r.filename || 'Lista_passeggeri', who: '', tel: '', text: `Lista passeggeri «${tripName(t)}» ${dateShort(t.data_partenza)}${busGroup(t).length > 1 ? ', bus ' + busNo(t) : ''}.` }; }); },
   checkin(el, ctx) { toggleCheckin(el.dataset.id, ctx); },
   rientro(el, ctx) { toggleBack(el.dataset.id, ctx); },
