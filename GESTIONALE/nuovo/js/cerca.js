@@ -2,7 +2,7 @@
    Gite, prenotazioni, clienti, numeri di ricevuta, noleggi e preventivi. */
 import { S, tripName, nameOf, busGroup, busNo } from './data.js';
 import { get } from './api.js';
-import { esc, eur, fold, phoneDigits, dateShort, plural } from './util.js';
+import { esc, eur, fold, phoneDigits, dateShort, plural, titleCase } from './util.js';
 import { ic, sheet } from './ui.js';
 import { ensureClienti } from './views/clienti.js';
 import { L, loadLavori } from './lavori.js';
@@ -29,7 +29,7 @@ function results() {
   const html = sec('Gite', trips.map(t => row(`#/viaggio/${t.id}`, 'bus', tripName(t), dateShort(t.data_partenza) + (busGroup(t).length > 1 ? ', ' + busGroup(t).length + ' bus' : ''))))
     + sec('Prenotazioni', books.map(b => { const t = tripOf(b.viaggio_id); return row(`#/viaggio/${b.viaggio_id}?tab=passeggeri&b=${b.id}`, 'seat', nameOf(b), (t ? tripName(t) + ' ' + dateShort(t.data_partenza) + (busGroup(t).length > 1 ? ' bus ' + busNo(t) : '') + ', ' : '') + plural(Number(b.posti) || 0, 'posto', 'posti')); }))
     + sec('Clienti', cl.map(c => row(`#/clienti?k=${encodeURIComponent(c.k)}`, 'people', c.nome, (c.tel || 'senza telefono') + (c.gite ? ', ' + plural(c.gite, 'gita', 'gite') : ''))))
-    + sec('Ricevute', Q.rcp.map(p => `<li><button data-sr="rcp" data-id="${esc(p.id)}">${ic('doc')}<span><b>${esc(p.receipt_number)}</b><small>${esc(p.cliente || 'Cliente')}, ${esc(p.tipo || 'pagamento')} ${eur(p.importo)}, ${esc(dateShort(String(p.created_at).slice(0, 10)))}</small></span>${ic('next', 'go')}</button></li>`))
+    + sec('Ricevute', Q.rcp.map(p => `<li><button data-sr="rcp" data-id="${esc(p.id)}">${ic('doc')}<span><b>${esc(p.receipt_number)}</b><small>${esc(titleCase(p.cliente || 'Cliente'))}, ${esc(String(p.tipo || 'pagamento').toLowerCase())} ${eur(p.importo)}, ${esc(dateShort(String(p.created_at).slice(0, 10)))}</small></span>${ic('next', 'go')}</button></li>`))
     + sec('Noleggi', ren.map(n => row('#/altro?tab=noleggi', 'bus', n.azienda || n.referente || 'Noleggio', [n.tratta_partenza, n.tratta_destinazione].filter(Boolean).join(' → ') + (n.data_partenza ? ', ' + dateShort(n.data_partenza) : ''))))
     + sec('Preventivi', pre.map(p => row('#/altro?tab=preventivi', 'doc', [p.nome, p.cognome].filter(Boolean).join(' ') || p.azienda || 'Preventivo', (p.numero_preventivo ? p.numero_preventivo + ', ' : '') + (p.destinazione || p.servizio || ''))));
   return html || `<p class="muted search-hint">Niente per «${esc(raw)}».${!CLI ? ' Carico ancora i clienti…' : ''}</p>`;
