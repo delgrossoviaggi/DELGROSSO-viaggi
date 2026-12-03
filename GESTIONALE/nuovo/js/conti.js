@@ -2,7 +2,7 @@
    contabilità per anno. Stesse tabelle e funzioni del gestionale attuale:
    dg_transfer_cash, economia_movimenti, dg_quote_transfers_v61, dg_compensi_nicola(_liquidazioni). */
 import { S, tripById, myName } from './data.js';
-import { get, post, rpc, auth } from './api.js';
+import { get, getAll, post, rpc, auth } from './api.js';
 import { esc, eur, num, r2, today, dateShort, titleCase, plural } from './util.js';
 import { ic, sheet, closeSheet, toast, empty } from './ui.js';
 import { isCompenso } from './gita.js';
@@ -24,10 +24,10 @@ export async function loadAcc(ctx, force = false) {
   ACC.loading = true; ACC.error = '';
   try {
     const [pays, rent, tr, eco, comp, liq, trips, qt] = await Promise.all([
-      get('pagamenti', { select: 'id,prenotazione_id,viaggio_id,cliente,importo,tipo,stato,metodo,metodo_pagamento,data_pagamento,created_at,incassato_da_user_id,incassato_da', limit: '10000' }),
-      get('noleggi_bus_pagamenti', { select: 'id,importo,tipo,metodo,data_pagamento,created_at,incassato_da_user_id', limit: '5000' }).catch(() => []),
+      getAll('pagamenti', { select: 'id,prenotazione_id,viaggio_id,cliente,importo,tipo,stato,metodo,metodo_pagamento,data_pagamento,created_at,incassato_da_user_id,incassato_da,receipt_number' }),
+      getAll('noleggi_bus_pagamenti', { select: 'id,noleggio_id,importo,tipo,metodo,data_pagamento,created_at,incassato_da_user_id,incassato_da,receipt_number,note' }).catch(() => []),
       get('cassa_trasferimenti', { select: 'id,da_operatore_user_id,a_operatore_user_id,importo,stato,data_trasferimento,note,created_at', order: 'created_at.desc', limit: '5000' }).catch(() => []),
-      get('economia_movimenti', { select: 'id,tipo,categoria,descrizione,importo,data_movimento,metodo,viaggio_id,origine,pagamento_id,operatore_user_id,operatore,created_at', limit: '10000' }),
+      getAll('economia_movimenti', { select: 'id,tipo,categoria,descrizione,importo,data_movimento,metodo,viaggio_id,origine,pagamento_id,operatore_user_id,operatore,created_at,note' }),
       get('dg_compensi_nicola', { select: 'id,data_compenso,viaggio_id,descrizione,importo_compenso,note', order: 'data_compenso.desc' }).catch(() => []),
       get('dg_compensi_nicola_liquidazioni', { select: 'id,compenso_id,trasferimento_id,importo' }).catch(() => []),
       get('viaggi', { select: 'id,titolo,destinazione,data_partenza,bis_numero,bis_parent_id,stato', limit: '3000' }),
@@ -167,9 +167,81 @@ export function annoTab() {
   const byOp = new Map(); for (const p of pays) { const k = p.incassato_da_user_id || ''; byOp.set(k, r2((byOp.get(k) || 0) + val(p))); }
   return `<div class="year-bar"><div class="seg" role="group" aria-label="Anno">${years.map(y => `<button class="${Y.year === y ? 'on' : ''}" aria-pressed="${Y.year === y}" data-act="annoY" data-v="${y}">${y}</button>`).join('')}</div>
       <div class="seg small" role="group" aria-label="Come contare"><button class="${Y.mode === 'pagamento' ? 'on' : ''}" data-act="annoM" data-v="pagamento" aria-pressed="${Y.mode === 'pagamento'}">Per data del pagamento</button><button class="${Y.mode === 'gita' ? 'on' : ''}" data-act="annoM" data-v="gita" aria-pressed="${Y.mode === 'gita'}">Per data della gita</button></div></div>
+    <div class="xls-row"><button class="btn ghost" data-act="excel">${ic('down')} Excel per il commercialista (${esc(Y.year)})</button><small class="muted">Incassi, noleggi, spese, compensi e riepilogo mese per mese, contati ${Y.mode === 'gita' ? 'per data della gita' : 'per data del pagamento'}.</small></div>
     ${Y.year === '2027' ? `<p class="note">Il 2027 parte da zero: qui ci sono solo gli incassi e le spese del 2027. Il 2026 resta consultabile. I contanti in mano non si azzerano: sono quelli contati nella chiusura della sera.</p>` : ''}
     <div class="fine-nums"><div><small>Incassi gite</small><b>${eur(inc)}</b><span>${plural(pays.length, 'pagamento', 'pagamenti')}</span></div><div><small>Spese</small><b class="neg">${eur(spese)}</b><span>${compN ? 'senza i compensi di Nicola (' + eur(compN) + ', a parte)' : nol || altre ? 'noleggi ' + eur(nol) + ', altre entrate ' + eur(altre) : 'tutte le uscite'}</span></div><div class="res"><small>Risultato ${esc(Y.year)}</small><b>${eur(ris)}</b><span>${compN ? 'dopo spese e compensi di Nicola' : 'incassi più entrate meno spese'}</span></div></div>
     <section class="card"><h3>Mese per mese</h3>${months.length ? `<table class="tbl"><thead><tr><th>Mese</th><th>Entrate</th><th>Spese</th><th>Risultato</th></tr></thead><tbody>${months.map(x => `<tr><td>${x.m}</td><td>${eur(x.e)}</td><td>${eur(x.u)}</td><td class="${x.r < 0 ? 'neg' : ''}"><b>${eur(x.r)}</b></td></tr>`).join('')}</tbody></table>` : '<p class="muted">Ancora nessun movimento in questo anno.</p>'}</section>
     <section class="card"><h3>Gita per gita</h3>${trips.length ? `<table class="tbl"><thead><tr><th>Gita</th><th>Incassi</th><th>Spese</th><th>Risultato</th></tr></thead><tbody>${trips.map(x => `<tr><td><b>${esc(tname(x.t))}</b><small>${esc(x.t ? dateShort(x.t.data_partenza) : '')}</small></td><td>${eur(x.e)}</td><td>${eur(x.u)}</td><td class="${x.r < 0 ? 'neg' : ''}"><b>${eur(x.r)}</b></td></tr>`).join('')}</tbody></table>` : '<p class="muted">Nessuna gita in questo anno.</p>'}</section>
     <section class="card"><h3>Incassi per operatore</h3><dl class="kv">${[...byOp].map(([k, v]) => `<dt>${esc(k ? opN(k) : 'Non indicato')}</dt><dd>${eur(v)}</dd>`).join('') || '<dt>Nessuno</dt><dd></dd>'}</dl></section>`;
+}
+
+/* ---------- EXCEL PER IL COMMERCIALISTA: l'anno scelto, con gli stessi conti della pagina ---------- */
+let xlsxLib = null;
+const loadXlsx = () => window.XLSX ? Promise.resolve(window.XLSX) : xlsxLib || (xlsxLib = new Promise((ok, ko) => {
+  const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+  s.onload = () => ok(window.XLSX); s.onerror = () => { xlsxLib = null; ko(new Error('Non riesco a preparare il file Excel: controlla la connessione.')); };
+  document.head.appendChild(s);
+}));
+const dt = iso => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], 12)) : ''; };
+const metodo = x => titleCase(String((x.metodo && String(x.metodo).trim()) || x.metodo_pagamento || 'non indicato'));
+export function excelRows(A, year, mode) {
+  const dayOfPay = p => String(p.data_pagamento || p.created_at || '').slice(0, 10);
+  const dPay = p => { if (mode === 'gita') { const t = tripOf(p.viaggio_id); if (t && t.data_partenza) return t.data_partenza; } return dayOfPay(p); };
+  const dEco = e => { if (mode === 'gita' && e.viaggio_id) { const t = tripOf(e.viaggio_id); if (t && t.data_partenza) return t.data_partenza; } return String(e.data_movimento || e.created_at || '').slice(0, 10); };
+  const inY = d => String(d).slice(0, 4) === year, dRent = p => String(p.data_pagamento || p.created_at).slice(0, 10);
+  const pays = A.pays.filter(p => inY(dPay(p))).sort((a, b) => dPay(a).localeCompare(dPay(b))), rent = A.rent.filter(p => inY(dRent(p))).sort((a, b) => dRent(a).localeCompare(dRent(b)));
+  const eco = A.eco.filter(e => !auto(e) && inY(dEco(e))).sort((a, b) => dEco(a).localeCompare(dEco(b)));
+  const comp = A.comp.filter(c => inY(String(c.data_compenso || '').slice(0, 10)));
+  const inc = r2(pays.reduce((a, p) => a + val(p), 0)), nol = r2(rent.reduce((a, p) => a + val(p), 0));
+  const altre = r2(eco.filter(e => /entrata/i.test(e.tipo)).reduce((a, e) => a + Math.abs(num(e.importo)), 0));
+  const spese = r2(eco.filter(e => /uscita/i.test(e.tipo) && !isCompenso(e)).reduce((a, e) => a + Math.abs(num(e.importo)), 0));
+  const compN = r2(eco.filter(e => /uscita/i.test(e.tipo) && isCompenso(e)).reduce((a, e) => a + Math.abs(num(e.importo)), 0));
+  const op = (id, fb) => id ? opN(id) : titleCase(fb || '');
+  const months = MESI.map((m, i) => { const k = year + '-' + String(i + 1).padStart(2, '0');
+    const e = r2(pays.filter(p => dPay(p).startsWith(k)).reduce((a, p) => a + val(p), 0) + rent.filter(p => dRent(p).startsWith(k)).reduce((a, p) => a + val(p), 0) + eco.filter(x => /entrata/i.test(x.tipo) && dEco(x).startsWith(k)).reduce((a, x) => a + Math.abs(num(x.importo)), 0));
+    const u = r2(eco.filter(x => /uscita/i.test(x.tipo) && dEco(x).startsWith(k)).reduce((a, x) => a + Math.abs(num(x.importo)), 0));
+    return [m.charAt(0).toUpperCase() + m.slice(1), e, u, r2(e - u)]; });
+  const byMet = new Map(); for (const p of [...pays, ...rent]) { const k = metodo(p); byMet.set(k, r2((byMet.get(k) || 0) + val(p))); }
+  const ren = new Map((A.ren || []).map(n => [n.id, n]));
+  return {
+    riepilogo: [
+      ['DELGROSSO Viaggi, contabilità ' + year], ['Conteggio ' + (mode === 'gita' ? 'per data della gita' : 'per data del pagamento') + ', creato il ' + today().split('-').reverse().join('/')], [],
+      ['Voce', 'Importo (€)'], ['Incassi gite', inc], ['Noleggi', nol], ['Altre entrate', altre], ['Spese', spese], ['Compensi di Nicola', compN], ['Risultato', r2(inc + nol + altre - spese - compN)], [],
+      ['Mese', 'Entrate (€)', 'Uscite (€)', 'Risultato (€)'], ...months, [],
+      ['Incassi per metodo', 'Importo (€)'], ...[...byMet].sort((a, b) => b[1] - a[1]), [],
+      ['Documento interno per il commercialista. Le ricevute sono nel gestionale; le uscite mese per mese comprendono i compensi di Nicola.']
+    ],
+    incassi: [['Data', 'Ricevuta', 'Cliente', 'Gita', 'Data gita', 'Tipo', 'Metodo', 'Importo (€)', 'Incassato da'],
+      ...pays.map(p => { const t = tripOf(p.viaggio_id); return [dt(dayOfPay(p)), p.receipt_number || '', titleCase(p.cliente || ''), t ? tname(t) : '', t ? dt(t.data_partenza) : '', titleCase(p.tipo || ''), metodo(p), val(p), op(p.incassato_da_user_id, p.incassato_da)]; })],
+    noleggi: [['Data', 'Ricevuta', 'Cliente', 'Tratta', 'Tipo', 'Metodo', 'Importo (€)', 'Incassato da'],
+      ...rent.map(p => { const n = ren.get(p.noleggio_id) || {}; return [dt(dRent(p)), p.receipt_number || '', titleCase(n.azienda || n.referente || ''), [n.tratta_partenza, n.tratta_destinazione].filter(Boolean).join(' - '), titleCase(p.tipo || ''), metodo(p), val(p), op(p.incassato_da_user_id, p.incassato_da)]; })],
+    spese: [['Data', 'Entrata o uscita', 'Categoria', 'Descrizione', 'Gita', 'Metodo', 'Importo (€)', 'Operatore', 'Nota'],
+      ...eco.map(e => { const t = e.viaggio_id ? tripOf(e.viaggio_id) : null; return [dt(String(e.data_movimento || e.created_at).slice(0, 10)), /entrata/i.test(e.tipo) ? 'Entrata' : 'Uscita', e.categoria || '', e.descrizione || '', t ? tname(t) + ' ' + dateShort(t.data_partenza) : '', metodo(e), Math.abs(num(e.importo)), op(e.operatore_user_id, e.operatore), e.note || '']; })],
+    compensi: [['Data', 'Gita', 'Descrizione', 'Compenso (€)', 'Ricevuto da Raffaele (€)'],
+      ...comp.map(c => { const t = c.viaggio_id ? tripOf(c.viaggio_id) : null; return [dt(c.data_compenso), t ? tname(t) + ' ' + dateShort(t.data_partenza) : '', c.descrizione || '', num(c.importo_compenso), r2(A.liq.filter(l => l.compenso_id === c.id).reduce((a, l) => a + num(l.importo), 0))]; })],
+    counts: { pays: pays.length, rent: rent.length, eco: eco.length, comp: comp.length }
+  };
+}
+export async function excelAnno(el) {
+  const label = el.textContent; el.disabled = true; el.textContent = 'Preparo il file…';
+  try {
+    const [X, ren] = await Promise.all([loadXlsx(), get('noleggi_bus', { select: 'id,azienda,referente,tratta_partenza,tratta_destinazione', limit: '2000' }).catch(() => [])]);
+    const R = excelRows({ ...ACC.data, ren }, Y.year, Y.mode), wb = X.utils.book_new();
+    const money = '#,##0.00 "€";-#,##0.00 "€"';
+    const add = (name, rows, widths, moneyCols) => {
+      const ws = X.utils.aoa_to_sheet(rows, { dateNF: 'dd/mm/yyyy', cellDates: true });
+      ws['!cols'] = widths.map(w => ({ wch: w }));
+      const range = X.utils.decode_range(ws['!ref'] || 'A1');
+      for (let r = 1; r <= range.e.r; r++) for (const c of moneyCols) { const cell = ws[X.utils.encode_cell({ r, c })]; if (cell && cell.t === 'n') cell.z = money; }
+      X.utils.book_append_sheet(wb, ws, name);
+    };
+    add('Riepilogo', R.riepilogo, [34, 16, 16, 16], [1, 2, 3]);
+    add('Incassi gite', R.incassi, [12, 20, 26, 28, 12, 12, 14, 14, 16], [7]);
+    add('Noleggi', R.noleggi, [12, 20, 26, 30, 12, 14, 14, 16], [6]);
+    add('Spese e entrate', R.spese, [12, 14, 22, 34, 28, 14, 14, 16, 30], [6]);
+    add('Compensi Nicola', R.compensi, [12, 28, 34, 16, 22], [3, 4]);
+    X.writeFile(wb, 'DELGROSSO_contabilita_' + Y.year + (Y.mode === 'gita' ? '_per_data_gita' : '') + '.xlsx', { compression: true });
+    toast('Excel pronto: ' + plural(R.counts.pays, 'incasso', 'incassi') + ', ' + plural(R.counts.eco, 'movimento', 'movimenti'));
+  } catch (e) { toast(e.message, true); }
+  el.disabled = false; el.textContent = label;
 }

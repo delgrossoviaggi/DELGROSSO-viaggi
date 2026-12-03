@@ -1,5 +1,5 @@
 /* OGGI: la prossima partenza come un biglietto, le corse in programma, le cose da fare. */
-import { S, tripGroups, groupStats, tripName, isOnline, isSoldOut, hasBus, accontoScaduto, tripById, nameOf, myName, residuo, busNo } from '../data.js';
+import { S, tripGroups, groupStats, tripName, isOnline, isSoldOut, hasBus, accontoScaduto, tripById, nameOf, myName, residuo, busNo, needsBus, paceWords } from '../data.js';
 import { esc, eur, num, today, addDays, dateShort, plural, cap } from '../util.js';
 import { ic, empty } from '../ui.js';
 import { swoosh, rideRow, nextTicket } from '../components.js';
@@ -47,6 +47,11 @@ export function render() {
   if (prom.length) todo.unshift(`<section class="todo">
     <header><span class="badge">${ic('chat')}</span><div><h3>Domani si parte: manda i promemoria</h3><p>Fermata, orario e posti a ogni passeggero, già scritti.</p></div></header>
     <ul>${prom.map(({ g, tot, todo: n }) => item(`#/viaggio/${g.main.id}?tab=messaggi`, tripName(g.main), [n + ' su ' + tot + ' ancora da mandare'])).join('')}</ul></section>`);
+  /* gite che vanno forte: conviene aprire un altro bus prima che si riempia */
+  const hot = groups.map(g => ({ g, n: needsBus(g.buses) })).filter(x => x.n);
+  if (hot.length) todo.unshift(`<section class="todo hot">
+    <header><span class="badge">${ic('bus')}</span><div><h3>Apri un altro bus</h3><p>Queste gite vanno forte: apri il bus in più prima di dire di no a qualcuno.</p></div></header>
+    <ul>${hot.map(({ g, n }) => item(`#/viaggio/${g.main.id}?tab=info`, tripName(g.main) + ' ' + dateShort(g.main.data_partenza) + ': apri il bus ' + n.next, [paceWords(n)])).join('')}</ul></section>`);
   /* gite con pochi iscritti rispetto al minimo */
   const low = groups.filter(g => g.main.data_partenza > t0 && g.main.data_partenza <= addDays(t0, 21) && num(g.main.minimo_partecipanti) > 0).map(g => ({ g, pax: groupStats(g.buses).pax, min: num(g.main.minimo_partecipanti) })).filter(x => x.pax < x.min);
   if (low.length) todo.push(`<section class="todo warn">

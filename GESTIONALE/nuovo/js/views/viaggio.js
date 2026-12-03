@@ -142,7 +142,7 @@ export function render(params, ctx) {
   if (!t) return `<div class="page">${empty('Viaggio non trovato', 'Forse è stato archiviato o annullato.')}<p><a class="btn ghost" href="#/viaggi">${ic('back')} Torna ai viaggi</a></p></div>`;
   if (V.id !== t.id) { V.id = t.id; V.q = ''; V.f = 'tutti'; V.leg = defaultLeg(t); }
   /* i parametri dell'indirizzo (es. dal tabellone) valgono solo quando l'indirizzo cambia */
-  if (V.hash !== location.hash) { V.hash = location.hash; if (params.tab) V.tab = params.tab; if (params.f) V.f = params.f; }
+  if (V.hash !== location.hash) { V.hash = location.hash; if (params.tab) V.tab = params.tab; if (params.f) V.f = params.f; if (params.b) { V.tab = 'passeggeri'; setTimeout(() => bookingSheet(params.b), 0); } }
   const group = busGroup(t), st = tripStats(t);
   const onb = st.bs.filter(onBoard).reduce((a, b) => a + num(b.posti), 0), prom = st.bs.filter(b => !b.riserva_aziendale), promOk = prom.filter(b => sentFor('promemoria', b.id)).length;
   const tabs = [['passeggeri', 'Passeggeri', st.bs.length], ['imbarco', 'Imbarco', onb + '/' + st.pax], ['messaggi', 'Messaggi', promOk + '/' + prom.length], ['piantina', 'Piantina', st.free ? (st.free === 1 ? '1 libero' : st.free + ' liberi') : 'pieno'], ['conti', 'Conti', ''], ['info', 'Fermate e info', stopsOf(t).length + ' fermate']];
@@ -199,13 +199,31 @@ function imbarco(t) {
       <span class="br-who"><b>${esc(nameOf(b))}</b><small>${plural(num(b.posti), 'persona', 'persone')}${seats.length ? ', posti ' + esc(seats.join(' ')) : ''}</small>${ok && b.checked_in_at ? `<small class="ok">salito ${esc(whenIt(b.checked_in_at))}</small>` : ''}</span>
       ${residuo(b) > 0 ? `<span class="chip none">deve ${eur(residuo(b))}</span>` : ''}
     </button>`; };
-  return `<button class="btn ghost wide-btn" data-act="listaPdf">${ic('doc')} Lista passeggeri per l'autista (PDF)</button>${legSwitch(on, tot, S.backReady ? pp(all.filter(backOf)) : null)}<div class="board-sum"><div><b>${on}</b><span>/${tot} saliti</span></div><span class="meter"><i style="--w:${tot ? Math.round(on / tot * 100) : 0}%"></i></span></div>
+  return `<div class="driver-acts"><button class="btn primary" data-act="autista">${ic('phone')} Link per l'autista</button><button class="btn ghost" data-act="listaPdf">${ic('doc')} Lista in PDF</button></div>${legSwitch(on, tot, S.backReady ? pp(all.filter(backOf)) : null)}<div class="board-sum"><div><b>${on}</b><span>/${tot} saliti</span></div><span class="meter"><i style="--w:${tot ? Math.round(on / tot * 100) : 0}%"></i></span></div>
     ${groups.map(g => { const n = g.bs.reduce((a, b) => a + num(b.posti), 0), k = g.bs.filter(onBoard).reduce((a, b) => a + num(b.posti), 0);
       return `<section class="board-stop">
         <header><span class="stop-no">${g.i >= 0 ? g.i + 1 : '?'}</span><div><h3>${esc(g.s.nome)}</h3><small>${hhmm(g.s.orario) ? 'ore ' + esc(hhmm(g.s.orario)) : ''}${g.s.luogo ? (hhmm(g.s.orario) ? ', ' : '') + esc(g.s.luogo) : ''}</small></div><span class="stop-count ${k >= n ? 'ok' : ''}">${k}/${n}</span></header>
         ${g.i >= 0 ? `<button class="btn arrivo" data-act="arrivo" data-v="${g.i}">${ic('chat')} Siamo in arrivo a ${esc(g.s.nome)}</button>` : ''}
         ${g.bs.sort((a, b) => nameOf(a).localeCompare(nameOf(b), 'it')).map(row).join('')}
       </section>`; }).join('') || empty('Ancora nessun passeggero.')}`;
+}
+/* LINK PER L'AUTISTA: la lista di questo bus su una pagina senza password, valida il giorno della gita e quello dopo */
+async function autistaSheet(t, el) {
+  if (!t) return;
+  const label = el.innerHTML; el.disabled = true; el.textContent = 'Preparo il link…';
+  try {
+    const r = await fn('dg105-autista', { action: 'link', tripId: t.id });
+    if (!r || !r.success || !r.token) throw new Error((r && r.error) || 'Link non pronto: riprova.');
+    const link = new URL('../autista/', location.href).href + '#' + r.token, bus = busGroup(t).length > 1 ? ' (bus ' + busNo(t) + ')' : '';
+    const text = `Ciao! Ecco la lista passeggeri per la gita «${tripName(t)}» di ${dayWords(t.data_partenza)}${bus}.\nTocca il nome di chi sale: in ufficio lo vediamo subito. Al rientro c'è la lista per l'appello.\n${link}`;
+    const open = today() >= r.valid_from;
+    sheet(`<p>L'autista apre la lista dei passeggeri di questo bus <b>senza password</b>: nomi, telefoni, posti e fermate. Tocca chi sale e chi risale al rientro, e qui nell'Imbarco lo vedi subito. Non vede soldi e non può cambiare le prenotazioni.</p>
+      <p class="note">Il link funziona solo ${esc(dayWords(r.valid_from))} e il giorno dopo. Mandalo solo all'autista di questo bus.</p>
+      <label class="field">Link<input id="autLink" readonly value="${esc(link)}" onfocus="this.select()"></label>
+      <div class="row2"><a class="btn wa" href="https://wa.me/?text=${encodeURIComponent(text)}" target="_blank" rel="noopener">${ic('chat')} WhatsApp</a><button class="btn ghost" data-act="autCopy">Copia il link</button></div>
+      ${open ? `<a class="btn ghost" href="${esc(link)}" target="_blank" rel="noopener">Apri la pagina dell'autista</a>` : `<p class="muted small">Prima del giorno della gita la pagina dice «Non ancora»: è normale.</p>`}`, { title: "Link per l'autista" + bus });
+  } catch (e) { toast(e.message, true); }
+  el.disabled = false; el.innerHTML = label;
 }
 function arrivoSheet(t, i) {
   const s = stopsOf(t)[i], bs = bookingsOf(t.id).filter(b => !b.riserva_aziendale && stopIndex(b, t) === i).sort((a, b) => nameOf(a).localeCompare(nameOf(b), 'it'));
@@ -366,6 +384,8 @@ export const actions = {
   ...tripActions(() => tripById(V.id)),
   nuova() { newBooking(V.id); },
   listaPdf() { const t = tripById(V.id); sharePdf('Lista passeggeri', async () => { const r = await fn('dg67-booking-pdf', { action: 'passengers', tripId: t.id }); if (!r || !r.success || !r.signedUrl) throw new Error((r && r.error) || 'Lista non pronta: riprova.'); return { url: r.signedUrl, name: r.filename || 'Lista_passeggeri', who: '', tel: '', text: `Lista passeggeri «${tripName(t)}» ${dateShort(t.data_partenza)}${busGroup(t).length > 1 ? ', bus ' + busNo(t) : ''}.` }; }); },
+  autista(el) { autistaSheet(tripById(V.id), el); },
+  autCopy() { const i = document.getElementById('autLink'); if (!i) return; i.select(); (navigator.clipboard ? navigator.clipboard.writeText(i.value) : Promise.reject()).then(() => toast('Link copiato'), () => { try { document.execCommand('copy'); toast('Link copiato'); } catch { toast('Tieni premuto sul link per copiarlo', true); } }); },
   checkin(el, ctx) { toggleCheckin(el.dataset.id, ctx); },
   rientro(el, ctx) { toggleBack(el.dataset.id, ctx); },
   leg(el, ctx) { V.leg = el.dataset.v; ctx.render(); },

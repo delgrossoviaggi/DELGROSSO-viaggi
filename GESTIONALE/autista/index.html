@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0B1B3F">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Lista passeggeri · DELGROSSO</title>
+<link rel="icon" href="../delgrosso-app-icon-152.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
+<style>
+:root{--blu:#1747A6;--notte:#0B1B3F;--notte-2:#132A5C;--ambra:#F5A623;--ambra-t:#9A5B00;--ambra-bg:#FFF3DC;--carta:#F4F6FA;--asfalto:#172033;--grigio:#5D6879;--linea:#E0E5EE;--verde:#0E7F57;--verde-bg:#E1F3EB;--rosso:#C2362B;--rosso-bg:#FCE9E6}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font-family:Archivo,system-ui,sans-serif;background:var(--carta);color:var(--asfalto);font-size:17px;line-height:1.35}
+button{font:inherit;color:inherit}
+.top{background:var(--notte);color:#fff;padding:calc(14px + env(safe-area-inset-top)) 18px 50px;position:relative;overflow:hidden}
+.top::after{content:"";position:absolute;left:-10%;right:-10%;bottom:-150px;height:178px;border-top:5px solid var(--ambra);border-radius:50%;transform:rotate(-3deg);pointer-events:none}
+.top img{height:30px;display:block;margin-bottom:12px}
+.top small{display:block;color:#A9BBDD;font-size:14px;font-weight:600}
+.top h1{margin:2px 0 6px;font-size:28px;font-weight:850;font-stretch:112%;font-style:italic;letter-spacing:-.01em;line-height:1.05}
+.top p{margin:0;color:#D9E3F5;font-size:15.5px;position:relative;z-index:1}
+.bar{position:sticky;top:0;z-index:5;background:var(--carta);padding:12px 14px 10px;border-bottom:1px solid var(--linea)}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:#fff;border:1px solid var(--linea);border-radius:14px;padding:4px;gap:4px}
+.seg button{border:0;background:none;padding:11px 8px;border-radius:10px;font-weight:750;font-size:16px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--notte);color:#fff}
+.count{display:flex;align-items:baseline;gap:8px;margin:12px 2px 8px}
+.count b{font-size:34px;font-weight:850;font-stretch:110%;line-height:1}
+.count span{color:var(--grigio);font-weight:650}
+.meter{height:8px;border-radius:9px;background:#fff;border:1px solid var(--linea);overflow:hidden}
+.meter i{display:block;height:100%;width:var(--w);background:var(--verde);transition:width .3s}
+.find{display:flex;align-items:center;gap:8px;margin-top:10px;background:#fff;border:1px solid var(--linea);border-radius:12px;padding:0 12px}
+.find input{border:0;outline:0;font:inherit;padding:11px 0;width:100%;background:none}
+.find:focus-within{border-color:var(--blu);box-shadow:0 0 0 3px rgba(23,71,166,.15)}
+main{padding:6px 12px calc(30px + env(safe-area-inset-bottom));max-width:720px;margin:0 auto}
+.stop{margin:16px 0 0}
+.stop header{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:0 4px 8px}
+.no{width:34px;height:34px;border-radius:50%;background:var(--notte);color:#fff;display:grid;place-items:center;font-weight:850}
+.stop h2{margin:0;font-size:19px;font-weight:800}
+.stop header small{display:block;color:var(--grigio);font-size:14.5px}
+.sc{font-weight:800;font-size:16px;color:var(--grigio);background:#fff;border:1px solid var(--linea);padding:4px 10px;border-radius:99px}
+.sc.ok{color:var(--verde);background:var(--verde-bg);border-color:transparent}
+.row{display:grid;grid-template-columns:1fr auto;background:#fff;border:1px solid var(--linea);border-radius:14px;margin-bottom:8px;overflow:hidden}
+.row.on{border-color:#9FD5BF;background:#F4FBF8}
+.tg{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center;text-align:left;border:0;background:none;padding:13px 12px;cursor:pointer;min-height:64px}
+.tick{width:40px;height:40px;border-radius:12px;border:2.5px solid #B9C3D3;display:grid;place-items:center;background:#fff}
+.on .tick{background:var(--verde);border-color:var(--verde);color:#fff}
+.tick svg{width:24px;height:24px}
+.who b{display:block;font-size:18px;font-weight:750}
+.who small{display:block;color:var(--grigio);font-size:14.5px;margin-top:1px}
+.who .nt{color:var(--ambra-t);font-weight:600}
+.who .at{color:var(--verde);font-weight:650}
+.tel{display:grid;place-items:center;width:58px;border-left:1px solid var(--linea);color:var(--blu);text-decoration:none}
+.tel svg{width:24px;height:24px}
+.row.busy .tick{opacity:.5}
+.msg{background:#fff;border:1px solid var(--linea);border-radius:16px;padding:22px 18px;margin:24px 0;text-align:center}
+.msg b{display:block;font-size:20px;margin-bottom:6px}
+.msg p{margin:0;color:var(--grigio)}
+.foot{color:var(--grigio);font-size:14px;text-align:center;margin-top:22px}
+.foot button{border:1px solid var(--linea);background:#fff;border-radius:10px;padding:8px 14px;font-weight:700;margin-top:8px;cursor:pointer}
+.allok{display:flex;gap:10px;align-items:center;background:var(--verde-bg);color:var(--verde);border-radius:14px;padding:14px;margin-top:14px;font-weight:750}
+#toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(140%);background:var(--asfalto);color:#fff;padding:12px 18px;border-radius:12px;font-weight:650;transition:transform .2s;max-width:92vw;z-index:20}
+#toast.show{transform:translateX(-50%) translateY(0)}
+#toast.bad{background:var(--rosso)}
+:focus-visible{outline:3px solid var(--ambra);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app"><header class="top"><img src="../nuovo/img/logo-bianco.png" alt="DELGROSSO Viaggi"><small>Lista passeggeri per l'autista</small><h1>Carico…</h1></header></div>
+<div id="toast" role="status"></div>
+<script type="module">
+/* LISTA PASSEGGERI PER L'AUTISTA: si apre dal link mandato dall'ufficio, senza password.
+   Il link vale solo per un bus, il giorno della gita e quello dopo. Tocca un nome per segnare chi è salito. */
+const API = 'https://chkuayhbmitdmzmmvona.supabase.co', KEY = 'sb_publishable_H29K1BV5ZE1rT8xo0PIzVA_wF6zC7je';
+const TOKEN = decodeURIComponent(location.hash.replace(/^#/, '')).trim();
+const S = { data: null, leg: '', q: '', err: '', why: '', busy: new Set(), at: null };
+const app = document.getElementById('app');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fold = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const title = s => String(s || '').toLowerCase().replace(/(^|[\s'(-])([a-zà-ù])/g, (m, a, b) => a + b.toUpperCase()).replace(/\bG\.co\b/i, 'G.co');
+const hhmm = v => { const s = String(v || '').slice(0, 5); return s && s !== '00:00' ? s.replace(/^0(?=\d)/, '') : ''; };
+const day = iso => { const d = new Date(String(iso).slice(0, 10) + 'T12:00:00Z'); const s = d.toLocaleDateString('it-IT', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' }); return s; };
+const clock = ts => new Date(ts).toLocaleTimeString('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit' });
+const tel = p => { const d = String(p || '').replace(/\D/g, ''); return d.length >= 9 ? 'tel:+' + (d.length === 10 ? '39' + d : d.replace(/^00/, '')) : ''; };
+const ICK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const ITEL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h3l1.6 4.2-2 1.3a12 12 0 0 0 6 6l1.3-2L20 14v3a2 2 0 0 1-2 2A16 16 0 0 1 4 5a2 2 0 0 1 2-2z"/></svg>';
+let tt = 0;
+function toast(m, bad) { const el = document.getElementById('toast'); el.textContent = m; el.className = 'show' + (bad ? ' bad' : ''); clearTimeout(tt); tt = setTimeout(() => el.className = '', bad ? 5000 : 2200); }
+
+async function call(body) {
+  const r = await fetch(API + '/functions/v1/dg105-autista', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: KEY }, body: JSON.stringify({ token: TOKEN, ...body }), cache: 'no-store' });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.success) { const e = new Error(j.error || 'Errore ' + r.status); e.why = j.why || ''; throw e; }
+  return j;
+}
+
+/* fermate: spesso scritte in una riga («San Severo - Apricena - Foggia») */
+const split = n => /\s-|-\s|\|/.test(String(n || '')) ? String(n).split(/\s*\|\s*|\s*-\s*/).map(x => x.trim()).filter(Boolean) : [String(n || '').trim()].filter(Boolean);
+const norm = s => fold(s).replace(/\bg\.?\s*co\b/g, 'garganico').replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
+function stops() {
+  const d = S.data, st = d.stops.length ? d.stops.flatMap(s => split(s.nome).map((n, k) => ({ nome: title(n), orario: k ? '' : s.orario, punto: k ? '' : s.punto }))) : split(d.trip.luogo_partenza).map(n => ({ nome: title(n), orario: '', punto: '' }));
+  return st;
+}
+function stopOf(p, ss) {
+  const f = norm(p.fermata); if (!f) return -1; let best = -1, at = 1e9;
+  ss.forEach((x, i) => { const s = norm(x.nome); if (!s) return; const q = f.indexOf(s) >= 0 ? f.indexOf(s) : s.includes(f) ? 0 : -1; if (q >= 0 && q < at) { at = q; best = i; } });
+  return best;
+}
+
+function draw() {
+  if (!TOKEN) return show('Link incompleto', 'Apri il link intero che ti ha mandato l’ufficio.');
+  if (S.err && !S.data) return show(S.why === 'presto' ? 'Non ancora' : S.why === 'scaduto' ? 'Link scaduto' : 'Link non valido', S.err, !['scaduto', 'non_valido', 'cambiata'].includes(S.why));
+  if (!S.data) return;
+  const d = S.data, t = d.trip, leg = S.leg, ss = stops();
+  const pax = d.pax.map(p => ({ ...p, i: stopOf(p, ss) })).sort((a, b) => a.nome.localeCompare(b.nome, 'it'));
+  const isOn = p => leg === 'rientro' ? p.back : p.on;
+  const tot = pax.reduce((a, p) => a + p.posti, 0), on = pax.filter(isOn).reduce((a, p) => a + p.posti, 0);
+  const q = fold(S.q).trim(), shown = q ? pax.filter(p => fold(p.nome).includes(q) || p.seats.includes(q)) : pax;
+  const row = p => `<div class="row${isOn(p) ? ' on' : ''}${S.busy.has(p.id) ? ' busy' : ''}">
+      <button class="tg" data-id="${p.id}" aria-pressed="${isOn(p)}"><span class="tick">${isOn(p) ? ICK : ''}</span>
+      <span class="who"><b>${esc(title(p.nome))}</b><small>${p.posti === 1 ? '1 persona' : p.posti + ' persone'}${p.seats.length ? ', posti ' + esc(p.seats.join(' ')) : ''}${leg === 'rientro' ? '' : p.i < 0 && p.fermata ? ', ' + esc(title(p.fermata)) : ''}</small>${p.note ? `<small class="nt">${esc(p.note)}</small>` : ''}${isOn(p) && (leg === 'rientro' ? p.back_at : p.at) ? `<small class="at">${leg === 'rientro' ? 'risalito' : 'salito'} alle ${esc(clock(leg === 'rientro' ? p.back_at : p.at))}</small>` : ''}</span></button>
+      ${tel(p.tel) ? `<a class="tel" href="${tel(p.tel)}" aria-label="Chiama ${esc(title(p.nome))}">${ITEL}</a>` : '<span></span>'}</div>`;
+  let body;
+  if (leg === 'rientro') {
+    const todo = shown.filter(p => !p.back), done = shown.filter(p => p.back);
+    body = `${todo.length ? `<section class="stop"><header><span class="no">${todo.reduce((a, p) => a + p.posti, 0)}</span><div><h2>Da far risalire</h2><small>Tocca il nome quando la persona è sul bus</small></div></header>${todo.map(row).join('')}</section>` : on >= tot && tot ? `<div class="allok"><span class="tick" style="background:var(--verde);border-color:var(--verde);color:#fff">${ICK}</span> Ci sono tutti: si può ripartire.</div>` : ''}
+      ${done.length ? `<section class="stop"><header><span class="no" style="background:var(--verde)">✓</span><div><h2>Risaliti</h2></div></header>${done.map(row).join('')}</section>` : ''}`;
+  } else {
+    const groups = ss.map((s, i) => ({ s, i, ps: shown.filter(p => p.i === i) })).filter(g => g.ps.length);
+    const other = shown.filter(p => p.i < 0); if (other.length) groups.push({ s: { nome: 'Altre fermate', orario: '', punto: '' }, i: -1, ps: other });
+    body = groups.map(g => { const n = g.ps.reduce((a, p) => a + p.posti, 0), k = g.ps.filter(isOn).reduce((a, p) => a + p.posti, 0);
+      return `<section class="stop"><header><span class="no">${g.i >= 0 ? g.i + 1 : '?'}</span><div><h2>${esc(g.s.nome)}</h2><small>${[hhmm(g.s.orario) && 'ore ' + hhmm(g.s.orario), g.s.punto].filter(Boolean).map(esc).join(', ')}</small></div><span class="sc${k >= n ? ' ok' : ''}">${k}/${n}</span></header>${g.ps.map(row).join('')}</section>`; }).join('');
+  }
+  app.innerHTML = `<header class="top"><img src="../nuovo/img/logo-bianco.png" alt="DELGROSSO Viaggi"><small>Lista passeggeri per l'autista</small>
+      <h1>${esc(title(t.titolo || t.destinazione).replace(/\s*[-–—]?\s*\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}.*$/, '').replace(/\s*[—-]\s*Bis.*$/i, ''))}</h1>
+      <p>${esc(day(t.data))}${hhmm(t.ora) ? ', partenza ore ' + esc(hhmm(t.ora)) : ''}<br>${t.bus_tot > 1 ? 'Bus ' + t.bus_no + ' di ' + t.bus_tot + ': ' : ''}${esc(title(t.bus || 'bus'))}${t.targa ? ', targa ' + esc(t.targa) : ''}</p></header>
+    <div class="bar"><div class="seg" role="group" aria-label="Andata o rientro"><button data-leg="andata" aria-pressed="${leg !== 'rientro'}">Andata</button><button data-leg="rientro" aria-pressed="${leg === 'rientro'}">Rientro</button></div>
+      <div class="count"><b>${on}</b><span>su ${tot} ${leg === 'rientro' ? 'risaliti' : 'a bordo'}</span></div><div class="meter"><i style="--w:${tot ? Math.round(on / tot * 100) : 0}%"></i></div>
+      <label class="find"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/></svg><input id="q" type="search" value="${esc(S.q)}" placeholder="Cerca nome o posto" aria-label="Cerca passeggero" autocomplete="off"></label></div>
+    <main>${body.trim() || `<div class="msg"><b>${q ? 'Nessuno con questo nome' : 'Nessun passeggero'}</b><p>${q ? 'Controlla come è scritto.' : 'Su questo bus non ci sono ancora prenotazioni.'}</p></div>`}
+      <p class="foot">Il link vale fino a ${esc(day(d.valid_to))}.${S.at ? ' Aggiornato alle ' + esc(clock(S.at)) + '.' : ''}<br><button data-reload>Aggiorna</button></p></main>`;
+  const qi = document.getElementById('q');
+  qi.addEventListener('input', () => { S.q = qi.value; const pos = qi.selectionStart; draw(); const n = document.getElementById('q'); n.focus(); try { n.setSelectionRange(pos, pos); } catch {} });
+}
+function show(h, p, retry) { app.innerHTML = `<header class="top"><img src="../nuovo/img/logo-bianco.png" alt="DELGROSSO Viaggi"><small>Lista passeggeri per l'autista</small><h1>${esc(h)}</h1></header><main><div class="msg"><b>${esc(h)}</b><p>${esc(p)}</p>${retry ? '<p class="foot"><button data-reload>Riprova</button></p>' : ''}</div></main>`; }
+
+async function load(quiet) {
+  if (!TOKEN) return draw();
+  try {
+    const d = await call({ action: 'list' });
+    /* le spunte in corso restano come le ha toccate l'autista */
+    if (S.data) for (const id of S.busy) { const o = S.data.pax.find(p => p.id === id), n = d.pax.find(p => p.id === id); if (o && n) Object.assign(n, { on: o.on, back: o.back, at: o.at, back_at: o.back_at }); }
+    S.data = d; S.err = ''; S.at = new Date().toISOString();
+    /* si apre sull'andata; sul rientro solo il giorno dopo o quando sono saliti quasi tutti da almeno 3 ore */
+    if (!S.leg) { const tot = d.pax.reduce((a, p) => a + p.posti, 0), on = d.pax.filter(p => p.on).reduce((a, p) => a + p.posti, 0), last = d.pax.map(p => p.at).filter(Boolean).sort().pop();
+      const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Rome' }).format(new Date());
+      S.leg = today > d.trip.data || (tot && on >= tot * 0.9 && last && Date.now() - new Date(last) > 3 * 3600e3) ? 'rientro' : 'andata'; }
+  } catch (e) { S.err = e.message; S.why = e.why; if (!quiet || !S.data) draw(); if (S.data && !quiet) toast(e.message, true); return; }
+  if (!document.activeElement || document.activeElement.id !== 'q') draw();
+}
+async function toggle(id) {
+  const p = S.data && S.data.pax.find(x => x.id === id); if (!p || S.busy.has(id)) return;
+  const leg = S.leg === 'rientro' ? 'rientro' : 'checkin', was = leg === 'rientro' ? p.back : p.on, now = new Date().toISOString();
+  if (leg === 'rientro') Object.assign(p, { back: !was, back_at: !was ? now : null }); else Object.assign(p, { on: !was, at: !was ? now : null });
+  S.busy.add(id); draw();
+  try { const r = await call({ action: leg, id, on: !was }); if (leg === 'checkin' && r.at) p.at = r.at; }
+  catch (e) { if (leg === 'rientro') Object.assign(p, { back: was }); else Object.assign(p, { on: was }); toast(e.message.includes('fetch') ? 'Nessuna connessione: riprova.' : e.message, true); }
+  S.busy.delete(id); draw();
+}
+app.addEventListener('click', e => {
+  const b = e.target.closest('[data-id]'); if (b) { toggle(b.dataset.id); return; }
+  const l = e.target.closest('[data-leg]'); if (l) { S.leg = l.dataset.leg; draw(); window.scrollTo(0, 0); return; }
+  if (e.target.closest('[data-reload]')) { toast('Aggiorno…'); load(false); }
+});
+load(false);
+setInterval(() => { if (document.visibilityState === 'visible' && !S.busy.size && S.data) load(true); }, 20000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.data) load(true); });
+</script>
+</body>
+</html>

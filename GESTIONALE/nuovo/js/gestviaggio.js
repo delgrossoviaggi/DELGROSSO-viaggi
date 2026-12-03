@@ -3,7 +3,7 @@
    Stesse funzioni del gestionale attuale: dg_save_trip_v14, dg_set_trip_online_state, dg_open_trip_bis_v1,
    dg_reseat_bookings_multibus_v2, dg_reserve_company_seats, dg_trip_closure_preview_v1, dg_close_trip_v1,
    dg26_annulla_viaggio_e_prenotazioni_v1. */
-import { S, tripById, tripName, tripStats, busGroup, busNo, bookingsOf, nameOf, seatsOf, layoutFor, seatId, seatUsable, seatOwner, isOnline, isSoldOut, isClosed, splitStops } from './data.js';
+import { S, tripById, tripName, tripStats, busGroup, busNo, bookingsOf, nameOf, seatsOf, layoutFor, seatId, seatUsable, seatOwner, isOnline, isSoldOut, isClosed, splitStops, needsBus, paceWords } from './data.js';
 import { API, rpc, patch, upload } from './api.js';
 import { esc, eur, num, r2, today, uuid, plural, dateShort, titleCase, hhmm } from './util.js';
 import { ic, sheet, closeSheet, toast } from './ui.js';
@@ -15,13 +15,14 @@ async function busy(el, label, fn) { if (el) { el.disabled = true; el.dataset.t 
 
 /* pulsanti nella scheda del viaggio */
 export function manageCard(t) {
-  const g = busGroup(t), closed = isClosed(t), on = isOnline(t), so = isSoldOut(t);
+  const g = busGroup(t), closed = isClosed(t), on = isOnline(t), so = isSoldOut(t), hot = needsBus(g);
   return `<section class="card gv"><div class="sec-row"><h3>Gestione del viaggio</h3><span class="chip ${closed ? '' : on ? (so ? 'part' : 'ok') : 'none'}">${closed ? 'chiuso' : on ? (so ? 'sul sito, sold out' : 'sul sito') : 'non sul sito'}</span></div>
+    ${hot && !closed ? `<p class="note hot-n">${ic('bus')} <span><b>Conviene aprire il bus ${hot.next}.</b> ${esc(paceWords(hot).charAt(0).toUpperCase() + paceWords(hot).slice(1))}.</span></p>` : ''}
     ${closed ? '<p class="muted">Il viaggio è chiuso: il riepilogo è salvato e i posti non si cambiano più.</p>' : `<div class="manage-grid">
       <button class="mg" data-act="gvEdit">${ic('edit')}<span>Modifica viaggio e fermate</span></button>
       <button class="mg" data-act="gvSite">${ic('globe')}<span>Sul sito</span></button>
       <button class="mg" data-act="gvPoster">${ic('doc')}<span>Locandina sul sito</span></button>
-      <button class="mg" data-act="gvBis">${ic('bus')}<span>Apri il bus ${g.length + 1} (BIS)</span></button>
+      <button class="mg${hot ? ' hot' : ''}" data-act="gvBis">${ic('bus')}<span>Apri il bus ${g.length + 1} (BIS)</span></button>
       ${g.length > 1 ? `<button class="mg" data-act="gvMulti">${ic('swap')}<span>Sposta passeggeri su un altro bus</span></button>` : ''}
       <button class="mg" data-act="gvReserve">${ic('seat')}<span>Posti DELGROSSO</span></button>
       <button class="mg" data-act="gvClose">${ic('check')}<span>Chiudi il viaggio</span></button>
