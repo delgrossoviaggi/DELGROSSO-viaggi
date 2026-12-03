@@ -109,7 +109,7 @@ export function stopsOf(t) {
   return String(t.luogo_partenza || '').split(/\s*[|]\s*|\s+-\s*|\s*-\s+/).map(x => x.trim()).filter(Boolean).map(n => ({ nome: titleCase(n), orario: null, luogo: '' }));
 }
 export function busName(t) {
-  if (t.autobus_id) { const f = S.fleet.find(x => x.id === t.autobus_id); return f ? (f.titolo || [f.marca, f.modello].filter(Boolean).join(' ')) : 'Bus della flotta'; }
+  if (t.autobus_id) { const f = S.fleet.find(x => x.id === t.autobus_id); return f ? titleCase(f.titolo || [f.marca, f.modello].filter(Boolean).join(' ')) : 'Bus della flotta'; }
   const ex = S.extLayouts.find(x => x.viaggio_id === t.id);
   return ex ? 'Bus esterno ' + num(ex.posti_totali || t.posti_totali) + ' posti' : '';
 }

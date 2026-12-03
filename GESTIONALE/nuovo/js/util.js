@@ -12,7 +12,8 @@ export const addDays = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.s
 export const daysBetween = (a, b) => Math.round((new Date(b + 'T12:00:00Z') - new Date(a + 'T12:00:00Z')) / 864e5);
 const D = iso => new Date(String(iso).slice(0, 10) + 'T12:00:00Z');
 export const dateShort = iso => iso ? D(iso).toLocaleDateString('it-IT', { timeZone: 'UTC', weekday: 'short', day: '2-digit', month: '2-digit' }) : '';
-export const dateLong = iso => iso ? D(iso).toLocaleDateString('it-IT', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' }) : '';
+export const cap = s => String(s || '').charAt(0).toUpperCase() + String(s || '').slice(1);
+export const dateLong = iso => iso ? cap(D(iso).toLocaleDateString('it-IT', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' })) : '';
 export const dateParts = iso => { const d = D(iso); return { d: d.getUTCDate(), m: d.toLocaleDateString('it-IT', { timeZone: 'UTC', month: 'short' }).replace('.', ''), w: d.toLocaleDateString('it-IT', { timeZone: 'UTC', weekday: 'long' }), y: d.getUTCFullYear() }; };
 export const monthLabel = iso => D(iso).toLocaleDateString('it-IT', { timeZone: 'UTC', month: 'long', year: 'numeric' });
 export const hhmm = v => { const s = String(v || '').slice(0, 5); return s && s !== '00:00' ? s.replace(/^0(?=\d)/, '') : ''; };

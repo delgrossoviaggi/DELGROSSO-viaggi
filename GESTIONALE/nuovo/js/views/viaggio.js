@@ -4,26 +4,34 @@ import { S, tripById, busGroup, groupStats, tripStats, tripName, stopsOf, isOnli
   bookingsOf, nameOf, seatsOf, payState, residuo, accontoScaduto, layoutFor, seatId, seatUsable, seatOwner } from '../data.js';
 import { esc, eur, num, fold, dateLong, hhmm, plural, waNumber, telHref, whenIt, phoneDigits } from '../util.js';
 import { ic, empty, sheet } from '../ui.js';
+import { swoosh, routeLine, firstTime, stateOf, busTabs } from '../components.js';
 
 const V = { id: '', q: '', f: 'tutti', tab: 'passeggeri' };
 const FILTERS = [['tutti', 'Tutti'], ['dapagare', 'Devono pagare'], ['acconto', 'Con acconto'], ['pagati', 'Pagati'], ['scaduti', 'Acconto scaduto']];
 
 function header(t, group) {
-  const gs = groupStats(group), stops = stopsOf(t), first = stops.find(s => s.orario) || stops[0];
-  const time = hhmm(first && first.orario) || hhmm(t.ora_partenza);
-  const state = isClosed(t) ? ['', 'Chiuso'] : isSoldOut(t) ? ['full', 'Sold out'] : isOnline(t) ? ['on', 'In vendita sul sito'] : ['off', 'Non sul sito'];
-  return `<header class="trip-head">
-    <a class="back" href="#/viaggi">${ic('back')} Viaggi</a>
-    <h1>${esc(tripName(t))}</h1>
-    <p class="trip-when">${esc(dateLong(t.data_partenza))}${time ? ' · partenza ' + esc(time) : ''}${t.prezzo ? ' · ' + eur(t.prezzo) + ' a persona' : ''}</p>
-    <div class="trip-chips"><span class="chip ${state[0]}">${esc(state[1])}</span>${hasBus(t) ? `<span class="chip">${esc(busName(t))}</span>` : '<span class="chip warn">Bus da assegnare</span>'}</div>
-    ${group.length > 1 ? `<div class="seg buses" role="group" aria-label="Autobus">${group.map(b => { const s = tripStats(b); return `<a class="${b.id === t.id ? 'on' : ''}" aria-current="${b.id === t.id}" href="#/viaggio/${b.id}?tab=${V.tab}">Bus ${busNo(b)} <small>${s.pax}/${s.cap}</small></a>`; }).join('')}</div>` : ''}
-    <div class="facts small">
-      <div><span>Passeggeri${group.length > 1 ? ' (tutti i bus)' : ''}</span><b>${gs.pax}<i>/${gs.cap}</i></b></div>
-      <div><span>Incassato</span><b>${eur(gs.paid)}</b></div>
-      <div><span>Da incassare</span><b class="${gs.res > 0 ? 'due' : ''}">${eur(gs.res)}</b></div>
+  const gs = groupStats(group), time = firstTime(t), s = stateOf([t]);
+  return `<header class="trip-hero">
+    ${swoosh()}
+    <div class="trip-hero-in">
+      <a class="back" href="#/viaggi">${ic('back')} Viaggi</a>
+      <div class="trip-hero-top">
+        <div>
+          <p class="trip-when">${esc(dateLong(t.data_partenza))}</p>
+          <h1>${esc(tripName(t))}</h1>
+        </div>
+        <div class="trip-hero-time">${time ? `<small>partenza</small><b>${esc(time)}</b>` : ''}</div>
+      </div>
+      <div class="trip-chips"><span class="pill ${s.k}">${esc(s.t)}</span>${hasBus(t) ? `<span class="pill ghost">${ic('bus')} ${esc(busName(t))}</span>` : '<span class="pill warn">Bus da assegnare</span>'}${t.prezzo ? `<span class="pill ghost">${eur(t.prezzo)} a persona</span>` : ''}</div>
+      ${routeLine(t)}
     </div>
-  </header>`;
+  </header>
+  ${busTabs(group, t, V.tab)}
+  <div class="facts">
+    <div><small>Passeggeri${group.length > 1 ? ' (tutti i bus)' : ''}</small><b>${gs.pax}<i>/${gs.cap}</i></b></div>
+    <div><small>Incassato</small><b>${eur(gs.paid)}</b></div>
+    <div><small>Da incassare</small><b class="${gs.res > 0 ? 'due' : ''}">${eur(gs.res)}</b></div>
+  </div>`;
 }
 
 function matches(b) {
@@ -52,8 +60,8 @@ function passengers(t) {
   }
   const row = b => { const ps = payState(b), seats = seatsOf(b), late = accontoScaduto(b);
     return `<button class="pax" data-act="booking" data-id="${b.id}">
-      <span class="pax-seats" aria-label="Posti">${seats.length ? esc(seats.join(' ')) : num(b.posti)}</span>
-      <span class="pax-who"><b>${esc(nameOf(b))}</b><small>${plural(num(b.posti), 'persona', 'persone')}${b.note ? ' · ' + esc(String(b.note).slice(0, 60)) : ''}</small></span>
+      <span class="pax-seats" aria-label="Posti ${esc(seats.join(', '))}">${seats.length ? esc(seats.slice(0, 4).join(' ')) + (seats.length > 4 ? ` <i>+${seats.length - 4}</i>` : '') : num(b.posti)}</span>
+      <span class="pax-who"><b>${esc(nameOf(b))}</b><small>${plural(num(b.posti), 'persona', 'persone')}</small>${b.note ? `<small class="pax-note">${esc(String(b.note).slice(0, 70))}</small>` : ''}</span>
       <span class="pax-pay"><span class="chip ${ps.k}">${esc(late ? 'Acconto scaduto' : ps.t)}</span>${residuo(b) > 0 && !b.riserva_aziendale ? `<small>${eur(residuo(b))}</small>` : ''}</span>
     </button>`; };
   const counts = Object.fromEntries(FILTERS.map(([k]) => { const f = V.f; V.f = k; const q = V.q; V.q = ''; const n = all.filter(matches).length; V.f = f; V.q = q; return [k, n]; }));
@@ -71,7 +79,7 @@ const titleOr = s => String(s || 'Fermata non indicata').trim().replace(/\s+/g, 
 function seatMap(t) {
   const rows = layoutFor(t), cols = Math.max(...rows.map(r => (r.cells || []).length), 1);
   return `<div class="map-legend"><span><i class="lg free"></i>Libero</span><span><i class="lg busy"></i>Occupato</span><span><i class="lg res"></i>Posti DELGROSSO</span></div>
-  <div class="seatmap" style="--cols:${cols}"><div class="front">Autista · fronte bus</div>${rows.map(r => `<div class="seatrow">${(r.cells || []).map(c => {
+  <div class="seatmap" style="--cols:${cols}"><div class="front"><span class="wheel" aria-hidden="true"></span><span>Autista</span></div>${rows.map(r => `<div class="seatrow">${(r.cells || []).map(c => {
     if (c.type !== 'seat') return `<span class="cell ${c.type === 'door' ? 'door' : 'gap'}">${c.type === 'door' ? 'porta' : ''}</span>`;
     const id = seatId(c), o = seatOwner(t, id);
     if (o) return `<button class="cell seat busy${o.riserva_aziendale ? ' res' : ''}" data-act="booking" data-id="${o.id}" title="${esc(nameOf(o))}" aria-label="Posto ${esc(id)}: ${esc(nameOf(o))}">${esc(id)}</button>`;
@@ -81,12 +89,12 @@ function seatMap(t) {
 
 function info(t) {
   const stops = stopsOf(t);
-  return `<section class="card"><h3>Fermate e orari</h3>${stops.length ? `<ol class="stops">${stops.map(s => `<li><b>${esc(s.nome)}</b><span>${s.orario ? 'ore ' + esc(hhmm(s.orario)) : 'orario da inserire'}${s.luogo ? ' · ' + esc(s.luogo) : ''}</span></li>`).join('')}</ol>` : '<p class="muted">Nessuna fermata inserita.</p>'}</section>
+  return `<section class="card"><h3>Fermate e orari</h3>${stops.length ? routeLine(t).replace('class="route"', 'class="route vertical"') : '<p class="muted">Nessuna fermata inserita.</p>'}</section>
   <section class="card"><h3>Dati del viaggio</h3><dl class="kv">
     <dt>Prezzo</dt><dd>${t.prezzo ? eur(t.prezzo) + ' a persona' : '—'}</dd>
     <dt>Posti</dt><dd>${num(t.posti_totali)}</dd>
     <dt>Autobus</dt><dd>${hasBus(t) ? esc(busName(t)) : 'da assegnare'}</dd>
-    <dt>Sul sito</dt><dd>${isOnline(t) ? 'sì' : 'no'}${isSoldOut(t) ? ' · sold out' : ''}</dd>
+    <dt>Sul sito</dt><dd>${isOnline(t) ? 'sì' : 'no'}${isSoldOut(t) ? ', sold out' : ''}</dd>
     ${t.minimo_partecipanti ? `<dt>Minimo partecipanti</dt><dd>${num(t.minimo_partecipanti)}</dd>` : ''}
   </dl></section>
   ${t.descrizione ? `<section class="card"><h3>Descrizione sul sito</h3><div class="desc">${esc(t.descrizione).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>')}</div></section>` : ''}`;
@@ -112,11 +120,12 @@ function bookingSheet(id) {
   const b = S.bookings.find(x => x.id === id); if (!b) return;
   const t = tripById(b.viaggio_id), ps = payState(b), wa = waNumber(b.telefono), late = accontoScaduto(b);
   sheet(`<div class="bk">
-    <p class="bk-trip">${esc(t ? tripName(t) + ' · ' + dateLong(t.data_partenza) + (busGroup(t).length > 1 ? ' · bus ' + busNo(t) : '') : '')}</p>
+    ${t ? `<p class="bk-trip"><b>${esc(tripName(t))}</b><span>${esc(dateLong(t.data_partenza))}</span>${busGroup(t).length > 1 ? `<span>bus ${busNo(t)}</span>` : ''}</p>` : ''}
     <div class="bk-money"><div><span>Totale</span><b>${eur(b.totale)}</b></div><div><span>Pagato</span><b>${eur(b.pagato)}</b></div><div><span>Resta</span><b class="${residuo(b) > 0 ? 'due' : ''}">${eur(residuo(b))}</b></div></div>
     <p><span class="chip ${ps.k}">${esc(late ? 'Acconto scaduto da ' + late + ' giorni' : ps.t)}</span></p>
     <dl class="kv">
-      <dt>Posti</dt><dd>${esc(seatsOf(b).join(', ') || '—')} · ${plural(num(b.posti), 'persona', 'persone')}</dd>
+      <dt>Persone</dt><dd>${num(b.posti)}</dd>
+      <dt>Posti</dt><dd>${esc(seatsOf(b).join(', ') || '—')}</dd>
       <dt>Fermata</dt><dd>${esc(b.fermata_partenza || '—')}</dd>
       <dt>Telefono</dt><dd>${esc(b.telefono || '—')}</dd>
       ${b.email ? `<dt>Email</dt><dd>${esc(b.email)}</dd>` : ''}

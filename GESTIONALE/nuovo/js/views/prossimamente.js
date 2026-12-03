@@ -11,7 +11,7 @@ const PLAN = {
 export function render(params, ctx) {
   const k = ctx.route, p = PLAN[k] || PLAN.altro;
   return `<div class="page soon">
-    <header class="page-head"><h1>${esc(p.title)}</h1><p>In costruzione · ${esc(p.phase)}</p></header>
+    <header class="page-head"><h1>${esc(p.title)}</h1><p>Arriva con la ${esc(p.phase.toLowerCase())}</p></header>
     <section class="card"><h3>Cosa troverai qui</h3><ul class="soon-list">${p.items.map(i => `<li>${ic('check')}<span>${esc(i)}</span></li>`).join('')}</ul></section>
     <section class="card quiet"><p>Fino ad allora queste operazioni si fanno dal gestionale attuale, sugli stessi dati.</p>
     <div class="row2"><a class="btn ghost" href="../semplice/index.html">${ic('old')} Gestionale semplice</a><a class="btn ghost" href="../index.html">${ic('old')} Versione web</a></div></section>
