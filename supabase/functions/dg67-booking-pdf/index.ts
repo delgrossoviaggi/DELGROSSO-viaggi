@@ -96,7 +96,8 @@ export async function passengersPdf(v,bookings,seats,bus,flags=new Map()){
  const reg=await doc.embedFont(StandardFonts.Helvetica),bold=await doc.embedFont(StandardFonts.HelveticaBold);
  doc.setTitle("Lista passeggeri "+tripName(v)+" "+date(v.data_partenza));doc.setAuthor("DELGROSSO VIAGGI & LIMOUSINE BUS");
  const byB={};for(const s of seats||[])(byB[s.prenotazione_id]=byB[s.prenotazione_id]||[]).push(s);
- const groups={};for(const b of bookings.slice().sort((a,c)=>clean(a.cliente_nome||a.cliente).localeCompare(clean(c.cliente_nome||c.cliente),"it"))){const f=clean(b.fermata_partenza).toUpperCase()||"Fermata non indicata";(groups[f]=groups[f]||[]).push(b)}
+ // stessa fermata scritta in modi diversi («San Nicandro G.co» e «SAN NICANDRO GARGANICO») = un gruppo solo
+ const groups={},label={};for(const b of bookings.slice().sort((a,c)=>clean(a.cliente_nome||a.cliente).localeCompare(clean(c.cliente_nome||c.cliente),"it"))){const k=norm(b.fermata_partenza)||"~";if(!label[k])label[k]=clean(b.fermata_partenza).toUpperCase().replace(/\bG\.?\s*CO\b/,"GARGANICO")||"Fermata non indicata";const f=label[k];(groups[f]=groups[f]||[]).push(b)}
  const pax=bookings.reduce((a,b)=>a+N(b.posti),0),due=bookings.reduce((a,b)=>a+Math.max(0,N(b.totale)-N(b.pagato)),0);
  const cols=[["Nome",42,165],["Telefono",210,92],["Pers.",305,34],["Posti",342,120],["Da incassare",0,0],["Salito",0,0]];
  let page=doc.addPage([595.28,841.89]),W=page.getWidth();
@@ -122,7 +123,7 @@ export async function passengersPdf(v,bookings,seats,bus,flags=new Map()){
   page.drawText(stop.toUpperCase()+"  ("+n+")",{x:42,y,size:9,font:bold,color:NAVY});y-=6;page.drawRectangle({x:42,y,width:40,height:2,color:GOLD});y-=14;
   for(const b of list){
    const fl=flags.get(b.id),ftxt=fl?wrap(fl.level==="alert"?bold:reg,7.8,(fl.level==="alert"?"DA CONTROLLARE - nota: ":"Nota fermata: ")+fl.note,W-140).slice(0,3):[];
-   const s=seatList(byB[b.id],b),sl=wrap(reg,8.6,s||"-",116),nl=wrap(bold,8.8,b.cliente_nome||b.cliente||"Cliente",160),h0=Math.max(sl.length,nl.length)*11,h=h0+8+ftxt.length*10+(ftxt.length?2:0);
+   const s=seatList(byB[b.id],b),sl=wrap(reg,8.6,(s||"-").replace(/,\s*/g,", "),68),nl=wrap(bold,8.8,b.cliente_nome||b.cliente||"Cliente",160),h0=Math.max(sl.length,nl.length)*11,h=h0+8+ftxt.length*10+(ftxt.length?2:0);
    if(y-h<80)await newPage();
    ftxt.forEach((l,i)=>page.drawText(l,{x:58,y:y-h0-1-i*10,size:7.8,font:fl.level==="alert"?bold:reg,color:fl.level==="alert"?ORANGE:AMBER}));
    nl.forEach((l,i)=>page.drawText(l,{x:46,y:y-i*11,size:8.8,font:bold,color:INK}));
