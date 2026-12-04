@@ -102,6 +102,12 @@ export const patch = (table, filter, row) => raw('/rest/v1/' + table + '?' + new
 export const post = (table, row, prefer = 'return=representation') => raw('/rest/v1/' + table, { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: prefer }, body: JSON.stringify(row) });
 export const del = (table, filter) => raw('/rest/v1/' + table + '?' + new URLSearchParams(filter).toString(), { method: 'DELETE', headers: { Prefer: 'return=representation' } });
 /* file nello storage (foto degli scontrini) */
+/* indirizzo temporaneo (10 minuti) per aprire un file privato dello storage */
+export async function signed(bucket, path, sec = 600) {
+  const r = await raw('/storage/v1/object/sign/' + bucket + '/' + String(path).split('/').map(encodeURIComponent).join('/'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ expiresIn: sec }) });
+  const u = r && (r.signedURL || r.signedUrl); if (!u) throw new Error('File non disponibile.');
+  return API + '/storage/v1' + (u.startsWith('/') ? u : '/' + u);
+}
 export const upload = (bucket, path, file) => raw('/storage/v1/object/' + bucket + '/' + path.split('/').map(encodeURIComponent).join('/'), { method: 'POST', headers: { 'Content-Type': file.type || 'application/octet-stream', 'x-upsert': 'false' }, body: file, timeout: 90000 });
 /* funzioni del server (PDF con il logo ufficiale) */
 export const fn = (name, body) => raw('/functions/v1/' + name, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}), timeout: 45000 });

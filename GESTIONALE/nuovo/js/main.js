@@ -18,9 +18,14 @@ import * as contabilita from './views/contabilita.js';
 import * as whatsapp from './views/whatsapp.js';
 import * as notifiche from './views/notifiche.js';
 import * as agenda from './views/agenda.js';
+import * as operativo from './views/operativo.js';
+import * as documenti from './views/documenti.js';
+import * as controllo from './views/controllo.js';
+import * as backup from './views/backup.js';
+import * as sistema from './views/sistema.js';
 import { openSearch } from './cerca.js';
 
-const ROUTES = { oggi, viaggi, viaggio, clienti, soldi, altro, menu, prenotazioni, pagamenti, contabilita, whatsapp, notifiche, agenda };
+const ROUTES = { oggi, viaggi, viaggio, clienti, soldi, altro, menu, prenotazioni, pagamenti, contabilita, whatsapp, notifiche, agenda, operativo, documenti, controllo, backup, impostazioni: sistema, centropro: sistema };
 /* aspetto: si prova dal menu dell'operatore, resta salvato su questo telefono o computer */
 const TEMI = [['viva', 'Livrea viva'], ['livrea', 'Livrea'], ['chiara', 'Chiara'], ['scura', 'Scura'], ['foto', 'Foto']];
 const tema = () => document.documentElement.dataset.tema || 'viva';
@@ -46,7 +51,7 @@ function parseHash() {
   return { route, params };
 }
 /* le pagine aperte dal Menu tengono acceso «Menu» */
-const navKey = r => (r === 'viaggio' ? 'viaggi' : ['altro', 'prenotazioni', 'pagamenti', 'contabilita', 'whatsapp', 'notifiche', 'agenda'].includes(r) ? 'menu' : r);
+const navKey = r => (r === 'viaggio' ? 'viaggi' : ['altro', 'prenotazioni', 'pagamenti', 'contabilita', 'whatsapp', 'notifiche', 'agenda', 'operativo', 'documenti', 'controllo', 'backup', 'impostazioni', 'centropro'].includes(r) ? 'menu' : r);
 
 const ctx = {
   route: 'oggi', params: {},

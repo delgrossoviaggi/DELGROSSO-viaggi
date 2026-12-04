@@ -30,7 +30,7 @@ const GROUPS = [
     ['Caricamento viaggi', 'plus', 'fn:nuovoViaggio', 'Viaggi, Nuovo viaggio'],
     ['Liste prenotati PDF', 'doc', 'trip:imbarco', 'Scegli il viaggio, poi Lista in PDF'],
     ['Gestione posti BUS / BIS', 'bus', 'trip:piantina', 'Scegli il viaggio, poi Bus 1 / Bus 2'],
-    ['Operativo', 'grid', 'web:operativo', '']
+    ['Operativo', 'grid', '#/operativo', 'Check-in, viaggi, attività, scadenze e noleggi']
   ]],
   ['vendite', 'Clienti e vendite', [
     ['Noleggi', 'bus', '#/altro?tab=noleggi', 'Noleggi'],
@@ -55,17 +55,17 @@ const GROUPS = [
   ['documenti', 'Documenti, agenda e report', [
     ['Agenda completa', 'today', '#/agenda?tutto=1', 'Tutto, anche le cose già fatte'],
     ['Ricevute e documenti', 'doc', '#/pagamenti', 'Pagamenti, tocca Ricevuta'],
-    ['Documenti', 'doc', 'web:documenti', ''],
-    ['Controllo', 'check', 'web:statistiche', ''],
+    ['Documenti', 'doc', '#/documenti', 'Ricevute, conferme, preventivi e archivio'],
+    ['Controllo', 'check', '#/controllo', 'Riepilogo delle gite e controlli sui dati'],
     ['Agenda', 'today', '#/agenda', 'Viaggi, noleggi, scadenze e attività'],
-    ['Backup e esportazione', 'down', 'web:backup', '']
+    ['Backup e esportazione', 'down', '#/backup', 'CSV per Excel e copia di sicurezza']
   ]],
   ['mezzi', 'Mezzi', [
-    ['Gestione flotta', 'bus', '#/altro?tab=bus', 'Bus e scadenze']
+    ['Gestione flotta', 'bus', '#/altro?tab=bus', 'Mezzi, scadenze, rifornimenti e manutenzioni']
   ]],
   ['sistema', 'Sistema', [
-    ['Impostazioni', 'grid', 'web:impostazioni', ''],
-    ['Centro Pro', 'grid', 'web:pro', '']
+    ['Impostazioni', 'grid', '#/impostazioni', 'Accesso, collegamento, aspetto, telefono'],
+    ['Centro Pro', 'grid', '#/centropro', 'Incassi, redditività, clienti migliori e bus']
   ]],
   ['nuovo', 'In più nel gestionale nuovo', [
     ['Prenota da un messaggio WhatsApp', 'chat', 'fn:daMsg', 'Incolli il messaggio del cliente'],
