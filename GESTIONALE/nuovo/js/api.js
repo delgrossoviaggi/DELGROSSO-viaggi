@@ -9,7 +9,7 @@ const STORE = 'dg-nuovo-session';
 
 let session = null;
 let refreshing = null;
-export const auth = { me: null, operators: [], onExpired: () => {} };
+export const auth = { me: null, operators: [], all: [], onExpired: () => {} };
 
 function save(s) {
   session = { ...s, expires_at: s.expires_at || Math.floor(Date.now() / 1000) + num(s.expires_in || 3600) };
@@ -22,9 +22,14 @@ const WEB_KEY = 'dg_auth';
 function mirrorToWeb() {
   try { const w = JSON.parse(sessionStorage.getItem(WEB_KEY) || 'null'); if (session && w && w.user && session.user && w.user.id === session.user.id) sessionStorage.setItem(WEB_KEY, JSON.stringify(session)); } catch {}
 }
-export function toWeb() {
-  try { if (session && session.access_token && session.refresh_token && session.user && session.user.id) { sessionStorage.setItem(WEB_KEY, JSON.stringify(session)); sessionStorage.setItem('dg_login', '1'); } } catch {}
-  location.href = new URL('../index.html', location.href).href;
+/* passa alla versione web; target = pagina della versione web da aprire subito (es. 'economia', 'suite:piantine') */
+export async function toWeb(target = '') {
+  try { await ensureToken(900); } catch {}
+  try {
+    if (session && session.access_token && session.refresh_token && session.user && session.user.id) { sessionStorage.setItem(WEB_KEY, JSON.stringify(session)); sessionStorage.setItem('dg_login', '1'); }
+    if (target) sessionStorage.setItem('dg_open', target); else sessionStorage.removeItem('dg_open');
+  } catch {}
+  location.href = new URL('../index.html' + (/^[a-z0-9-]+$/.test(target) ? '#' + target : ''), location.href).href;
 }
 export function logout() {
   session = null; auth.me = null;
@@ -71,9 +76,9 @@ async function raw(path, opt = {}, withAuth = true) {
   return data;
 }
 
-async function ensureToken() {
+async function ensureToken(margin = 90) {
   if (!session || !session.refresh_token) throw new Error('Accesso richiesto.');
-  if (num(session.expires_at) * 1000 > Date.now() + 90000) return;
+  if (num(session.expires_at) * 1000 > Date.now() + margin * 1000) return;
   if (refreshing) return refreshing;
   refreshing = (async () => {
     const next = await raw('/auth/v1/token?grant_type=refresh_token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: session.refresh_token }) }, false);
@@ -97,6 +102,12 @@ export const patch = (table, filter, row) => raw('/rest/v1/' + table + '?' + new
 export const post = (table, row, prefer = 'return=representation') => raw('/rest/v1/' + table, { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: prefer }, body: JSON.stringify(row) });
 export const del = (table, filter) => raw('/rest/v1/' + table + '?' + new URLSearchParams(filter).toString(), { method: 'DELETE', headers: { Prefer: 'return=representation' } });
 /* file nello storage (foto degli scontrini) */
+/* indirizzo temporaneo (10 minuti) per aprire un file privato dello storage */
+export async function signed(bucket, path, sec = 600) {
+  const r = await raw('/storage/v1/object/sign/' + bucket + '/' + String(path).split('/').map(encodeURIComponent).join('/'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ expiresIn: sec }) });
+  const u = r && (r.signedURL || r.signedUrl); if (!u) throw new Error('File non disponibile.');
+  return API + '/storage/v1' + (u.startsWith('/') ? u : '/' + u);
+}
 export const upload = (bucket, path, file) => raw('/storage/v1/object/' + bucket + '/' + path.split('/').map(encodeURIComponent).join('/'), { method: 'POST', headers: { 'Content-Type': file.type || 'application/octet-stream', 'x-upsert': 'false' }, body: file, timeout: 90000 });
 /* funzioni del server (PDF con il logo ufficiale) */
 export const fn = (name, body) => raw('/functions/v1/' + name, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}), timeout: 45000 });
@@ -116,5 +127,6 @@ export async function authorize() {
   const uid = session.user && session.user.id;
   auth.me = (rows || []).find(o => o.user_id === uid && o.attivo === true) || null;
   if (!auth.me) throw new Error('Operatore non attivo.');
+  auth.all = rows || [];
   auth.operators = (rows || []).filter(o => o.attivo === true);
 }

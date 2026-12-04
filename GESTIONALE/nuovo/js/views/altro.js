@@ -6,6 +6,7 @@ import { post, patch, upload } from '../api.js';
 import { esc, today, addDays, daysBetween, dateShort, titleCase, plural } from '../util.js';
 import { ic, sheet, closeSheet, toast, empty } from '../ui.js';
 import { photoUrl, photoTag } from '../livrea.js';
+import { F, loadFleetLog, lastOf, fleetActions } from '../flotta.js';
 import { sharedActions } from '../prenota.js';
 import { L, loadLavori, noleggiTab, preventiviTab, lavoriActions } from '../lavori.js';
 const V = { tab: 'bus' };
@@ -29,27 +30,29 @@ export const dueSoon = () => S.scad.filter(x => x.data <= addDays(today(), 30));
 export function render(params, ctx) {
   if (params && params.tab && TABS.some(t => t[0] === params.tab) && V.hash !== location.hash) { V.hash = location.hash; V.tab = params.tab; }
   const nav = `<nav class="tabs" role="tablist">${TABS.map(([k, l]) => `<button role="tab" aria-selected="${V.tab === k}" class="${V.tab === k ? 'on' : ''}" data-act="aTab" data-v="${k}">${l}</button>`).join('')}</nav>`;
-  if (V.tab === 'calendario') { if (!CAL.mezzi) loadCal(ctx); return `<div class="page altro"><header class="page-head"><h1>Altro</h1><p>Bus, noleggi e preventivi</p></header>${nav}<div class="tab-body">${calTab()}</div></div>`; }
-  if (V.tab === 'calcolatore') return `<div class="page altro"><header class="page-head"><h1>Altro</h1><p>Bus, noleggi e preventivi</p></header>${nav}<div class="tab-body">${calcTab(ctx)}</div></div>`;
+  if (V.tab === 'calendario') { if (!CAL.mezzi) loadCal(ctx); return `<div class="page altro"><a class="back-menu" href="#/menu">${ic('back')} Menu</a><header class="page-head"><h1>Altro</h1><p>Bus, noleggi e preventivi</p></header>${nav}<div class="tab-body">${calTab()}</div></div>`; }
+  if (V.tab === 'calcolatore') return `<div class="page altro"><a class="back-menu" href="#/menu">${ic('back')} Menu</a><header class="page-head"><h1>Altro</h1><p>Bus, noleggi e preventivi</p></header>${nav}<div class="tab-body">${calcTab(ctx)}</div></div>`;
   if (V.tab !== 'bus') {
     let body;
     if (L.error) body = empty('Non disponibile', L.error);
     else if (!L.ren) { loadLavori(ctx); body = '<div class="boot inline"><p>Carico</p></div>'; }
     else body = V.tab === 'noleggi' ? noleggiTab() : preventiviTab();
-    return `<div class="page altro"><header class="page-head"><h1>Altro</h1><p>Bus, noleggi e preventivi</p></header>${nav}<div class="tab-body">${body}</div></div>`;
+    return `<div class="page altro"><a class="back-menu" href="#/menu">${ic('back')} Menu</a><header class="page-head"><h1>Altro</h1><p>Bus, noleggi e preventivi</p></header>${nav}<div class="tab-body">${body}</div></div>`;
   }
+  loadFleetLog(ctx);
   const fleet = S.fleet.slice().sort((a, b) => fleetName(a).localeCompare(fleetName(b), 'it'));
   const soon = dueSoon();
   return `<div class="page altro">
-    <header class="page-head"><h1>Altro</h1><p>Bus, noleggi e preventivi</p></header>${nav}
+    <a class="back-menu" href="#/menu">${ic('back')} Menu</a><header class="page-head"><h1>Altro</h1><p>Bus, noleggi e preventivi</p></header>${nav}
+    <div class="fleet-bar"><button class="btn primary small" data-act="fbNew">${ic('plus')} Nuovo mezzo</button><button class="btn ghost small" data-act="fuNew">Rifornimento</button><button class="btn ghost small" data-act="maNew">Manutenzione</button></div>
     ${soon.length ? `<div class="banner warn-b">${ic('alert')}<span><b>${plural(soon.length, 'scadenza', 'scadenze')} entro 30 giorni</b>: ${soon.slice(0, 3).map(x => esc(x.tipo) + ' ' + esc(fleetName(S.fleet.find(f => f.id === x.flotta_id)))).join(', ')}${soon.length > 3 ? '…' : ''}</span></div>` : ''}
     <div class="bus-grid">${fleet.map(f => { const xs = S.scad.filter(x => x.flotta_id === f.id), ph = photoUrl(f, 640, 360);
       return `<section class="card bus-card">
-        <div class="bc-top">${ph ? photoTag(ph, fleetName(f), 'bc-photo') : `<span class="bc-ph">${ic('bus')}</span>`}<div><h3>${esc(fleetName(f))}</h3><small>${esc(f.targa || 'senza targa')}${f.posti ? ', ' + f.posti + ' posti' : ''}</small></div></div>
+        <div class="bc-top">${ph ? photoTag(ph, fleetName(f), 'bc-photo') : `<span class="bc-ph">${ic('bus')}</span>`}<div><h3>${esc(fleetName(f))}</h3><small>${esc(f.targa || 'senza targa')}${f.posti ? ', ' + f.posti + ' posti' : ''}</small>${lastOf(f.id) ? `<small class="bc-last">${esc(lastOf(f.id))}</small>` : ''}</div><button class="btn ghost small bc-edit" data-act="fbEdit" data-id="${f.id}">${ic('edit')} Dati</button></div>
         ${xs.length ? `<ul class="scad-list">${xs.map(x => { const s = scadState(x); return `<li><button class="scad" ${x.kind === 'doc' ? `data-act="scadEdit" data-id="${x.id}"` : 'disabled'}><span><b>${esc(x.tipo)}</b>${x.note ? `<small>${esc(x.note)}</small>` : ''}</span><span class="chip ${s.k}">${esc(s.t)}</span></button></li>`; }).join('')}</ul>` : '<p class="muted small">Nessuna scadenza segnata.</p>'}
-        <button class="btn ghost small add-scad" data-act="scadNew" data-id="${f.id}">${ic('plus')} Aggiungi scadenza</button>
+        <div class="bc-acts"><button class="btn ghost small add-scad" data-act="scadNew" data-id="${f.id}">${ic('plus')} Aggiungi scadenza</button><button class="btn ghost small" data-act="fuNew" data-id="${f.id}">Rifornimento</button><button class="btn ghost small" data-act="maNew" data-id="${f.id}">Manutenzione</button></div>
       </section>`; }).join('') || empty('Nessun bus nella flotta')}</div>
-    <p class="muted small">Il sito (gite online, sold out, locandine) si gestisce dalla pagina di ogni viaggio, in «Fermate e info». Il gestionale di prima resta disponibile dal menu in alto a destra.</p>
+    <p class="muted small">Il sito (gite online, sold out, locandine) si gestisce dalla pagina di ogni viaggio, in «Fermate e info». Tutte le voci della versione web sono nel Menu.</p>
   </div>`;
 }
 export const title = 'Altro';
@@ -89,6 +92,7 @@ export const actions = {
   ...sharedActions,
   ...lavoriActions,
   ...calcActions,
+  ...fleetActions,
   aTab(el, ctx) { V.tab = el.dataset.v; if (V.tab === 'calendario') { CAL.mezzi = null; loadCal(ctx); } else if (V.tab !== 'bus' && V.tab !== 'calcolatore') loadLavori(null, true).then(() => ctx.render()); ctx.go('#/altro?tab=' + V.tab, { replace: true }); },
   scadNew(el) { D.tipo = 'Assicurazione'; scadSheet(el.dataset.id); },
   scadEdit(el) { const x = S.scad.find(s => s.id === el.dataset.id); if (x) scadSheet(x.flotta_id, x.id); },

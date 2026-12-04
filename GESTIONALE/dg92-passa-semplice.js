@@ -81,3 +81,17 @@ body #dg44-sidebar-menu::after{content:"";display:block!important;flex:0 0 auto;
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();
+
+/* DG92b — dal Menu del gestionale nuovo: apre subito la pagina chiesta (es. «Economia», «Crea / Modifica piantine»).
+ * Il gestionale nuovo mette il nome della pagina in sessionStorage 'dg_open'; qui si apre appena la versione web è entrata. */
+(function(){
+'use strict';
+let target='';try{target=sessionStorage.getItem('dg_open')||'';sessionStorage.removeItem('dg_open')}catch{}
+if(!/^[a-z0-9:-]{2,40}$/.test(target)||target==='dashboard')return;
+let n=0;
+const t=setInterval(()=>{
+  const ready=document.body&&document.body.classList.contains('dg44-authenticated')&&typeof window.dg44Go==='function';
+  if(ready){clearInterval(t);setTimeout(()=>{try{window.dg44Go(target)}catch(e){console.warn('DG92b apertura pagina',e)}},900)}
+  else if(++n>160)clearInterval(t);
+},250);
+})();

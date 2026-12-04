@@ -82,6 +82,7 @@ const badge = c => `${c.gite >= ABITUALE ? '<span class="chip ok">abituale</span
 export function render(params, ctx) {
   if (!D.list && !D.error) { load(ctx); return `<div class="page"><header class="page-head"><h1>Clienti</h1></header><div class="boot inline"><p>Carico i clienti</p></div></div>`; }
   if (D.error) return `<div class="page"><header class="page-head"><h1>Clienti</h1></header>${empty('Clienti non disponibili', D.error)}<button class="btn ghost" data-act="cliReload">${ic('refresh')} Riprova</button></div>`;
+  if (params && params.f && V.fHash !== location.hash) { V.fHash = location.hash; if (['tutti', 'abituali', 'si', 'devono', 'persi', 'paesi'].includes(params.f)) V.f = params.f; }
   if (params && params.k && V.kHash !== location.hash) { V.kHash = location.hash; setTimeout(() => clientSheet(params.k), 0); }
   const all = D.list, list = all.filter(match), ab = all.filter(c => c.gite >= ABITUALE), si = all.filter(c => c.wa === 'si');
   const wa = new Map(all.map(c => [c.k, c.wa])), books = all.flatMap(c => c.books.map(b => ({ ...b, k: c.k })));
