@@ -6,7 +6,8 @@
     if('serviceWorker' in navigator){
       try{
         const regs=await navigator.serviceWorker.getRegistrations();
-        await Promise.all(regs.filter(r=>(r.scope||'').includes('/GESTIONALE/')).map(r=>r.unregister()));
+        // il servizio degli avvisi sul telefono (push-sw.js) resta: non salva pagine
+        await Promise.all(regs.filter(r=>(r.scope||'').includes('/GESTIONALE/')&&!/push-sw\.js/.test((r.active&&r.active.scriptURL)||'')).map(r=>r.unregister()));
       }catch(_){}
     }
     if(window.caches){

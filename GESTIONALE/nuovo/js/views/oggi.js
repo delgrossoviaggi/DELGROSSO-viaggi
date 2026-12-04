@@ -12,9 +12,10 @@ import { dueSoon, scadState, fleetName } from './altro.js';
 import { messageSheet } from '../messaggio.js';
 import { sharedActions } from '../prenota.js';
 import { svincolaActions } from '../svincola.js';
+import { A as AV, ensureChecked, avvisiActions, dismissed, isIOS } from '../avvisi.js';
 
 const dm = x => { const m = String(x || '').match(/^\d{4}-(\d{2})-(\d{2})/); return m ? m[2] + '/' + m[1] : '?'; };
-export function render() {
+export function render(params, ctx) {
   const t0 = today(), hour = Number(new Date().toLocaleTimeString('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit' }));
   const hello = hour < 13 ? 'Buongiorno' : hour < 18 ? 'Buon pomeriggio' : 'Buonasera';
   const future = S.trips.filter(t => t.data_partenza >= t0);
@@ -62,6 +63,12 @@ export function render() {
   if (low.length) todo.push(`<section class="todo warn">
     <header><span class="badge">${ic('people')}</span><div><h3>Gite sotto il numero minimo</h3><p>Mancano iscritti nelle prossime 3 settimane: valuta un annuncio ai clienti.</p></div></header>
     <ul>${low.map(({ g, pax, min }) => item(`#/viaggio/${g.main.id}?tab=passeggeri`, tripName(g.main) + ' ' + dateShort(g.main.data_partenza), [pax + ' iscritti su un minimo di ' + min])).join('')}</ul></section>`);
+  /* avvisi sul telefono: proposta una volta, solo sui telefoni */
+  const phone = isIOS() || /Android/i.test(navigator.userAgent || '');
+  if (phone && ctx && !dismissed()) ensureChecked(ctx);
+  if (phone && !dismissed() && (AV.state === 'spenti' || AV.state === 'home')) todo.push(`<section class="todo av-todo">
+    <header><span class="badge">${ic('alert')}</span><div><h3>Avvisi sul telefono</h3><p>${AV.state === 'home' ? 'Su iPhone arrivano dall’icona sulla schermata Home: in Impostazioni trovi come fare.' : 'Ti arriva una notifica appena qualcuno prenota dal sito, anche con il gestionale chiuso.'}</p></div></header>
+    <div class="todo-acts">${AV.state === 'home' ? `<a class="btn primary small" href="#/impostazioni">Come si fa</a>` : `<button class="btn primary small" data-act="avOn">Attiva gli avvisi</button>`}<button class="btn ghost small" data-act="avNo">Non ora</button></div></section>`);
   /* stesso numero, stessa gita: può essere un doppione */
   const dup = allDoubles(groups);
   if (dup.length) todo.push(`<section class="todo warn">
@@ -121,6 +128,7 @@ function flapBoard(groups) {
 export const actions = {
   ...sharedActions,
   ...svincolaActions,
+  ...avvisiActions,
   daMsg() { messageSheet(); },
   dupOk(el, ctx) { doubleOk(el.dataset.k); ctx.render(); },
   vista(el, ctx) { V.view = el.dataset.v; try { localStorage.setItem('dg-nuovo-vista', V.view); } catch {} ctx.render(); }
