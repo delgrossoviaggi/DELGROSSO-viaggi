@@ -1,11 +1,12 @@
-/* DELGROSSO DG92 — Pulsante «Semplice» nella versione web (27/11/2026)
- * Nell'intestazione (computer, iPhone, Android) e nel menu: passa al gestionale semplice senza rifare l'accesso.
- * L'accesso viene passato al semplice (localStorage 'dg-semplice-session', stesso sito e stessa finestra).
- * Quando la versione web rinnova l'accesso aggiorna anche quello del semplice, così il rinnovo non lo fa scadere.
+/* DELGROSSO DG92 — Pulsante «Gestionale nuovo» nella versione web (aggiornato il 04/12/2026)
+ * Il gestionale definitivo è quello in nuovo/: dall'intestazione e dal menu ci si passa senza rifare l'accesso.
+ * L'accesso viene passato al gestionale nuovo (localStorage 'dg-nuovo-session', stesso sito).
+ * Quando la versione web rinnova l'accesso aggiorna anche quello del gestionale nuovo, così il rinnovo non lo fa scadere.
+ * (Prima portava al gestionale «semplice», che ora apre anche lui il gestionale nuovo.)
  */
 (function(){
 'use strict';
-const STORE='dg-semplice-session';
+const STORE='dg-nuovo-session';
 const ICON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h15l-4-4M20 16H5l4 4"/></svg>';
 const sess=()=>typeof authSession!=='undefined'&&authSession?authSession:null;
 function handoff(){
@@ -14,10 +15,11 @@ function handoff(){
     localStorage.setItem(STORE,JSON.stringify({...s,expires_at:s.expires_at||Math.floor(Date.now()/1000)+Number(s.expires_in||3600)}));
   }}catch{}
 }
-function toSemplice(){handoff();location.href=new URL('semplice/index.html',location.href).href}
+function toSemplice(){handoff();location.href=new URL('nuovo/',location.href).href}
 window.dg92ToSemplice=toSemplice;
+window.dg92ToNuovo=toSemplice;
 
-/* il rinnovo dell'accesso aggiorna anche il semplice, se è lo stesso utente */
+/* il rinnovo dell'accesso aggiorna anche il gestionale nuovo, se è lo stesso utente */
 function mirror(){
   const s=sess();if(!s||!s.user)return;
   try{const t=JSON.parse(localStorage.getItem(STORE)||'null');if(t&&t.user&&t.user.id===s.user.id)localStorage.setItem(STORE,JSON.stringify(s))}catch{}
@@ -26,8 +28,8 @@ const oldRefresh=window.refreshAuth;
 if(typeof oldRefresh==='function')window.refreshAuth=async function(){const ok=await oldRefresh.apply(this,arguments);if(ok)mirror();return ok};
 
 function button(cls){
-  const b=document.createElement('button');b.type='button';b.className=cls;b.setAttribute('aria-label','Passa al gestionale semplice');
-  b.title='Passa al gestionale semplice';b.innerHTML=ICON+'<span class="l-lg">Versione semplice</span><span class="l-sm">Semplice</span>';
+  const b=document.createElement('button');b.type='button';b.className=cls;b.setAttribute('aria-label','Passa al gestionale nuovo');
+  b.title='Passa al gestionale nuovo';b.innerHTML=ICON+'<span class="l-lg">Gestionale nuovo</span><span class="l-sm">Nuovo</span>';
   b.addEventListener('click',toSemplice);return b;
 }
 function place(){
@@ -40,7 +42,7 @@ function place(){
   if(nav){
     let m=document.getElementById('dg92Menu');
     if(!m){m=document.createElement('button');m.type='button';m.id='dg92Menu';m.className='dg44-nav-button dg92-menu';
-      m.innerHTML='<span class="dg44-nav-icon">'+ICON+'</span><span>Passa al gestionale semplice</span>';
+      m.innerHTML='<span class="dg44-nav-icon">'+ICON+'</span><span>Passa al gestionale nuovo</span>';
       m.addEventListener('click',toSemplice)}
     /* sempre in cima al menu: sotto la ricerca, prima di «Uso quotidiano» (mai in fondo, dove la barra in basso la copre) */
     const [parent,ref]=spot(nav,m);

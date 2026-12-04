@@ -1091,3 +1091,6 @@ button.cell{border:0;padding:0}
 .tk-pay small{display:block;font-size:13px;font-weight:600}
 .tk-pay div:last-child{text-align:right}
 .tk-note{text-align:center;margin-top:10px}
+
+.login-alt{display:block;text-align:center;margin-top:14px;color:var(--grigio);font-weight:600;font-size:14.5px}
+.login-alt:hover{color:var(--blu)}

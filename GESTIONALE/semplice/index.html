@@ -1,6 +1,13 @@
 <!doctype html>
 <html lang="it">
 <head>
+<script>/* DELGROSSO 04/12/2026: il gestionale definitivo è quello nuovo. Il semplice lo apre passando l'accesso
+   (stesso utente, senza rifare il login). Per restare qui: semplice/index.html?resta */
+(function(){if(/[?&]resta\b/.test(location.search))return;
+try{var s=JSON.parse(localStorage.getItem('dg-semplice-session')||'null'),n=JSON.parse(localStorage.getItem('dg-nuovo-session')||'null');
+if(s&&s.refresh_token&&s.user&&(!n||!n.refresh_token||(n.user&&n.user.id===s.user.id&&(n.expires_at||0)<(s.expires_at||0))))localStorage.setItem('dg-nuovo-session',JSON.stringify(s));}catch(e){}
+location.replace(new URL('../nuovo/',location.href).href);})();</script>
+
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#092744">
