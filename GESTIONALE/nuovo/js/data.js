@@ -24,13 +24,13 @@ export async function loadAll() {
       ids.length ? get('prenotazioni', { select: BOOK_COLS, viaggio_id: inList, limit: '4000' }) : none,
       ids.length ? get('prenotazione_posti', { select: 'viaggio_id,prenotazione_id,posto', viaggio_id: inList, limit: '8000' }) : none,
       ids.length ? get('viaggi_fermate', { select: 'viaggio_id,nome,orario,punto_incontro,ordine,attiva', viaggio_id: inList }).catch(() => []) : none,
-      ids.length ? get('dg28_trip_layouts', { select: 'viaggio_id,autobus_id,configurazione', viaggio_id: inList }).catch(() => []) : none,
+      ids.length ? get('dg28_trip_layouts', { select: 'viaggio_id,autobus_id,layout_id,configurazione', viaggio_id: inList }).catch(() => []) : none,
       get('dg28_bus_layouts', { select: 'autobus_id,configurazione' }).catch(() => []),
       ids.length ? get('dg3_autobus_esterni_viaggio', { select: 'viaggio_id,posti_totali,configurazione', viaggio_id: inList, attivo: 'eq.true' }).catch(() => []) : none,
       get('flotta', { select: 'id,titolo,marca,modello,posti,targa,attivo,foto_gallery', order: 'titolo.asc' }).catch(() => []),
       ids.length ? get('dg_viaggi_chiusure', { select: 'viaggio_id,chiusa_at', viaggio_id: inList, stato_chiusura: 'eq.CHIUSA' }).catch(() => []) : none,
       rpc('dg_cash_preview_v2', { p_date: today() }).catch(() => null),
-      ids.length ? get('dg_whatsapp_invii', { select: 'tipo,viaggio_id,prenotazione_id,inviato_il,inviato_da', viaggio_id: inList, tipo: 'in.(promemoria,arrivo,sollecito)', order: 'inviato_il.desc', limit: '5000' }).catch(() => []) : none,
+      ids.length ? get('dg_whatsapp_invii', { select: 'tipo,viaggio_id,prenotazione_id,inviato_il,inviato_da', viaggio_id: inList, tipo: 'in.(promemoria,arrivo,sollecito,gita)', order: 'inviato_il.desc', limit: '5000' }).catch(() => []) : none,
       ids.length ? get('lista_attesa', { select: 'id,viaggio_id,nome,cognome,telefono,fermata_partenza,posti,stato,priorita,note,contattato_at,created_at', viaggio_id: inList, stato: 'eq.In attesa', order: 'priorita.desc,created_at.asc' }).catch(() => []) : none,
       ids.length ? get('dg_rientro_appello', { select: 'prenotazione_id,viaggio_id,risalito_at,operatore', viaggio_id: inList }).catch(() => null) : none,
       get('pagamenti', { select: 'id,prenotazione_id,viaggio_id,cliente,importo,tipo,stato,metodo,metodo_pagamento,receipt_number,receipt_professional_path,created_at,data_pagamento,incassato_da,incassato_da_user_id', created_at: 'gte.' + addDays(today(), -1) + 'T00:00:00Z', order: 'created_at.desc', limit: '500' }).catch(() => []),
@@ -72,6 +72,13 @@ export function accontoScaduto(b) {
   if (!active(b) || b.riserva_aziendale || num(b.pagato) > 0 || num(b.totale) <= 0) return 0;
   const d = daysBetween(String(b.created_at).slice(0, 10), today());
   return d > num(b.giorni_acconto || 2) ? d : 0;
+}
+
+/* acconto che scade oggi (0) o domani (1), con la stessa regola dei 2 giorni; -1 se non è in scadenza */
+export function accontoInScadenza(b) {
+  if (!active(b) || b.riserva_aziendale || num(b.pagato) > 0 || num(b.totale) <= 0) return -1;
+  const left = num(b.giorni_acconto || 2) - daysBetween(String(b.created_at).slice(0, 10), today());
+  return left === 0 || left === 1 ? left : -1;
 }
 
 /* ---- viaggi ---- */
@@ -202,4 +209,26 @@ export const waitName = w => titleCase([w.nome, w.cognome].filter(Boolean).join(
 export const isRefund = p => /rimborso/i.test(String(p.tipo || ''));
 export const isCash = p => /contant/i.test(String((p.metodo && String(p.metodo).trim()) || p.metodo_pagamento || ''));
 export const signed = p => isRefund(p) ? -Math.abs(num(p.importo)) : Math.abs(num(p.importo));
+/* DOPPIE PRENOTAZIONI: lo stesso numero con più prenotazioni attive sulla stessa gita (anche su bus diversi).
+   «Va bene così» (es. ha aggiunto persone dopo) si ricorda su questo dispositivo; se arriva un'altra prenotazione l'avviso torna. */
+export const phoneKey = x => { const d = String(x || '').replace(/\D/g, '').replace(/^(00)?39(?=\d{9,10}$)/, ''); return d.length >= 9 ? d : ''; };
+const OKD = 'dg-nuovo-doppie-ok';
+const okDoubles = () => { try { return new Set(JSON.parse(localStorage.getItem(OKD) || '[]')); } catch { return new Set(); } };
+export function doublesOf(buses) {
+  const by = new Map(), ok = okDoubles(), ids = new Set(buses.map(t => t.id));
+  for (const b of S.bookings) {
+    if (!ids.has(b.viaggio_id) || !active(b) || b.riserva_aziendale) continue;
+    const k = phoneKey(b.telefono); if (!k) continue;
+    if (!by.has(k)) by.set(k, []); by.get(k).push(b);
+  }
+  return [...by].filter(([, l]) => l.length > 1).map(([tel, list]) => ({ tel, list: list.sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || ''))), key: list.map(b => b.id).sort().join(',') })).filter(d => !ok.has(d.key));
+}
+export function doubleOk(key) { const s = okDoubles(); s.add(key); try { localStorage.setItem(OKD, JSON.stringify([...s].slice(-300))); } catch {} }
+/* le doppie di tutte le gite in programma */
+export const allDoubles = groups => groups.flatMap(g => doublesOf(g.buses).map(d => ({ ...d, g })));
+/* referente per fermata, come sul sito e nella conferma PDF: San Severo, Foggia, Apricena, Lesina → Raffaele;
+   San Nicandro Garganico → Nicola; altre fermate o miste: tutti e due. Numeri del sito. */
+export const RAFFAELE = { nome: 'Raffaele', tel: '320 573 0466' }, NICOLA = { nome: 'Nicola', tel: '366 212 7916' };
+export function stopContacts(f) { const s = String(f || '').toLowerCase(), n = /nicandro/.test(s), r = /severo|foggia|apricena|lesina/.test(s); return n && !r ? [NICOLA] : r && !n ? [RAFFAELE] : [RAFFAELE, NICOLA]; }
+export const contactLine = f => stopContacts(f).map(c => c.nome + ' ' + c.tel).join(' o ');
 export const myName = () => (auth.me && (auth.me.nome || auth.me.username)) || '';

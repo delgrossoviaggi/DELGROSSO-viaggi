@@ -6,6 +6,7 @@ import { esc, eur, num, fold, today, dateShort, whenIt, plural, phoneDigits } fr
 import { ic, sheet, closeSheet, empty } from '../ui.js';
 import { sharedActions, newBooking } from '../prenota.js';
 import { svincolaActions, scadute } from '../svincola.js';
+import { fillActions } from '../riempi.js';
 
 const FILTERS = [['tutte', 'Tutte'], ['nuove', 'Ultime arrivate'], ['dapagare', 'Da incassare'], ['scaduti', 'Senza acconto da più di 2 giorni']];
 const V = { q: '', f: 'tutte', more: 0 };
@@ -58,6 +59,7 @@ export const title = 'Prenotazioni';
 export const actions = {
   ...sharedActions,
   ...svincolaActions,
+  ...fillActions,
   pF(el, ctx) { V.f = el.dataset.v; V.more = 0; ctx.go('#/prenotazioni?f=' + V.f, { replace: true }); },
   pMore(el, ctx) { V.more += PAGE; ctx.render(); },
   pOpen(el, ctx) { ctx.go('#/viaggio/' + el.dataset.t + '?b=' + el.dataset.id); },

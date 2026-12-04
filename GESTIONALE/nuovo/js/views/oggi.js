@@ -1,19 +1,31 @@
 /* OGGI: la prossima partenza come un biglietto, le corse in programma, le cose da fare. */
-import { S, tripGroups, groupStats, tripName, isOnline, isSoldOut, hasBus, accontoScaduto, tripById, nameOf, myName, residuo, busNo, needsBus, paceWords } from '../data.js';
+import { S, tripGroups, groupStats, tripName, isOnline, isSoldOut, hasBus, accontoScaduto, tripById, nameOf, myName, residuo, busNo, needsBus, paceWords, allDoubles, doubleOk, accontoInScadenza, isClosed, sentFor } from '../data.js';
 import { esc, eur, num, today, addDays, dateShort, plural, cap } from '../util.js';
 import { ic, empty } from '../ui.js';
 import { swoosh, rideRow, nextTicket } from '../components.js';
 import { skyNow } from '../livrea.js';
-import { reminderText, waHref, logSent } from '../messaggi.js';
+import { reminderText, scadenzaText, waHref, logSent } from '../messaggi.js';
 import { firstTime, stateOf, destOf } from '../components.js';
 import { waitFor } from '../attesa.js';
 import { waitName } from '../data.js';
 import { dueSoon, scadState, fleetName } from './altro.js';
 import { messageSheet } from '../messaggio.js';
+import { get } from '../api.js';
 import { sharedActions } from '../prenota.js';
 import { svincolaActions } from '../svincola.js';
+import { toFill, fillActions } from '../riempi.js';
+import { A as AV, ensureChecked, avvisiActions, dismissed, isIOS } from '../avvisi.js';
 
-export function render() {
+const dm = x => { const m = String(x || '').match(/^\d{4}-(\d{2})-(\d{2})/); return m ? m[2] + '/' + m[1] : '?'; };
+const SP = { key: '', with: null };
+function speseCheck(groups, ctx) {
+  const ids = groups.flatMap(g => g.buses.map(t => t.id)), key = ids.join(',') + '|' + S.loadedAt;
+  if (SP.key === key) return;
+  SP.key = key;
+  get('economia_movimenti', { select: 'viaggio_id', viaggio_id: 'in.(' + ids.join(',') + ')', tipo: 'ilike.uscit*', limit: '1000' })
+    .then(r => { SP.with = new Set((r || []).map(x => x.viaggio_id)); ctx.render(); }).catch(() => { SP.with = null; });
+}
+export function render(params, ctx) {
   const t0 = today(), hour = Number(new Date().toLocaleTimeString('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit' }));
   const hello = hour < 13 ? 'Buongiorno' : hour < 18 ? 'Buon pomeriggio' : 'Buonasera';
   const future = S.trips.filter(t => t.data_partenza >= t0);
@@ -34,6 +46,18 @@ export function render() {
     <ul>${scaduti.slice(0, 5).map(b => { const t = tripById(b.viaggio_id); return item(`#/viaggio/${t.id}?tab=passeggeri&f=scaduti`, nameOf(b), [tripName(t) + ' ' + dateShort(t.data_partenza), plural(num(b.posti), 'posto', 'posti'), 'da ' + accontoScaduto(b) + ' giorni'], waHref(b.telefono, reminderText(b)), b.id); }).join('')}</ul>
     ${scaduti.length > 5 ? `<p class="more">e altre ${scaduti.length - 5}</p>` : ''}
     <div class="todo-acts"><button class="btn ghost small" data-act="svincola">${ic('seat')} Libera i posti (${plural(scaduti.reduce((a, b) => a + num(b.posti), 0), 'posto', 'posti')})</button></div></section>`);
+  /* gite dei prossimi 10 giorni con posti liberi: immagine, testo e messaggi pronti */
+  const fill = toFill(10);
+  if (fill.length) todo.push(`<section class="todo">
+    <header><span class="badge">${ic('seat')}</span><div><h3>Posti da riempire</h3><p>Gite dei prossimi 10 giorni con posti liberi: immagine per lo stato, testo per i gruppi e messaggi pronti.</p></div></header>
+    <ul>${fill.map(({ t, free }) => `<li><button class="li-btn" data-act="riempi" data-id="${t.id}"><b>${esc(tripName(t) + ' ' + dateShort(t.data_partenza))}</b><span class="li-sub"><span>${plural(free, 'posto libero', 'posti liberi')}</span></span>${ic('next', 'go')}</button></li>`).join('')}</ul></section>`);
+  /* acconti che scadono oggi o domani: si scrive prima che i posti si liberino */
+  const inScad = S.bookings.filter(b => { const t = tripById(b.viaggio_id); return t && t.data_partenza >= t0 && accontoInScadenza(b) >= 0; })
+    .sort((a, b) => accontoInScadenza(a) - accontoInScadenza(b) || String(a.created_at).localeCompare(String(b.created_at)));
+  if (inScad.length) todo.push(`<section class="todo warn">
+    <header><span class="badge">${ic('clock')}</span><div><h3>${plural(inScad.length, 'acconto in scadenza', 'acconti in scadenza')}</h3><p>Scrivi adesso, prima che i posti si liberino: il messaggio è pronto.</p></div></header>
+    <ul>${inScad.slice(0, 6).map(b => { const t = tripById(b.viaggio_id), l = accontoInScadenza(b), sent = sentFor('sollecito', b.id); return item(`#/viaggio/${t.id}?tab=passeggeri&b=${b.id}`, nameOf(b), [tripName(t) + ' ' + dateShort(t.data_partenza), plural(num(b.posti), 'posto', 'posti'), l === 0 ? 'scade oggi' : 'scade domani'].concat(sent ? ['✓ scritto'] : []), waHref(b.telefono, scadenzaText(b, l)), b.id); }).join('')}</ul>
+    ${inScad.length > 6 ? `<p class="more">e altri ${inScad.length - 6}</p>` : ''}</section>`);
   if (week.length) todo.push(`<section class="todo">
     <header><span class="badge">${ic('money')}</span><div><h3>Saldi delle partenze dei prossimi 7 giorni</h3><p>${eur(week.reduce((a, x) => a + x.st.res, 0))} ancora da incassare</p></div></header>
     <ul>${week.map(({ g, st }) => { const n = g.buses.flatMap(t => S.bookings.filter(b => b.viaggio_id === t.id && residuo(b) > 0 && !b.riserva_aziendale && !/annull/i.test(b.stato || ''))).length; return item(`#/viaggio/${g.main.id}?tab=passeggeri&f=dapagare`, tripName(g.main) + ' ' + dateShort(g.main.data_partenza), [eur(st.res), plural(n, 'cliente', 'clienti')]); }).join('')}</ul></section>`);
@@ -61,6 +85,25 @@ export function render() {
   if (low.length) todo.push(`<section class="todo warn">
     <header><span class="badge">${ic('people')}</span><div><h3>Gite sotto il numero minimo</h3><p>Mancano iscritti nelle prossime 3 settimane: valuta un annuncio ai clienti.</p></div></header>
     <ul>${low.map(({ g, pax, min }) => item(`#/viaggio/${g.main.id}?tab=passeggeri`, tripName(g.main) + ' ' + dateShort(g.main.data_partenza), [pax + ' iscritti su un minimo di ' + min])).join('')}</ul></section>`);
+  /* gite appena fatte senza spese segnate: senza spese il guadagno della gita non è giusto */
+  const recent = tripGroups(S.trips.filter(t => t.data_partenza < t0 && t.data_partenza >= addDays(t0, -3) && !isClosed(t))).filter(g => g.buses.some(t => S.bookings.some(b => b.viaggio_id === t.id)));
+  if (ctx && recent.length) speseCheck(recent, ctx);
+  const noSpese = recent.filter(g => SP.with && !g.buses.some(t => SP.with.has(t.id)));
+  if (noSpese.length) todo.push(`<section class="todo">
+    <header><span class="badge">${ic('money')}</span><div><h3>Segna le spese delle ultime gite</h3><p>Pedaggi, parcheggio, pranzo dell’autista, gasolio: così il guadagno della gita è quello vero.</p></div></header>
+    <ul>${noSpese.map(g => item(`#/viaggio/${g.main.id}?tab=conti`, tripName(g.main) + ' ' + dateShort(g.main.data_partenza), ['nessuna spesa segnata'])).join('')}</ul></section>`);
+  /* avvisi sul telefono: proposta una volta, solo sui telefoni */
+  const phone = isIOS() || /Android/i.test(navigator.userAgent || '');
+  if (phone && ctx && !dismissed()) ensureChecked(ctx);
+  if (phone && !dismissed() && (AV.state === 'spenti' || AV.state === 'home')) todo.push(`<section class="todo av-todo">
+    <header><span class="badge">${ic('alert')}</span><div><h3>Avvisi sul telefono</h3><p>${AV.state === 'home' ? 'Su iPhone arrivano dall’icona sulla schermata Home: in Impostazioni trovi come fare.' : 'Ti arriva una notifica appena qualcuno prenota dal sito, anche con il gestionale chiuso.'}</p></div></header>
+    <div class="todo-acts">${AV.state === 'home' ? `<a class="btn primary small" href="#/impostazioni">Come si fa</a>` : `<button class="btn primary small" data-act="avOn">Attiva gli avvisi</button>`}<button class="btn ghost small" data-act="avNo">Non ora</button></div></section>`);
+  /* stesso numero, stessa gita: può essere un doppione */
+  const dup = allDoubles(groups);
+  if (dup.length) todo.push(`<section class="todo warn">
+    <header><span class="badge">${ic('people')}</span><div><h3>${dup.length === 1 ? 'Una prenotazione doppia?' : dup.length + ' prenotazioni doppie?'}</h3><p>Stesso numero di telefono, stessa gita: se è un doppione annullane una, se ha solo aggiunto persone tocca «Va bene».</p></div></header>
+    <ul>${dup.slice(0, 6).map(d => `<li class="with-ok"><a href="#/viaggio/${d.g.main.id}?tab=passeggeri&f=doppie"><b>${esc(tripName(d.g.main) + ' ' + dateShort(d.g.main.data_partenza))}</b><span class="li-sub">${d.list.map(b => `<span>${esc(nameOf(b))}, ${plural(num(b.posti), 'posto', 'posti')}, prenotata il ${esc(dm(b.created_at))}</span>`).join('')}</span>${ic('next', 'go')}</a><button class="li-ok" data-act="dupOk" data-k="${esc(d.key)}">${ic('check')}<span>Va bene</span></button></li>`).join('')}</ul>
+    ${dup.length > 6 ? `<p class="more">e altre ${dup.length - 6}: le trovi in Menu, Controllo</p>` : ''}</section>`);
   const scad = dueSoon();
   if (scad.length) todo.push(`<section class="todo warn">
     <header><span class="badge">${ic('bus')}</span><div><h3>Scadenze dei bus</h3><p>Assicurazioni, revisioni e bolli da rinnovare entro 30 giorni.</p></div></header>
@@ -114,7 +157,10 @@ function flapBoard(groups) {
 export const actions = {
   ...sharedActions,
   ...svincolaActions,
+  ...avvisiActions,
+  ...fillActions,
   daMsg() { messageSheet(); },
+  dupOk(el, ctx) { doubleOk(el.dataset.k); ctx.render(); },
   vista(el, ctx) { V.view = el.dataset.v; try { localStorage.setItem('dg-nuovo-vista', V.view); } catch {} ctx.render(); }
 };
 export function log(el, ctx) {

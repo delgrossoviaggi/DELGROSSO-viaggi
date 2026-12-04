@@ -321,6 +321,7 @@ function quote(){
     const pay={nome:v('nome'),cognome:v('cognome'),telefono:v('telefono'),email:v('email'),servizio:v('servizio'),passeggeri:Number(v('passeggeri')),destinazione:v('destinazione'),partenza:v('partenza'),dataPartenza:v('dataPartenza'),note:v('note')};
     sending=true;btn.disabled=true;btn.textContent='Invio in corso…';st.textContent='';
     try{const r=await gestBridgePublic('quote',pay);if(r&&r.success===false)throw new Error(r.error||'');
+      if(r&&r.id&&r.codice)fetch('https://chkuayhbmitdmzmmvona.supabase.co/functions/v1/dg108-avvisi',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'preventivo',id:String(r.id),codice:String(r.codice)}),keepalive:true}).catch(()=>{});
       f.innerHTML=`<div class="ok-box"><b>Richiesta inviata.</b> Ti ricontattiamo al numero ${esc(pay.telefono)} il prima possibile. Grazie!</div>`;
     }catch(err){console.error(err);st.innerHTML=`Non siamo sicuri che la richiesta sia arrivata. Prima di riprovare <a href="${WA}" target="_blank" rel="noopener">scrivici su WhatsApp</a>, così evitiamo doppioni.`;btn.textContent='Esito da verificare'}
   });

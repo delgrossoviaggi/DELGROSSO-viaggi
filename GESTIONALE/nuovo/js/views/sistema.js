@@ -7,6 +7,7 @@ import { esc, eur, num, r2, today, addDays, dateShort, titleCase, plural, whenIt
 import { ic } from '../ui.js';
 import { ACC, loadAcc } from '../conti.js';
 import { fleetName, scadState } from './altro.js';
+import { avvisiCard, avvisiActions, ensureChecked } from '../avvisi.js';
 
 const VERSION = 'Gestionale nuovo · 4 dicembre 2026';
 const P = { ping: '', busy: false };
@@ -14,8 +15,9 @@ const isRef = p => /rimbors/i.test(String(p.tipo || ''));
 const val = p => isRef(p) ? -Math.abs(num(p.importo)) : Math.abs(num(p.importo));
 const auto = e => /^(automatico|migrazione)/i.test(String(e.origine || '')) || !!e.pagamento_id;
 
-function impostazioni() {
+function impostazioni(ctx) {
   const me = auth.me || {};
+  ensureChecked(ctx);
   return `<div class="page sistema">
     <a class="back-menu" href="#/menu">${ic('back')} Menu</a>
     <header class="page-head"><div><h1>Impostazioni</h1><p>Accesso, collegamento ai dati, aspetto e telefono</p></div></header>
@@ -27,6 +29,7 @@ function impostazioni() {
         <p class="muted small">I dati si aggiornano da soli ogni due minuti mentre il gestionale è aperto.</p></section>
       <section class="card"><h3>Aspetto</h3><p class="muted">Si cambia anche dal menu con l’iniziale, in alto a destra. Resta salvato su questo telefono o computer.</p>
         <div class="um-temi">${[['viva', 'Livrea viva'], ['livrea', 'Livrea'], ['chiara', 'Chiara'], ['scura', 'Scura'], ['foto', 'Foto']].map(([k, l]) => `<button class="${(document.documentElement.dataset.tema || 'viva') === k ? 'on' : ''}" data-act="tema" data-v="${k}"><i class="sw sw-${k}"></i>${l}</button>`).join('')}</div></section>
+      ${avvisiCard(ic, esc)}
       <section class="card"><h3>Sul telefono come un’app</h3><p>iPhone: apri il gestionale in Safari, tocca Condividi e poi «Aggiungi alla schermata Home».</p><p>Android: apri il gestionale in Chrome, menu con i tre puntini, «Installa app» o «Aggiungi a schermata Home».</p>
         <p class="muted small">Se avevi già l’icona del gestionale di prima, cancellala e aggiungi questa.</p></section>
       <section class="card"><h3>Altro</h3><p><a class="link" href="../../admin.html">Admin del sito</a>: foto della home, flotta del sito, news ed eventi.</p><p class="muted small">${esc(VERSION)}</p></section>
@@ -69,9 +72,10 @@ function centroPro(ctx) {
   </div>`;
 }
 
-export function render(params, ctx) { return ctx.route === 'centropro' ? centroPro(ctx) : impostazioni(); }
+export function render(params, ctx) { return ctx.route === 'centropro' ? centroPro(ctx) : impostazioni(ctx); }
 export const title = 'Sistema';
 export const actions = {
+  ...avvisiActions,
   async sPing(el, ctx) {
     P.busy = true; P.ping = 'provo…'; ctx.render();
     const t = performance.now();

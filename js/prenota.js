@@ -207,6 +207,7 @@ async function send(){
     const result=await createGestionaleBooking({viaggioId:id,nome:f.nome,cognome:f.cognome,telefono:f.telefono,email:f.email||null,note:f.note,posti:seats,fermataPartenza:f.fermata});
     if(!result||!result.success){requested=false;throw new Error((result&&result.error)||'Prenotazione non accettata')}
     if(f.waGite)saveWaConsent(result);
+    notifyOperators(result);
     done(result,t,seats);
   }catch(e){
     console.error(e);sending=false;
@@ -220,6 +221,13 @@ async function send(){
 
 /* casella «nuove gite su WhatsApp»: registra il sì nel gestionale (serve il token della prenotazione appena fatta).
    Se non riesce, la prenotazione resta valida: nessun messaggio all'utente. */
+/* Avviso sul telefono di Nicola e Raffaele: «nuova prenotazione dal sito». Se non riesce, nessun problema per il cliente. */
+function notifyOperators(result){
+  const bookingId=String(result&&result.id||'').trim(),token=String(result&&result.token||'').trim();
+  if(!bookingId||!token)return;
+  fetch('https://chkuayhbmitdmzmmvona.supabase.co/functions/v1/dg108-avvisi',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({action:'nuova',bookingId,token}),cache:'no-store',keepalive:true}).catch(e=>console.warn('Avviso operatori non mandato',e));
+}
 function saveWaConsent(result){
   const bookingId=String(result&&result.id||'').trim(),token=String(result&&result.token||'').trim();
   if(!bookingId||!token)return;

@@ -25,9 +25,11 @@ import * as backup from './views/backup.js';
 import * as sistema from './views/sistema.js';
 import * as piantine from './views/piantine.js';
 import * as assistente from './views/assistente.js';
+import * as volantino from './views/volantino.js';
+import * as weekend from './views/weekend.js';
 import { openSearch } from './cerca.js';
 
-const ROUTES = { oggi, viaggi, viaggio, clienti, soldi, altro, menu, prenotazioni, pagamenti, contabilita, whatsapp, notifiche, agenda, operativo, documenti, controllo, backup, impostazioni: sistema, centropro: sistema, piantine, assistente };
+const ROUTES = { oggi, viaggi, viaggio, clienti, soldi, altro, menu, prenotazioni, pagamenti, contabilita, whatsapp, notifiche, agenda, operativo, documenti, controllo, backup, impostazioni: sistema, centropro: sistema, piantine, assistente, volantino, weekend };
 /* aspetto: si prova dal menu dell'operatore, resta salvato su questo telefono o computer */
 const TEMI = [['viva', 'Livrea viva'], ['livrea', 'Livrea'], ['chiara', 'Chiara'], ['scura', 'Scura'], ['foto', 'Foto']];
 const tema = () => document.documentElement.dataset.tema || 'viva';
@@ -53,7 +55,7 @@ function parseHash() {
   return { route, params };
 }
 /* le pagine aperte dal Menu tengono acceso «Menu» */
-const navKey = r => (r === 'viaggio' ? 'viaggi' : ['altro', 'prenotazioni', 'pagamenti', 'contabilita', 'whatsapp', 'notifiche', 'agenda', 'operativo', 'documenti', 'controllo', 'backup', 'impostazioni', 'centropro', 'piantine', 'assistente'].includes(r) ? 'menu' : r);
+const navKey = r => (r === 'viaggio' ? 'viaggi' : ['altro', 'prenotazioni', 'pagamenti', 'contabilita', 'whatsapp', 'notifiche', 'agenda', 'operativo', 'documenti', 'controllo', 'backup', 'impostazioni', 'centropro', 'piantine', 'assistente', 'volantino', 'weekend'].includes(r) ? 'menu' : r);
 
 const ctx = {
   route: 'oggi', params: {},
@@ -149,6 +151,8 @@ document.addEventListener('submit', async e => {
   try { await login(String(f.get('username') || '').trim(), String(f.get('password') || '')); state = 'ready'; busy = false; route(); await refresh(false); }
   catch (err) { busy = false; loginError = err.message; draw(); }
 });
+/* toccando un avviso con il gestionale già aperto: si va alla prenotazione */
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { const u = e.data && e.data.dgGo; if (u && typeof u === 'string' && u.startsWith(location.origin)) location.href = u; });
 document.addEventListener('click', e => {
   /* link WhatsApp: si apre normalmente, la pagina registra che il messaggio è stato aperto */
   const lg = e.target.closest('a[data-log]');

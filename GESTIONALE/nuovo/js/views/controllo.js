@@ -1,6 +1,6 @@
 /* CONTROLLO: riepilogo di ogni gita (posti, riempimento, incassi) e i controlli sui dati,
    come «Controllo» (Statistiche) della versione web: posti non assegnati, numeri mancanti, gite senza bus o sotto il minimo. */
-import { S, tripName, tripGroups, groupStats, seatsOf, active, hasBus, accontoScaduto, nameOf } from '../data.js';
+import { S, tripName, tripGroups, groupStats, seatsOf, active, hasBus, accontoScaduto, nameOf, allDoubles } from '../data.js';
 import { esc, eur, today, dateShort, plural, num, phoneDigits } from '../util.js';
 import { ic } from '../ui.js';
 import { csv } from '../legacy.js';
@@ -21,6 +21,7 @@ export function render() {
     ['Prenotazioni con posti non assegnati', futBs.filter(b => !b.riserva_aziendale && seatsOf(b).length < num(b.posti)), b => nameOf(b) + ': ' + seatsOf(b).length + ' su ' + num(b.posti)],
     ['Prenotazioni senza numero di telefono valido', futBs.filter(b => !b.riserva_aziendale && phoneDigits(b.telefono).length < 9), b => nameOf(b)],
     ['Senza acconto da più di 2 giorni', futBs.filter(b => accontoScaduto(b)), b => nameOf(b)],
+    ['Stesso numero due volte sulla stessa gita (doppioni?)', allDoubles(fut), d => nameOf(d.list[0]) + ': ' + d.list.length + ' prenotazioni su ' + tripName(d.g.main) + ' ' + dateShort(d.g.main.data_partenza)],
     ['Gite senza bus assegnato', fut.filter(g => g.buses.some(t => !hasBus(t))), g => tripName(g.main) + ' ' + dateShort(g.main.data_partenza)],
     ['Gite sotto il minimo di partecipanti', fut.filter(g => num(g.main.minimo_partecipanti) && groupStats(g.buses).pax < num(g.main.minimo_partecipanti)), g => tripName(g.main) + ': ' + groupStats(g.buses).pax + ' su minimo ' + num(g.main.minimo_partecipanti)]
   ];

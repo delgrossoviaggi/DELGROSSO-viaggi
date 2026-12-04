@@ -27,7 +27,7 @@ async function load(ctx, force = false) {
       getAll('prenotazioni', { select: 'id,viaggio_id,cliente,cliente_nome,telefono,posti,totale,pagato,stato,created_at,riserva_aziendale,fermata_partenza', order: 'created_at.desc,id.asc' }),
       getAll('viaggi', { select: 'id,titolo,destinazione,data_partenza,bis_parent_id,stato' }),
       get('dg_whatsapp_contatti', { select: 'chiave,telefono,nome,consenso,aggiornato_il', limit: '10000' }).catch(() => []),
-      get('dg_whatsapp_invii', { select: 'chiave,tipo,viaggio_id,inviato_il', tipo: 'eq.gita', inviato_il: 'gte.' + since, limit: '10000' }).catch(() => []),
+      get('dg_whatsapp_invii', { select: 'chiave,tipo,viaggio_id,inviato_il', tipo: 'in.(gita,consenso)', inviato_il: 'gte.' + since, limit: '10000' }).catch(() => []),
       getAll('viaggi_fermate', { select: 'id,nome' }).catch(() => [])
     ]);
     D.idx = townIndex((stops || []).map(x => x.nome)); townCache.clear();
@@ -67,11 +67,21 @@ function townOfClient(c) {
   const top = [...n].sort((a, b) => b[1] - a[1])[0], v = top ? top[0] : '';
   townCache.set(c.k, v); return v;
 }
-const target = c => c.wa === 'si' && waNumber(c.tel) && (V.chi === 'tutti' ? c.gite >= 1 : c.gite >= ABITUALE) && (!V.paese || townOfClient(c) === V.paese);
+/* «chi c'era già»: è venuto a una gita con la stessa destinazione e non ha ancora prenotato quella scelta */
+const NOT_DEST = new Set(['gita', 'gite', 'mercatini', 'mercatino', 'tour', 'viaggio', 'visita', 'escursione']);
+export const destKey = t => (fold(String(t && (t.destinazione || t.titolo) || '')).split(/[^a-z]+/).filter(x => x.length >= 4 && !NOT_DEST.has(x))[0]) || '';
+function similar(c) {
+  const t = tripById(V.trip); if (!t) return null;
+  const key = destKey(t), ids = new Set(busGroup(t).map(x => x.id)); if (!key) return null;
+  if (c.books.some(b => ids.has(b.viaggio_id))) return null;
+  return c.books.find(b => b.t && !ids.has(b.t.id) && destKey(b.t) === key) || null;
+}
+const target = c => c.wa === 'si' && waNumber(c.tel) && (V.chi === 'simili' ? !!similar(c) : V.chi === 'tutti' ? c.gite >= 1 : c.gite >= ABITUALE) && (!V.paese || townOfClient(c) === V.paese);
 const match = c => {
   if (V.f === 'abituali' && c.gite < ABITUALE) return false;
   if (V.f === 'persi' && !lost(c)) return false;
   if (V.f === 'si' && c.wa !== 'si') return false;
+  if (V.f === 'chiedi' && !askable(c)) return false;
   if (V.f === 'devono' && !(c.deve > 0)) return false;
   const q = fold(V.q).trim(); if (!q) return true;
   const d = q.replace(/\D/g, '');
@@ -82,11 +92,12 @@ const badge = c => `${c.gite >= ABITUALE ? '<span class="chip ok">abituale</span
 export function render(params, ctx) {
   if (!D.list && !D.error) { load(ctx); return `<div class="page"><header class="page-head"><h1>Clienti</h1></header><div class="boot inline"><p>Carico i clienti</p></div></div>`; }
   if (D.error) return `<div class="page"><header class="page-head"><h1>Clienti</h1></header>${empty('Clienti non disponibili', D.error)}<button class="btn ghost" data-act="cliReload">${ic('refresh')} Riprova</button></div>`;
-  if (params && params.f && V.fHash !== location.hash) { V.fHash = location.hash; if (['tutti', 'abituali', 'si', 'devono', 'persi', 'paesi'].includes(params.f)) V.f = params.f; }
+  if (params && params.f && V.fHash !== location.hash) { V.fHash = location.hash; if (['tutti', 'abituali', 'si', 'chiedi', 'devono', 'persi', 'paesi'].includes(params.f)) V.f = params.f; }
   if (params && params.k && V.kHash !== location.hash) { V.kHash = location.hash; setTimeout(() => clientSheet(params.k), 0); }
+  if (params && params.avvisa && V.aHash !== location.hash) { V.aHash = location.hash; V.trip = params.avvisa; V.chi = ['tutti', 'abituali', 'simili'].includes(params.chi) ? params.chi : 'simili'; V.paese = ''; setTimeout(() => avvisaSheet(V.trip), 0); }
   const all = D.list, list = all.filter(match), ab = all.filter(c => c.gite >= ABITUALE), si = all.filter(c => c.wa === 'si');
   const wa = new Map(all.map(c => [c.k, c.wa])), books = all.flatMap(c => c.books.map(b => ({ ...b, k: c.k })));
-  const counts = { tutti: all.length, abituali: ab.length, si: si.length, devono: all.filter(c => c.deve > 0).length, persi: all.filter(lost).length, paesi: towns(books, D.idx, V.pPeriod).list.filter(x => x.known).length };
+  const counts = { tutti: all.length, abituali: ab.length, si: si.length, chiedi: all.filter(askable).length, devono: all.filter(c => c.deve > 0).length, persi: all.filter(lost).length, paesi: towns(books, D.idx, V.pPeriod).list.filter(x => x.known).length };
   const up = S.trips.filter(t => t.data_partenza >= today() && !t.bis_parent_id && tripStats(t).free > 0);
   return `<div class="page clienti">
     <header class="page-head"><h1>Clienti</h1><p>${plural(all.length, 'cliente', 'clienti')}, ${plural(ab.length, 'abituale', 'abituali')} (almeno ${ABITUALE} gite)</p></header>
@@ -94,12 +105,12 @@ export function render(params, ctx) {
       <div><h3>Avvisa i clienti di una gita</h3><p class="muted">Scegli la gita e, se vuoi, un paese: si apre l'elenco di chi ha detto sì ai messaggi, ognuno con il suo WhatsApp pronto.</p></div>
       <div class="avvisa-row"><select data-input="trip" aria-label="Gita da annunciare"><option value="">Scegli la gita</option>${up.map(t => `<option value="${t.id}" ${V.trip === t.id ? 'selected' : ''}>${esc(dateShort(t.data_partenza))}, ${esc(tripName(t))}</option>`).join('')}</select>
       <select data-input="paese" aria-label="Paese"><option value="">Tutti i paesi</option>${towns(all.flatMap(c => c.books.map(b => ({ ...b, k: c.k }))), D.idx, 'tutto').list.filter(x => x.known).map(x => `<option ${V.paese === x.name ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>
-      <div class="avvisa-row"><div class="seg small" role="group" aria-label="A chi"><button class="${V.chi === 'abituali' ? 'on' : ''}" aria-pressed="${V.chi === 'abituali'}" data-act="cliChi" data-v="abituali">Solo abituali</button><button class="${V.chi === 'tutti' ? 'on' : ''}" aria-pressed="${V.chi === 'tutti'}" data-act="cliChi" data-v="tutti">Tutti con il sì</button></div>
+      <div class="avvisa-row"><div class="seg small" role="group" aria-label="A chi"><button class="${V.chi === 'abituali' ? 'on' : ''}" aria-pressed="${V.chi === 'abituali'}" data-act="cliChi" data-v="abituali">Solo abituali</button><button class="${V.chi === 'tutti' ? 'on' : ''}" aria-pressed="${V.chi === 'tutti'}" data-act="cliChi" data-v="tutti">Tutti con il sì</button><button class="${V.chi === 'simili' ? 'on' : ''}" aria-pressed="${V.chi === 'simili'}" data-act="cliChi" data-v="simili">Chi c’era già</button></div>
       <button class="btn primary" data-act="avvisa" ${V.trip ? '' : 'disabled'}>${ic('chat')} Prepara i messaggi (${all.filter(target).length})</button></div>
     </section>
     <div class="toolbar"><label class="search">${ic('search')}<input type="search" data-input="q" value="${esc(V.q)}" placeholder="Nome o telefono" aria-label="Cerca cliente"></label></div>
-    <div class="filters" role="group" aria-label="Filtra clienti">${[['tutti', 'Tutti'], ['abituali', 'Abituali'], ['si', 'Sì su WhatsApp'], ['devono', 'Devono pagare'], ['persi', 'Da riconquistare'], ['paesi', 'Da dove vengono']].map(([k, l]) => `<button class="${V.f === k ? 'on' : ''}" aria-pressed="${V.f === k}" data-act="cliF" data-v="${k}">${l} <small>${counts[k]}</small></button>`).join('')}</div>
-    ${V.f === 'paesi' ? paesiBox(books, D.idx, V, k => wa.get(k)) : V.f === 'persi' ? persiBox(list) : list.length ? `<ul class="cli-list">${list.slice(0, 300).map(c => `<li><button class="cli" data-act="cli" data-k="${esc(c.k)}">
+    <div class="filters" role="group" aria-label="Filtra clienti">${[['tutti', 'Tutti'], ['abituali', 'Abituali'], ['si', 'Sì su WhatsApp'], ['chiedi', 'Raccogli il sì'], ['devono', 'Devono pagare'], ['persi', 'Da riconquistare'], ['paesi', 'Da dove vengono']].map(([k, l]) => `<button class="${V.f === k ? 'on' : ''}" aria-pressed="${V.f === k}" data-act="cliF" data-v="${k}">${l} <small>${counts[k]}</small></button>`).join('')}</div>
+    ${V.f === 'paesi' ? paesiBox(books, D.idx, V, k => wa.get(k)) : V.f === 'persi' ? persiBox(list) : V.f === 'chiedi' ? askBox(list, all) : list.length ? `<ul class="cli-list">${list.slice(0, 300).map(c => `<li><button class="cli" data-act="cli" data-k="${esc(c.k)}">
       <span class="avatar">${esc(c.nome.charAt(0))}</span>
       <span class="cli-who"><b>${esc(c.nome)}</b><small>${c.gite ? plural(c.gite, 'gita', 'gite') + (c.last ? ', ultima ' + esc(tripName(c.last)) + ' ' + esc(dateShort(c.last.data_partenza)) : '') : 'nessuna gita ancora'}</small><span class="cli-badges">${badge(c)}</span></span>
       <span class="cli-money">${c.deve > 0 ? `<b class="due">${eur(c.deve)}</b><small>da pagare</small>` : c.pagato ? `<b>${eur(c.pagato)}</b><small>pagati</small>` : ''}</span>
@@ -108,11 +119,26 @@ export function render(params, ctx) {
 }
 export const title = 'Clienti';
 
+/* ---------- RACCOGLI IL SÌ: chi ha viaggiato con voi e non ha ancora detto sì o no ai messaggi delle gite ---------- */
+const askable = c => c.wa !== 'si' && c.wa !== 'no' && c.gite >= 1 && /^\d{11,15}$/.test(waNumber(c.tel));
+const asked = c => D.sent.find(x => x.chiave === key9(c.tel) && x.tipo === 'consenso');
+const askText = c => `Ciao ${c.nome.split(' ')[0]}! Sono ${myName() || 'DELGROSSO Viaggi'} di DELGROSSO Viaggi 🚌\nGrazie per aver viaggiato con noi! Ti va di ricevere qui su WhatsApp le nostre prossime gite? Ti scriviamo solo quando c’è una gita nuova o si liberano dei posti.\nRispondi SÌ per riceverle, oppure NO e non ti scriviamo più per le gite.`;
+function askBox(list, all) {
+  const si = all.filter(c => c.wa === 'si').length, tot = all.filter(c => c.gite >= 1).length;
+  const rows = list.slice().sort((a, b) => (!!asked(a) - !!asked(b)) || b.gite - a.gite || String(b.lastDay).localeCompare(String(a.lastDay)));
+  return `<section class="card persi">
+    <div><h3>Raccogli il sì</h3><p class="muted">${si} clienti su ${tot} hanno detto sì ai messaggi delle gite. Scrivi a questi: quando rispondono, tocca «Sì» o «No». Con il sì li trovi in «Avvisa i clienti», «Chi c’era già» e «Riempi i posti».</p></div>
+    ${rows.length ? `<div class="msg-list">${rows.slice(0, 200).map(c => { const a = asked(c); return `<div class="msg-row ask-row${a ? ' done' : ''}"><button class="mr-who link-who" data-act="cli" data-k="${esc(c.k)}"><b>${esc(c.nome)}</b><small>${plural(c.gite, 'gita', 'gite')}${c.last ? ', l’ultima ' + esc(tripName(c.last)) : ''}</small>${a ? `<small class="sent">✓ chiesto ${esc(whenIt(a.inviato_il))}</small>` : ''}</button>
+      <div class="ask-acts"><a class="btn wa small" href="${esc(waHref(c.tel, askText(c)))}" target="_blank" rel="noopener" data-log="consenso" data-k="${esc(c.k)}">${ic('chat')} ${a ? 'Di nuovo' : 'Chiedi'}</a><button class="btn ghost small" data-act="cliAsk" data-k="${esc(c.k)}" data-v="si">Sì</button><button class="btn ghost small" data-act="cliAsk" data-k="${esc(c.k)}" data-v="no">No</button></div></div>`; }).join('')}</div>`
+      : empty('Tutti hanno già risposto', 'Ogni cliente con un cellulare ha già detto sì o no ai messaggi delle gite.')}
+  </section>`;
+}
+
 /* ---------- da riconquistare: un messaggio con le prossime gite, solo a chi ha detto sì ---------- */
 const offers = () => S.trips.filter(t => !t.bis_parent_id && t.data_partenza > today() && isOnline(t) && groupStats(busGroup(t)).free > 0).slice(0, 3);
 const ago = d => { const n = daysBetween(d, today()); return n < 45 ? plural(n, 'giorno', 'giorni') + ' fa' : n < 365 ? plural(Math.round(n / 30.4), 'mese', 'mesi') + ' fa' : 'più di un anno fa'; };
 const backText = (c, trips) => `Ciao ${c.nome.split(' ')[0]}! Sono ${myName() || 'DELGROSSO Viaggi'} di DELGROSSO Viaggi 🚌\nÈ da un po' che non viaggiamo insieme${c.last ? ', l’ultima volta per ' + tripName(c.last) : ''}. Ecco le prossime gite:\n${trips.map(t => `📍 ${tripName(t)}, ${dayWords(t.data_partenza)}, ${eur(t.prezzo)} a persona`).join('\n')}\n\nInfo e prenotazioni: ${SITE}\n\nSe non vuoi più ricevere questi messaggi rispondi STOP.`;
-const wroteBack = c => D.sent.find(x => x.chiave === key9(c.tel) && !x.viaggio_id && daysBetween(String(x.inviato_il).slice(0, 10), today()) <= 30);
+const wroteBack = c => D.sent.find(x => x.chiave === key9(c.tel) && x.tipo === 'gita' && !x.viaggio_id && daysBetween(String(x.inviato_il).slice(0, 10), today()) <= 30);
 function persiBox(list) {
   const trips = offers(), si = list.filter(c => c.wa === 'si' && /^\d{11,15}$/.test(waNumber(c.tel)));
   return `<section class="card persi">
@@ -146,13 +172,13 @@ function avvisaSheet(tid) {
   const st = tripStats(t), who = myName() || 'DELGROSSO Viaggi';
   const stopHere = V.paese ? (stopsOf(t).find(x => { const a = normStop(x.nome), b = normStop(V.paese); return a === b || a.startsWith(b) || b.startsWith(a); }) || {}).nome || '' : '';
   const list = D.list.filter(target);
-  const others = D.list.filter(c => (V.chi === 'tutti' ? c.gite >= 1 : c.gite >= ABITUALE) && (!V.paese || townOfClient(c) === V.paese) && c.wa !== 'si' && c.wa !== 'no').length;
-  const text = c => `Ciao ${c.nome.split(' ')[0]}! Sono ${who} di DELGROSSO Viaggi 🚌\n${c.gite >= ABITUALE ? 'Ti scrivo tra i primi perché hai già viaggiato con noi' : 'Ti scrivo perché hai già viaggiato con noi'}:\n📍 ${tripName(t)}, ${dayWords(t.data_partenza)}\n💶 ${eur(t.prezzo)} a persona, ancora ${st.free === 1 ? '1 posto libero' : st.free + ' posti liberi'}${stopHere ? '\n🚏 Si parte anche da ' + stopHere : ''}\n\nInfo e prenotazioni: ${SITE}/viaggio.html?id=${t.id}\n\nSe non vuoi più ricevere questi messaggi rispondi STOP.`;
+  const others = D.list.filter(c => (V.chi === 'simili' ? !!similar(c) : V.chi === 'tutti' ? c.gite >= 1 : c.gite >= ABITUALE) && (!V.paese || townOfClient(c) === V.paese) && c.wa !== 'si' && c.wa !== 'no').length;
+  const text = c => `Ciao ${c.nome.split(' ')[0]}! Sono ${who} di DELGROSSO Viaggi 🚌\n${V.chi === 'simili' && similar(c) ? 'Ti scrivo perché hai già fatto con noi «' + tripName(similar(c).t) + '»' : c.gite >= ABITUALE ? 'Ti scrivo tra i primi perché hai già viaggiato con noi' : 'Ti scrivo perché hai già viaggiato con noi'}:\n📍 ${tripName(t)}, ${dayWords(t.data_partenza)}\n💶 ${eur(t.prezzo)} a persona, ancora ${st.free === 1 ? '1 posto libero' : st.free + ' posti liberi'}${stopHere ? '\n🚏 Si parte anche da ' + stopHere : ''}\n\nInfo e prenotazioni: ${SITE}/viaggio.html?id=${t.id}\n\nSe non vuoi più ricevere questi messaggi rispondi STOP.`;
   const sentAt = c => D.sent.find(x => x.chiave === key9(c.tel) && x.viaggio_id === t.id);
-  sheet(`<p class="muted">${V.chi === 'tutti' ? 'I clienti' : 'I clienti abituali'}${V.paese ? ' di ' + esc(V.paese) : ''} che hanno detto sì ai messaggi.${others ? ` Altri ${others} non l’hanno ancora detto: chiediglielo e segnalo nella loro scheda.` : ''}</p>
-    ${list.length ? `<div class="msg-list">${list.map(c => { const s = sentAt(c); return `<div class="msg-row${s ? ' done' : ''}"><div class="mr-who"><b>${esc(c.nome)}</b><small>${plural(c.gite, 'gita', 'gite')}</small>${s ? `<small class="sent">✓ avvisato ${esc(whenIt(s.inviato_il))}</small>` : ''}</div>
+  sheet(`<p class="muted">${V.chi === 'simili' ? 'I clienti già venuti a gite per ' + esc(destKey(t).replace(/^./, x => x.toUpperCase())) + ', che non hanno ancora prenotato questa,' : V.chi === 'tutti' ? 'I clienti' : 'I clienti abituali'}${V.paese ? ' di ' + esc(V.paese) : ''} che hanno detto sì ai messaggi.${others ? ` Altri ${others} non l’hanno ancora detto: chiediglielo e segnalo nella loro scheda.` : ''}</p>
+    ${list.length ? `<div class="msg-list">${list.map(c => { const s = sentAt(c); return `<div class="msg-row${s ? ' done' : ''}"><div class="mr-who"><b>${esc(c.nome)}</b><small>${V.chi === 'simili' && similar(c) ? 'già a ' + esc(tripName(similar(c).t)) + ', ' + esc(dateShort(similar(c).t.data_partenza)) : plural(c.gite, 'gita', 'gite')}</small>${s ? `<small class="sent">✓ avvisato ${esc(whenIt(s.inviato_il))}</small>` : ''}</div>
       <a class="btn wa small" href="${esc(waHref(c.tel, text(c)))}" target="_blank" rel="noopener" data-log="gita" data-k="${esc(c.k)}">${ic('chat')} ${s ? 'Di nuovo' : 'Invia'}</a></div>`; }).join('')}</div>`
-      : empty('Nessun abituale con il sì', 'Quando un cliente abituale ti dice che vuole ricevere le gite, segnalo nella sua scheda: comparirà qui.')}`, { title: 'Avvisa: ' + tripName(t) });
+      : V.chi === 'simili' ? empty('Nessuno con il sì tra chi c’era già', 'Chi è già venuto a questa meta non ha ancora detto sì ai messaggi, oppure ha già prenotato questa gita.') : empty(V.chi === 'tutti' ? 'Nessun cliente con il sì' : 'Nessun abituale con il sì', 'Quando un cliente ti dice che vuole ricevere le gite, segnalo nella sua scheda: comparirà qui.')}`, { title: 'Avvisa: ' + tripName(t) });
 }
 
 export function log(el, ctx) {
@@ -160,6 +186,11 @@ export function log(el, ctx) {
   if (el.dataset.log === 'riconquista') {
     D.sent.unshift({ chiave: key9(c.tel), tipo: 'gita', viaggio_id: null, inviato_il: new Date().toISOString() });
     rpc('dg_whatsapp_registra_messaggio', { p_telefono: c.tel, p_tipo: 'gita', p_viaggio_id: null, p_prenotazione_id: null }).catch(() => {});
+    setTimeout(() => ctx.render(), 600); return;
+  }
+  if (el.dataset.log === 'consenso') {
+    D.sent.unshift({ chiave: key9(c.tel), tipo: 'consenso', viaggio_id: null, inviato_il: new Date().toISOString() });
+    rpc('dg_whatsapp_registra_messaggio', { p_telefono: c.tel, p_tipo: 'consenso', p_viaggio_id: null, p_prenotazione_id: null }).catch(() => {});
     setTimeout(() => ctx.render(), 600); return;
   }
   if (el.dataset.log !== 'gita') return;
@@ -178,6 +209,12 @@ export const actions = {
   cliReload(el, ctx) { D.error = ''; load(ctx, true); },
   avvisa() { if (V.trip) avvisaSheet(V.trip); },
   cliBook(el) { const c = D.list.find(x => x.k === el.dataset.k); if (c) newBooking(el.dataset.t, { nome: c.nome, tel: c.tel }); },
+  async cliAsk(el, ctx) {
+    const c = D.list.find(x => x.k === el.dataset.k); if (!c) return;
+    el.disabled = true;
+    try { await rpc('dg_whatsapp_consenso', { p_telefono: c.tel, p_nome: c.nome, p_consenso: el.dataset.v }); c.wa = el.dataset.v; toast(el.dataset.v === 'si' ? c.nome + ': sì ai messaggi delle gite' : c.nome + ': niente messaggi delle gite'); ctx.render(); }
+    catch (e) { el.disabled = false; toast(e.message, true); }
+  },
   async cliWa(el, ctx) {
     const c = D.list.find(x => x.k === el.dataset.k); if (!c) return;
     try {
