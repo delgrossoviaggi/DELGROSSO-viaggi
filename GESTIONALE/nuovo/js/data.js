@@ -30,7 +30,7 @@ export async function loadAll() {
       get('flotta', { select: 'id,titolo,marca,modello,posti,targa,attivo,foto_gallery', order: 'titolo.asc' }).catch(() => []),
       ids.length ? get('dg_viaggi_chiusure', { select: 'viaggio_id,chiusa_at', viaggio_id: inList, stato_chiusura: 'eq.CHIUSA' }).catch(() => []) : none,
       rpc('dg_cash_preview_v2', { p_date: today() }).catch(() => null),
-      ids.length ? get('dg_whatsapp_invii', { select: 'tipo,viaggio_id,prenotazione_id,inviato_il,inviato_da', viaggio_id: inList, tipo: 'in.(promemoria,arrivo,sollecito)', order: 'inviato_il.desc', limit: '5000' }).catch(() => []) : none,
+      ids.length ? get('dg_whatsapp_invii', { select: 'tipo,viaggio_id,prenotazione_id,inviato_il,inviato_da', viaggio_id: inList, tipo: 'in.(promemoria,arrivo,sollecito,gita)', order: 'inviato_il.desc', limit: '5000' }).catch(() => []) : none,
       ids.length ? get('lista_attesa', { select: 'id,viaggio_id,nome,cognome,telefono,fermata_partenza,posti,stato,priorita,note,contattato_at,created_at', viaggio_id: inList, stato: 'eq.In attesa', order: 'priorita.desc,created_at.asc' }).catch(() => []) : none,
       ids.length ? get('dg_rientro_appello', { select: 'prenotazione_id,viaggio_id,risalito_at,operatore', viaggio_id: inList }).catch(() => null) : none,
       get('pagamenti', { select: 'id,prenotazione_id,viaggio_id,cliente,importo,tipo,stato,metodo,metodo_pagamento,receipt_number,receipt_professional_path,created_at,data_pagamento,incassato_da,incassato_da_user_id', created_at: 'gte.' + addDays(today(), -1) + 'T00:00:00Z', order: 'created_at.desc', limit: '500' }).catch(() => []),

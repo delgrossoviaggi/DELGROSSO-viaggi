@@ -140,9 +140,13 @@ export async function drawPoster(canvas, fmt, ym, list) {
     ctx.fillText(det, colText, y0 + blockH - ds * 0.18);
     if (i < list.length - 1) { ctx.fillStyle = C.line; ctx.fillRect(colText, top + R - Math.min(9, R * 0.06 / u) * u, W - M - colText, 1.5 * u); }
   });
-  /* piede: chi chiamare per prenotare */
-  const f = L.footH / ((tall ? 330 : 280) * u);
-  ctx.fillStyle = C.white; ctx.fillRect(0, footY, W, L.footH);
+  footer(ctx, W, H, u, M, footY, L.footH, tall);
+  return canvas;
+}
+
+function footer(ctx, W, H, u, M, footY, footH, tall) {
+  const f = footH / ((tall ? 330 : 280) * u);
+  ctx.fillStyle = C.white; ctx.fillRect(0, footY, W, footH);
   ctx.fillStyle = C.gold; ctx.fillRect(0, footY, W, 12 * u);
   let fy = footY + (tall ? 92 : 74) * u * f;
   ctx.fillStyle = C.ink; setFont(ctx, 800, 36 * u * Math.max(0.85, f), 'expanded'); ctx.fillText('Per prenotare chiama', M, fy);
@@ -155,7 +159,6 @@ export async function drawPoster(canvas, fmt, ym, list) {
     setFont(ctx, 800, 44 * u * Math.max(0.85, f)); ctx.fillStyle = C.ink; ctx.fillText(p.nome, x, fy + 52 * u * f);
     setFont(ctx, 700, 40 * u * Math.max(0.85, f)); ctx.fillText(p.tel, x, fy + 100 * u * f);
   });
-  return canvas;
 }
 
 /* PDF da stampare: una pagina A4 con l'immagine (JPEG) */
@@ -176,4 +179,59 @@ export function jpegPdf(jpg, w, h, title) {
   const xref = len;
   push(enc(`xref\n0 7\n0000000000 65535 f \n${offs.slice(1).map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size 7 /Root 1 0 R /Info 6 0 R >>\nstartxref\n${xref}\n%%EOF\n`));
   return new Blob(parts, { type: 'application/pdf' });
+}
+
+/* ---------- ULTIMI POSTI: una gita sola, per lo stato e i gruppi WhatsApp ---------- */
+export function lastSeatsInfo(g) {
+  const t = g.main, st = groupStats(g.buses);
+  return { t, g, free: st.free, towns: townsOf({ g, t }), hour: startTime({ t }), price: priceOf(t) };
+}
+const GG = ['Domenica', 'Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato'];
+export const longDay = iso => `${GG[new Date(iso + 'T12:00:00Z').getUTCDay()]} ${Number(iso.slice(8, 10))} ${MESI[Number(iso.slice(5, 7)) - 1]}`;
+export async function drawLastSeats(canvas, fmt, x, mode = 'ultimi', n = 0) {
+  const { w: W, h: H } = FORMATS[fmt] || FORMATS.gruppi, u = W / 1080, tall = H / W > 1.5, M = 64 * u;
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  const [img] = await Promise.all([logo(), fonts()]);
+  ctx.fillStyle = C.white; ctx.fillRect(0, 0, W, H);
+  const headH = (tall ? 330 : 250) * u, lh = headH - 56 * u, lw = lh * img.naturalWidth / img.naturalHeight;
+  ctx.drawImage(img, (W - lw) / 2, (headH - lh) / 2, lw, lh);
+  ctx.fillStyle = C.gold; ctx.fillRect(0, headH, W, 12 * u);
+  const footH = (tall ? 330 : 280) * u, footY = H - footH;
+  ctx.fillStyle = C.navy; ctx.fillRect(0, headH + 12 * u, W, footY - headH - 12 * u);
+  /* la gita: nome, giorno, partenza */
+  const k = mode === 'liberati' ? (n || x.free) : x.free, boardTop = headH + 12 * u;
+  let y = boardTop + (tall ? 130 : 96) * u;
+  ctx.textAlign = 'left'; ctx.fillStyle = C.white;
+  let ts = (tall ? 84 : 72) * u; setFont(ctx, 800, ts, 'condensed');
+  const nl = fit(ctx, tripName(x.t), W - 2 * M, 2);
+  nl.forEach(l => { ctx.fillText(l, M, y); y += ts * 1.08; });
+  y += (tall ? 8 : 0) * u;
+  setFont(ctx, 700, (tall ? 48 : 40) * u); ctx.fillStyle = C.gold; ctx.fillText(longDay(x.t.data_partenza), M, y);
+  y += (tall ? 60 : 50) * u;
+  setFont(ctx, 500, (tall ? 34 : 29) * u); ctx.fillStyle = C.soft;
+  for (const l of fit(ctx, (x.hour ? 'Partenza ore ' + x.hour + ' da ' : 'Partenza da ') + (x.towns.join(', ') || 'le nostre fermate'), W - 2 * M, 2)) { ctx.fillText(l, M, y); y += (tall ? 46 : 40) * u; }
+  /* il prezzo in basso, in un tassello oro */
+  const ph = (tall ? 150 : 120) * u, py = footY - ph - (tall ? 70 : 40) * u;
+  if (x.price) {
+    setFont(ctx, 800, (tall ? 84 : 68) * u); const pw = ctx.measureText(x.price).width;
+    setFont(ctx, 700, (tall ? 30 : 25) * u); const sw = ctx.measureText('a persona').width;
+    round(ctx, M, py, Math.max(pw, sw) + 64 * u, ph, 18 * u); ctx.fillStyle = C.gold; ctx.fill();
+    ctx.fillStyle = C.navy; setFont(ctx, 800, (tall ? 84 : 68) * u); ctx.fillText(x.price, M + 32 * u, py + ph * 0.6);
+    setFont(ctx, 700, (tall ? 30 : 25) * u); ctx.fillText('a persona', M + 32 * u, py + ph * 0.86);
+  }
+  /* al centro il numero dei posti, grande */
+  const top = y + (tall ? 30 : 10) * u, bottom = (x.price ? py : footY) - (tall ? 40 : 24) * u, room = bottom - top;
+  const num = String(k), size = Math.max(120 * u, Math.min((tall ? 460 : 330) * u, room * 0.95));
+  setFont(ctx, 800, size); const nw = ctx.measureText(num).width;
+  const base = top + room / 2 + size * 0.36;
+  ctx.fillStyle = C.gold; ctx.fillText(num, M - size * 0.04, base);
+  const lab = mode === 'liberati' ? (k === 1 ? ['posto appena', 'liberato'] : ['posti appena', 'liberati']) : (k === 1 ? ['ultimo', 'posto'] : ['ultimi', 'posti']);
+  const ls = Math.min((tall ? 92 : 74) * u, size * 0.3); setFont(ctx, 800, ls, 'expanded'); ctx.fillStyle = C.white;
+  const lx = M + nw + 28 * u, maxL = W - M - lx;
+  let lsz = ls; while (Math.max(...lab.map(l => ctx.measureText(l).width)) > maxL && lsz > 28 * u) { lsz -= 2; setFont(ctx, 800, lsz, 'expanded'); }
+  ctx.fillText(lab[0], lx, base - size * 0.36 - lsz * 0.15);
+  ctx.fillText(lab[1], lx, base - size * 0.36 + lsz * 1.0);
+  footer(ctx, W, H, u, M, footY, footH, tall);
+  return canvas;
 }

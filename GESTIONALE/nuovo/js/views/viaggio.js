@@ -10,6 +10,7 @@ import { stopIndex, onBoard, backOf, myName, isRefund, signed, extraOf, doublesO
 import { titleCase, dateShort, today } from '../util.js';
 import { patch, post, del, get, auth, fn } from '../api.js';
 import { openReceipt, openConfirmation } from '../pdf.js';
+import { fillSheet, fillActions } from '../riempi.js';
 import { waitBanner, waitSheet, addWait, askRemove, removeWait, markContacted } from '../attesa.js';
 import { contiTab, loadConti, spesaSheet, pickCat, pickMet, saveSpesa, quoteSheet, quoteDo, finePdf } from '../gita.js';
 import { posterSheet, posterShare, posterDown } from '../locandina.js';
@@ -152,7 +153,7 @@ export function render(params, ctx) {
   if (!t) return `<div class="page">${empty('Viaggio non trovato', 'Forse è stato archiviato o annullato.')}<p><a class="btn ghost" href="#/viaggi">${ic('back')} Torna ai viaggi</a></p></div>`;
   if (V.id !== t.id) { V.id = t.id; V.q = ''; V.f = 'tutti'; V.leg = defaultLeg(t); }
   /* i parametri dell'indirizzo (es. dal tabellone) valgono solo quando l'indirizzo cambia */
-  if (V.hash !== location.hash) { V.hash = location.hash; if (params.tab) V.tab = params.tab; if (params.f) V.f = params.f; if (params.b) { V.tab = 'passeggeri'; setTimeout(() => bookingSheet(params.b), 0); } }
+  if (V.hash !== location.hash) { V.hash = location.hash; if (params.tab) V.tab = params.tab; if (params.f) V.f = params.f; if (params.b) { V.tab = 'passeggeri'; setTimeout(() => bookingSheet(params.b), 0); } if (params.riempi) setTimeout(() => fillSheet(t.id), 0); }
   const group = busGroup(t), st = tripStats(t);
   const onb = st.bs.filter(onBoard).reduce((a, b) => a + num(b.posti), 0), prom = st.bs.filter(b => !b.riserva_aziendale), promOk = prom.filter(b => sentFor('promemoria', b.id)).length;
   const tabs = [['passeggeri', 'Passeggeri', st.bs.length], ['imbarco', 'Imbarco', onb + '/' + st.pax], ['messaggi', 'Messaggi', promOk + '/' + prom.length], ['piantina', 'Piantina', st.free ? (st.free === 1 ? '1 libero' : st.free + ' liberi') : 'pieno'], ['conti', 'Conti', ''], ['info', 'Fermate e info', stopsOf(t).length + ' fermate']];
@@ -412,6 +413,7 @@ export function log(el, ctx) {
 }
 export const actions = {
   ...sharedActions,
+  ...fillActions,
   ...manageActions,
   ...tripActions(() => tripById(V.id)),
   nuova() { newBooking(V.id); },

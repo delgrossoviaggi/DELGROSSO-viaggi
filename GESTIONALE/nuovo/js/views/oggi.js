@@ -13,6 +13,7 @@ import { messageSheet } from '../messaggio.js';
 import { get } from '../api.js';
 import { sharedActions } from '../prenota.js';
 import { svincolaActions } from '../svincola.js';
+import { toFill, fillActions } from '../riempi.js';
 import { A as AV, ensureChecked, avvisiActions, dismissed, isIOS } from '../avvisi.js';
 
 const dm = x => { const m = String(x || '').match(/^\d{4}-(\d{2})-(\d{2})/); return m ? m[2] + '/' + m[1] : '?'; };
@@ -45,6 +46,11 @@ export function render(params, ctx) {
     <ul>${scaduti.slice(0, 5).map(b => { const t = tripById(b.viaggio_id); return item(`#/viaggio/${t.id}?tab=passeggeri&f=scaduti`, nameOf(b), [tripName(t) + ' ' + dateShort(t.data_partenza), plural(num(b.posti), 'posto', 'posti'), 'da ' + accontoScaduto(b) + ' giorni'], waHref(b.telefono, reminderText(b)), b.id); }).join('')}</ul>
     ${scaduti.length > 5 ? `<p class="more">e altre ${scaduti.length - 5}</p>` : ''}
     <div class="todo-acts"><button class="btn ghost small" data-act="svincola">${ic('seat')} Libera i posti (${plural(scaduti.reduce((a, b) => a + num(b.posti), 0), 'posto', 'posti')})</button></div></section>`);
+  /* gite dei prossimi 10 giorni con posti liberi: immagine, testo e messaggi pronti */
+  const fill = toFill(10);
+  if (fill.length) todo.push(`<section class="todo">
+    <header><span class="badge">${ic('seat')}</span><div><h3>Posti da riempire</h3><p>Gite dei prossimi 10 giorni con posti liberi: immagine per lo stato, testo per i gruppi e messaggi pronti.</p></div></header>
+    <ul>${fill.map(({ t, free }) => `<li><button class="li-btn" data-act="riempi" data-id="${t.id}"><b>${esc(tripName(t) + ' ' + dateShort(t.data_partenza))}</b><span class="li-sub"><span>${plural(free, 'posto libero', 'posti liberi')}</span></span>${ic('next', 'go')}</button></li>`).join('')}</ul></section>`);
   /* acconti che scadono oggi o domani: si scrive prima che i posti si liberino */
   const inScad = S.bookings.filter(b => { const t = tripById(b.viaggio_id); return t && t.data_partenza >= t0 && accontoInScadenza(b) >= 0; })
     .sort((a, b) => accontoInScadenza(a) - accontoInScadenza(b) || String(a.created_at).localeCompare(String(b.created_at)));
@@ -152,6 +158,7 @@ export const actions = {
   ...sharedActions,
   ...svincolaActions,
   ...avvisiActions,
+  ...fillActions,
   daMsg() { messageSheet(); },
   dupOk(el, ctx) { doubleOk(el.dataset.k); ctx.render(); },
   vista(el, ctx) { V.view = el.dataset.v; try { localStorage.setItem('dg-nuovo-vista', V.view); } catch {} ctx.render(); }

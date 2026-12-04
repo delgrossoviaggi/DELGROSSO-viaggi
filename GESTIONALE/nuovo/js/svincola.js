@@ -57,6 +57,7 @@ function after() {
     return `<section class="sv-trip"><h3>${esc(tripName(m))} <small>${esc(dateShort(m.data_partenza))}, ora ${plural(free, 'posto libero', 'posti liberi')}</small></h3>
       ${w.length ? `<p class="muted small">In lista d'attesa: avvisali in ordine.</p><div class="msg-list">${w.slice(0, 5).map(x => `<div class="msg-row"><div class="mr-who"><b>${esc(waitName(x))}</b><small>${plural(num(x.posti), 'persona', 'persone')}${x.fermata_partenza ? ', da ' + esc(x.fermata_partenza) : ''}</small></div>${waNumber(x.telefono) ? `<a class="btn wa small" href="${esc(waHref(x.telefono, waitText(x, m, free)))}" target="_blank" rel="noopener">${ic('chat')} Avvisa</a>` : '<span class="chip">senza numero</span>'}</div>`).join('')}</div>`
         : '<p class="muted small">Nessuno in lista d’attesa: i posti sono di nuovo in vendita.</p>'}
+      ${free > 0 ? `<button class="btn primary small" data-act="riempi" data-id="${m.id}" data-mode="liberati" data-n="${d.ok.filter(b => g.some(x => x.id === b.viaggio_id)).reduce((a, b) => a + num(b.posti), 0)}">${ic('seat')} Riempi i posti liberati</button>` : ''}
       ${so ? `<p class="note warn-n">Sul sito questa gita risulta ancora <b>sold out</b>: riaprila da «Fermate e info», «Sul sito». <a href="#/viaggio/${m.id}?tab=info">Apri la gita</a></p>` : ''}
     </section>`; }).join('');
   sheet(`<div class="closed-ok">${ic('check')}<div><b>${plural(d.pax, 'posto liberato', 'posti liberati')}</b><small>${plural(d.ok.length, 'prenotazione annullata', 'prenotazioni annullate')}</small></div></div>

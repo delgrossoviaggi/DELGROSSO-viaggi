@@ -3,7 +3,7 @@
    Stesse funzioni del gestionale attuale: dg_save_trip_v14, dg_set_trip_online_state, dg_open_trip_bis_v1,
    dg_reseat_bookings_multibus_v2, dg_reserve_company_seats, dg_trip_closure_preview_v1, dg_close_trip_v1,
    dg26_annulla_viaggio_e_prenotazioni_v1. */
-import { S, tripById, tripName, tripStats, busGroup, busNo, bookingsOf, nameOf, seatsOf, layoutFor, seatId, seatUsable, seatOwner, isOnline, isSoldOut, isClosed, splitStops, needsBus, paceWords } from './data.js';
+import { S, tripById, tripName, tripStats, groupStats, busGroup, busNo, bookingsOf, nameOf, seatsOf, layoutFor, seatId, seatUsable, seatOwner, isOnline, isSoldOut, isClosed, splitStops, needsBus, paceWords } from './data.js';
 import { API, rpc, patch, upload } from './api.js';
 import { esc, eur, num, r2, today, uuid, plural, dateShort, titleCase, hhmm } from './util.js';
 import { ic, sheet, closeSheet, toast } from './ui.js';
@@ -20,6 +20,7 @@ export function manageCard(t) {
     ${hot && !closed ? `<p class="note hot-n">${ic('bus')} <span><b>Conviene aprire il bus ${hot.next}.</b> ${esc(paceWords(hot).charAt(0).toUpperCase() + paceWords(hot).slice(1))}.</span></p>` : ''}
     ${closed ? `<p class="muted">Il viaggio è chiuso: il riepilogo è salvato e i posti non si cambiano più.</p><div class="manage-grid"><button class="mg" data-act="gvRep">${ic('plus')}<span>Ripeti su un’altra data</span></button></div>` : `<div class="manage-grid">
       <button class="mg" data-act="gvRep">${ic('plus')}<span>Ripeti su un’altra data</span></button>
+      ${on && !so && groupStats(g).free > 0 ? `<button class="mg" data-act="riempi" data-id="${t.id}">${ic('seat')}<span>Riempi i posti liberi</span></button>` : ''}
       ${on && !so ? `<a class="mg" href="#/clienti?avvisa=${t.id}">${ic('chat')}<span>Avvisa chi c’era già</span></a>` : ''}
       <button class="mg" data-act="gvEdit">${ic('edit')}<span>Modifica viaggio e fermate</span></button>
       <button class="mg" data-act="gvSite">${ic('globe')}<span>Sul sito</span></button>
