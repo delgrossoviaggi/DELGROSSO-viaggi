@@ -1094,3 +1094,67 @@ button.cell{border:0;padding:0}
 
 .login-alt{display:block;text-align:center;margin-top:14px;color:var(--grigio);font-weight:600;font-size:14.5px}
 .login-alt:hover{color:var(--blu)}
+
+/* ---------- MENU: le stesse voci della versione web ---------- */
+.menu .toolbar{margin-bottom:14px}
+.mgroup{margin:0 0 10px;background:var(--bianco);border:1px solid var(--linea);border-radius:var(--r2);overflow:hidden}
+.mgroup h2,.mgroup>summary{font-size:15px;font-weight:800;letter-spacing:.01em;color:var(--blu-notte);padding:13px 16px;margin:0}
+[data-tema="scura"] .mgroup h2,[data-tema="scura"] .mgroup>summary{color:var(--asfalto)}
+.mgroup>summary{list-style:none;display:flex;align-items:center;gap:10px;cursor:pointer;min-height:52px}
+.mgroup>summary::-webkit-details-marker{display:none}
+.mgroup>summary span:first-child{flex:1}
+.mcount{font-size:12.5px;font-weight:700;color:var(--grigio);background:var(--linea-2);border-radius:99px;padding:3px 9px}
+.mchev{width:18px;height:18px;color:var(--grigio-2);transition:transform .15s}
+.mgroup[open]>summary .mchev{transform:rotate(90deg)}
+.mgroup.daily{border-color:var(--blu);box-shadow:0 0 0 1px var(--blu) inset}
+.mgroup.extra{border-style:dashed}
+.mlist{list-style:none;margin:0;padding:0 6px 6px}
+.mgroup>.mlist{border-top:1px solid var(--linea-2);padding-top:6px}
+.menu>.mlist{background:var(--bianco);border:1px solid var(--linea);border-radius:var(--r2);padding:6px}
+.mi{width:100%;display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:12px;align-items:center;text-align:left;background:none;border:0;border-radius:12px;padding:10px;color:inherit;min-height:56px}
+.mi:hover{background:var(--cielo)}
+.mi:focus-visible{outline:2px solid var(--blu);outline-offset:-2px}
+.mi-ic{display:grid;place-items:center;width:38px;height:38px;border-radius:11px;background:var(--cielo);color:var(--blu)}
+.mi-ic .ic{width:21px;height:21px}
+.mi-t{display:flex;flex-direction:column;min-width:0}
+.mi-t b{font-size:16px;font-weight:700}
+.mi-t small{color:var(--grigio);font-size:13px;line-height:1.3}
+.mi-web{font-size:11.5px;font-weight:800;color:var(--ambra-testo);background:var(--ambra-bg);border-radius:99px;padding:3px 8px}
+.mi-go{width:18px;height:18px;color:var(--grigio-2)}
+@media (min-width:960px){
+  .page.menu{max-width:1100px}
+  .menu .mgroup.daily .mlist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .menu details.mgroup[open] .mlist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+/* scelta del viaggio */
+.pick-trips{list-style:none;margin:0 0 10px;padding:0;display:flex;flex-direction:column;gap:6px;max-height:60vh;overflow:auto}
+.pt{width:100%;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;text-align:left;background:var(--carta);border:1px solid var(--linea-2);border-radius:12px;padding:10px 12px;color:inherit;min-height:56px}
+.pt:hover{border-color:var(--blu)}
+.pt-d{font-weight:800;color:var(--blu);font-size:14px;min-width:84px;text-transform:capitalize}
+.pt-t{display:flex;flex-direction:column;min-width:0}
+.pt-t small{color:var(--grigio);font-size:13px}
+.pt .ic{width:18px;height:18px;color:var(--grigio-2)}
+/* PRENOTAZIONI: elenco di tutte */
+.bk-list{list-style:none;margin:0 0 12px;padding:0;display:flex;flex-direction:column;gap:8px}
+.bk-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;background:var(--bianco);border:1px solid var(--linea);border-radius:var(--r2);padding:6px 10px 6px 6px}
+.bk-main{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) auto;gap:10px;align-items:center;text-align:left;background:none;border:0;border-radius:12px;padding:8px;color:inherit;min-width:0}
+.bk-main:hover{background:var(--cielo)}
+.bk-who,.bk-what{display:flex;flex-direction:column;min-width:0}
+.bk-who small,.bk-what small{color:var(--grigio);font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bk-when:empty{display:none}
+@media (max-width:700px){.bk-row{grid-template-columns:minmax(0,1fr);padding:4px 4px 8px}.bk-main{grid-template-columns:minmax(0,1fr) auto;align-items:start}.bk-what{grid-column:1/3;grid-row:2}.bk-main .chip{grid-row:1;grid-column:2}.bk-who small,.bk-what small{white-space:normal}.bk-row>.btn{justify-self:end;margin-right:6px}}
+.prenotazioni .banner .btn{margin-left:auto}
+/* PAGAMENTI: registro con ricevute */
+.yl-list{list-style:none;margin:0 0 12px;padding:0;display:flex;flex-direction:column;gap:8px}
+.yl-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:12px;align-items:center;background:var(--bianco);border:1px solid var(--linea);border-radius:var(--r2);padding:10px 12px}
+.yl-who{display:flex;flex-direction:column;min-width:0}
+.yl-who small{color:var(--grigio);font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.yl-who a{color:var(--blu);font-weight:600;text-decoration:none}
+.yl-amt{display:flex;flex-direction:column;align-items:flex-end;font-variant-numeric:tabular-nums}
+.yl-amt b{font-size:17px}
+.yl-amt small{color:var(--grigio);font-size:12.5px}
+@media (max-width:600px){.yl-row{grid-template-columns:minmax(0,1fr) auto}.yl-row>.btn{grid-column:1/3;width:100%}}
+.back-menu{display:inline-flex;align-items:center;gap:4px;margin-top:16px;color:var(--grigio);font-weight:600;font-size:14.5px;text-decoration:none}
+.back-menu .ic{width:18px;height:18px}
+.back-menu:hover{color:var(--blu)}
+.back-menu+.page-head{margin-top:6px}

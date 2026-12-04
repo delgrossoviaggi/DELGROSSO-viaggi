@@ -22,9 +22,14 @@ const WEB_KEY = 'dg_auth';
 function mirrorToWeb() {
   try { const w = JSON.parse(sessionStorage.getItem(WEB_KEY) || 'null'); if (session && w && w.user && session.user && w.user.id === session.user.id) sessionStorage.setItem(WEB_KEY, JSON.stringify(session)); } catch {}
 }
-export function toWeb() {
-  try { if (session && session.access_token && session.refresh_token && session.user && session.user.id) { sessionStorage.setItem(WEB_KEY, JSON.stringify(session)); sessionStorage.setItem('dg_login', '1'); } } catch {}
-  location.href = new URL('../index.html', location.href).href;
+/* passa alla versione web; target = pagina della versione web da aprire subito (es. 'economia', 'suite:piantine') */
+export async function toWeb(target = '') {
+  try { await ensureToken(900); } catch {}
+  try {
+    if (session && session.access_token && session.refresh_token && session.user && session.user.id) { sessionStorage.setItem(WEB_KEY, JSON.stringify(session)); sessionStorage.setItem('dg_login', '1'); }
+    if (target) sessionStorage.setItem('dg_open', target); else sessionStorage.removeItem('dg_open');
+  } catch {}
+  location.href = new URL('../index.html' + (/^[a-z0-9-]+$/.test(target) ? '#' + target : ''), location.href).href;
 }
 export function logout() {
   session = null; auth.me = null;
@@ -71,9 +76,9 @@ async function raw(path, opt = {}, withAuth = true) {
   return data;
 }
 
-async function ensureToken() {
+async function ensureToken(margin = 90) {
   if (!session || !session.refresh_token) throw new Error('Accesso richiesto.');
-  if (num(session.expires_at) * 1000 > Date.now() + 90000) return;
+  if (num(session.expires_at) * 1000 > Date.now() + margin * 1000) return;
   if (refreshing) return refreshing;
   refreshing = (async () => {
     const next = await raw('/auth/v1/token?grant_type=refresh_token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: session.refresh_token }) }, false);

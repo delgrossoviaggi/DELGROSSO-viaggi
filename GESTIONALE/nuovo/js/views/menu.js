@@ -1,0 +1,147 @@
+/* MENU: le stesse voci della versione web, con gli stessi nomi e gli stessi gruppi, così si sa sempre dove sono.
+   Ogni voce porta al posto giusto di questo gestionale. Le poche voci non ancora rifatte qui
+   aprono quella pagina della versione web, senza rifare l'accesso (sono segnate «versione web»). */
+import { S, tripName, tripGroups, groupStats } from '../data.js';
+import { toWeb } from '../api.js';
+import { esc, fold, today, dateShort } from '../util.js';
+import { ic, sheet, closeSheet } from '../ui.js';
+import { messageSheet } from '../messaggio.js';
+import { openSearch } from '../cerca.js';
+import { sharedActions } from '../prenota.js';
+import { actions as viaggiActions } from './viaggi.js';
+
+/* voce: [nome come nella versione web, icona, destinazione, dove si trova nel nuovo]
+   destinazione: '#/…' pagina di questo gestionale · 'trip:<scheda>' prima si sceglie il viaggio · 'web:<pagina>' versione web · 'fn:<azione>' */
+const DAILY = [
+  ['Scrivania', 'today', '#/oggi', 'Oggi'],
+  ['Control Room · Posti e passeggeri', 'seat', 'trip:piantina', 'Scegli il viaggio, poi Piantina'],
+  ['Partenze', 'bus', '#/viaggi', 'Viaggi'],
+  ['Riepilogo viaggio · incassi', 'money', 'trip:conti', 'Scegli il viaggio, poi Conti'],
+  ['Prenotazioni', 'doc', '#/prenotazioni', 'Tutte le prenotazioni'],
+  ['Pagamenti', 'money', '#/pagamenti', 'Tutti i pagamenti, con le ricevute'],
+  ['Cassa operatori', 'money', '#/soldi?tab=oggi', 'Soldi, la tua cassa'],
+  ['Clienti', 'people', '#/clienti', 'Clienti']
+];
+const GROUPS = [
+  ['viaggi', 'Viaggi e posti', [
+    ['Crea / Modifica piantine', 'seat', 'web:suite:piantine', ''],
+    ['Sposta clienti · Scegli posti', 'swap', 'trip:passeggeri', 'Scegli il viaggio, tocca il cliente, poi Sposta'],
+    ['Prenotazioni con piantina', 'seat', 'trip:piantina', 'Scegli il viaggio, poi Piantina'],
+    ['Caricamento viaggi', 'plus', 'fn:nuovoViaggio', 'Viaggi, Nuovo viaggio'],
+    ['Liste prenotati PDF', 'doc', 'trip:imbarco', 'Scegli il viaggio, poi Lista in PDF'],
+    ['Gestione posti BUS / BIS', 'bus', 'trip:piantina', 'Scegli il viaggio, poi Bus 1 / Bus 2'],
+    ['Operativo', 'grid', 'web:operativo', '']
+  ]],
+  ['vendite', 'Clienti e vendite', [
+    ['Noleggi', 'bus', '#/altro?tab=noleggi', 'Noleggi'],
+    ['Scheda cliente · Viaggi e pagamenti', 'people', '#/clienti', 'Clienti, tocca il nome'],
+    ['Preventivi', 'doc', '#/altro?tab=preventivi', 'Preventivi']
+  ]],
+  ['soldi', 'Soldi e contabilità', [
+    ['Contabilità Nicola', 'money', 'web:dg34-nicola', ''],
+    ['Il mio credito · Compenso Nicola', 'money', '#/soldi?tab=compensi', 'Soldi, Compensi'],
+    ['Contabilità Raffaele', 'money', 'web:dg34-raffaele', ''],
+    ['Registra pagamento', 'plus', '#/prenotazioni?f=dapagare', 'Prenotazioni da incassare, poi Incassa'],
+    ['Economia', 'money', '#/soldi?tab=anno', 'Soldi, Contabilità'],
+    ['Quote Nicola / Raffaele', 'swap', '#/soldi?tab=quote', 'Soldi, Quote']
+  ]],
+  ['messaggi', 'Messaggi e notifiche', [
+    ['Notifiche prenotazioni', 'clock', '#/prenotazioni?f=nuove', 'Prenotazioni, le ultime arrivate'],
+    ['Numeri WhatsApp gruppi', 'chat', 'web:rubrica-wa', ''],
+    ['WhatsApp Business', 'chat', 'web:whatsapp', ''],
+    ['Notifiche', 'alert', 'web:suite:notifiche', ''],
+    ['Assistente AI', 'chat', 'web:assistente', '']
+  ]],
+  ['documenti', 'Documenti, agenda e report', [
+    ['Agenda completa', 'today', 'web:suite:agenda', ''],
+    ['Ricevute e documenti', 'doc', '#/pagamenti', 'Pagamenti, tocca Ricevuta'],
+    ['Documenti', 'doc', 'web:documenti', ''],
+    ['Controllo', 'check', 'web:statistiche', ''],
+    ['Agenda', 'today', 'web:agenda', ''],
+    ['Backup e esportazione', 'down', 'web:backup', '']
+  ]],
+  ['mezzi', 'Mezzi', [
+    ['Gestione flotta', 'bus', '#/altro?tab=bus', 'Bus e scadenze']
+  ]],
+  ['sistema', 'Sistema', [
+    ['Impostazioni', 'grid', 'web:impostazioni', ''],
+    ['Centro Pro', 'grid', 'web:pro', '']
+  ]],
+  ['nuovo', 'In più nel gestionale nuovo', [
+    ['Prenota da un messaggio WhatsApp', 'chat', 'fn:daMsg', 'Incolli il messaggio del cliente'],
+    ['Libera i posti senza acconto', 'seat', '#/prenotazioni?f=scaduti', 'Senza acconto da più di 2 giorni'],
+    ['Lista d’attesa', 'clock', 'trip:passeggeri', 'Scegli il viaggio, poi Passeggeri'],
+    ['Link per l’autista', 'phone', 'trip:imbarco', 'Scegli il viaggio, poi Imbarco'],
+    ['Calendario dei bus', 'today', '#/altro?tab=calendario', 'Quale bus è occupato e quando'],
+    ['Calcolatore della gita', 'money', '#/altro?tab=calcolatore', 'Quanto costa e quanto rende'],
+    ['Classifica delle gite', 'check', '#/viaggi?v=classifica', 'Viaggi, Classifica'],
+    ['Viaggi passati', 'bus', '#/viaggi?v=past', 'Viaggi, Passati'],
+    ['Clienti da riconquistare', 'people', '#/clienti?f=persi', 'Clienti, Da riconquistare'],
+    ['Da dove vengono i clienti', 'pin', '#/clienti?f=paesi', 'Clienti, Da dove vengono'],
+    ['Excel per il commercialista', 'down', '#/soldi?tab=anno', 'Soldi, Contabilità'],
+    ['Cerca in tutto il gestionale', 'search', 'fn:cerca', 'Anche con il tasto /']
+  ]]
+];
+const TRIP_TAB = { piantina: 'Piantina', conti: 'Conti', passeggeri: 'Passeggeri', imbarco: 'Imbarco' };
+const KEY = 'dg-nuovo-menu-open';
+const V = { q: '', open: (() => { try { return new Set(JSON.parse(localStorage.getItem(KEY) || '[]')); } catch { return new Set(); } })() };
+const saveOpen = () => { try { localStorage.setItem(KEY, JSON.stringify([...V.open])); } catch {} };
+
+const isWeb = to => to.startsWith('web:');
+function item([label, icon, to, where], i) {
+  return `<li><button class="mi" data-act="mGo" data-to="${esc(to)}" data-l="${esc(label)}">
+    <span class="mi-ic">${ic(icon)}</span>
+    <span class="mi-t"><b>${esc(label)}</b><small>${isWeb(to) ? 'Si apre nella versione web, senza rifare l’accesso' : esc(where)}</small></span>
+    ${isWeb(to) ? '<span class="mi-web">web</span>' : ''}${ic('next', 'mi-go')}
+  </button></li>`;
+}
+
+export function render() {
+  const q = fold(V.q.trim());
+  const head = `<header class="page-head"><h1>Menu</h1><p>Le stesse voci della versione web, negli stessi gruppi</p></header>
+    <div class="toolbar"><label class="search">${ic('search')}<input type="search" data-input="mq" value="${esc(V.q)}" placeholder="Cerca una voce del menu" aria-label="Cerca una voce del menu"></label></div>`;
+  if (q) {
+    const all = [...DAILY.map(x => [x, 'Uso quotidiano']), ...GROUPS.flatMap(([, g, xs]) => xs.map(x => [x, g]))];
+    const hits = all.filter(([x, g]) => fold(x[0] + ' ' + x[3] + ' ' + g).includes(q));
+    return `<div class="page menu">${head}${hits.length ? `<ul class="mlist">${hits.map(([x, g]) => item([x[0], x[1], x[2], g + (x[3] ? ', ' + x[3] : '')])).join('')}</ul>` : `<p class="muted">Nessuna voce con «${esc(V.q)}».</p>`}</div>`;
+  }
+  return `<div class="page menu">${head}
+    <section class="mgroup daily"><h2>Uso quotidiano</h2><ul class="mlist">${DAILY.map(item).join('')}</ul></section>
+    ${GROUPS.map(([k, label, xs]) => `<details class="mgroup${k === 'nuovo' ? ' extra' : ''}" data-g="${k}" ${V.open.has(k) ? 'open' : ''}>
+      <summary><span>${esc(label)}</span><span class="mcount">${xs.length}</span>${ic('next', 'mchev')}</summary>
+      <ul class="mlist">${xs.map(item).join('')}</ul></details>`).join('')}
+    <p class="muted small">Le voci segnate «web» si aprono nella versione web, già entrato. Da lì il pulsante giallo «Nuovo» ti riporta qui.</p>
+  </div>`;
+}
+export const title = 'Menu';
+
+/* scelta del viaggio per le voci che riguardano una partenza */
+function tripPicker(tab, label) {
+  const t0 = today(), groups = tripGroups(S.trips.filter(t => t.data_partenza >= t0));
+  sheet(groups.length ? `<p class="muted">${esc(label)}: per quale viaggio?</p><ul class="pick-trips">${groups.map(g => { const st = groupStats(g.buses);
+    return `<li><button class="pt" data-act="mTrip" data-id="${g.main.id}" data-tab="${tab}"><span class="pt-d">${esc(dateShort(g.main.data_partenza))}</span><span class="pt-t"><b>${esc(tripName(g.main))}</b><small>${st.pax}/${st.cap} posti${g.buses.length > 1 ? ', ' + g.buses.length + ' bus' : ''}</small></span>${ic('next')}</button></li>`; }).join('')}</ul>
+    <a class="btn ghost" href="#/viaggi?v=past" data-act="closeSheet">Un viaggio già fatto</a>`
+    : `<p class="muted">Nessuna partenza in programma.</p><a class="btn ghost" href="#/viaggi?v=past" data-act="closeSheet">Viaggi passati</a>`, { title: TRIP_TAB[tab] ? label : 'Scegli il viaggio' });
+}
+
+export const actions = {
+  ...sharedActions,
+  mGo(el, ctx) {
+    const to = el.dataset.to, label = el.dataset.l;
+    if (to.startsWith('#/')) return ctx.go(to);
+    if (to.startsWith('trip:')) return tripPicker(to.slice(5), label);
+    if (isWeb(to)) { el.disabled = true; toWeb(to.slice(4)); return; }
+    if (to === 'fn:daMsg') return messageSheet();
+    if (to === 'fn:cerca') return openSearch();
+    if (to === 'fn:nuovoViaggio') { ctx.go('#/viaggi'); setTimeout(() => viaggiActions.nuovoViaggio(el, ctx), 60); }
+  },
+  mTrip(el, ctx) { closeSheet(); ctx.go('#/viaggio/' + el.dataset.id + '?tab=' + el.dataset.tab); }
+};
+export const inputs = {
+  mq(el, ctx) { V.q = el.value; ctx.render(); }
+};
+/* gruppi aperti o chiusi: restano come li hai lasciati */
+document.addEventListener('toggle', e => {
+  const d = e.target; if (!(d instanceof HTMLDetailsElement) || !d.classList.contains('mgroup')) return;
+  if (d.open) V.open.add(d.dataset.g); else V.open.delete(d.dataset.g); saveOpen();
+}, true);

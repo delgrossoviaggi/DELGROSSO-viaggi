@@ -11,9 +11,12 @@ import * as soon from './views/prossimamente.js';
 import * as soldi from './views/soldi.js';
 import * as clienti from './views/clienti.js';
 import * as altro from './views/altro.js';
+import * as menu from './views/menu.js';
+import * as prenotazioni from './views/prenotazioni.js';
+import * as pagamenti from './views/pagamenti.js';
 import { openSearch } from './cerca.js';
 
-const ROUTES = { oggi, viaggi, viaggio, clienti, soldi, altro };
+const ROUTES = { oggi, viaggi, viaggio, clienti, soldi, altro, menu, prenotazioni, pagamenti };
 /* aspetto: si prova dal menu dell'operatore, resta salvato su questo telefono o computer */
 const TEMI = [['viva', 'Livrea viva'], ['livrea', 'Livrea'], ['chiara', 'Chiara'], ['scura', 'Scura'], ['foto', 'Foto']];
 const tema = () => document.documentElement.dataset.tema || 'viva';
@@ -24,7 +27,7 @@ function setTema(k) {
   const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = k === 'chiara' ? '#ffffff' : '#0B1B3F';
 }
 setTema(new URLSearchParams(location.search).get('tema') || (() => { try { return localStorage.getItem('dg-nuovo-tema'); } catch { return null; } })() || 'viva');
-const NAV = [['oggi', 'Oggi', 'today'], ['viaggi', 'Viaggi', 'bus'], ['clienti', 'Clienti', 'people'], ['soldi', 'Soldi', 'money'], ['altro', 'Altro', 'grid']];
+const NAV = [['oggi', 'Oggi', 'today'], ['viaggi', 'Viaggi', 'bus'], ['clienti', 'Clienti', 'people'], ['soldi', 'Soldi', 'money'], ['menu', 'Menu', 'grid']];
 const app = document.getElementById('app');
 let state = 'boot', loginError = '', busy = false;
 
@@ -38,7 +41,8 @@ function parseHash() {
   if (!ROUTES[route]) route = 'oggi';
   return { route, params };
 }
-const navKey = r => (r === 'viaggio' ? 'viaggi' : r);
+/* le pagine aperte dal Menu tengono acceso «Menu» */
+const navKey = r => (r === 'viaggio' ? 'viaggi' : ['altro', 'prenotazioni', 'pagamenti'].includes(r) ? 'menu' : r);
 
 const ctx = {
   route: 'oggi', params: {},
