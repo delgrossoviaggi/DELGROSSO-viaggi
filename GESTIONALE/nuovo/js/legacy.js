@@ -11,7 +11,7 @@ export function script(src) {
   return loaded.get(src);
 }
 export const ledgerLib = () => script('../suite/operator-ledger.js?v=1').then(() => window.DG2OperatorLedger);
-export const pdfLib = () => script('../suite/pdf-report.js?v=1').then(() => window.DG2Pdf);
+export const pdfLib = () => script('../suite/pdf-report.js?v=20261204-fermate').then(() => window.DG2Pdf);
 /* CSV come nella versione web: separatore «;», adatto a Excel italiano */
 export function csv(rows, name) {
   const clean = v => { let s = String(v ?? '').replace(/\r?\n/g, ' ').trim(); if (/^[=+@\-]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };

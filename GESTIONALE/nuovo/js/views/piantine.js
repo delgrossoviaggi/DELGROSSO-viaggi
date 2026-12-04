@@ -20,7 +20,7 @@ const busOf = id => S.fleet.find(f => f.id === id);
 const busLabel = f => f ? titleCase(f.titolo || [f.marca, f.modello].filter(Boolean).join(' ')) + (f.posti ? ', ' + f.posti + ' posti' : '') : 'Bus';
 
 /* stesso formato della versione web */
-function normalise(config, name = 'Piantina') {
+export function normalise(config, name = 'Piantina') {
   const input = (config && config.configurazione) || config || {}, rows = Array.isArray(input.rows) ? input.rows : [];
   if (!rows.length) throw new Error('Piantina senza file.');
   if (rows.length > 35) throw new Error('Massimo 35 file.');

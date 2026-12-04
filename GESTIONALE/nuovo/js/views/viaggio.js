@@ -23,8 +23,9 @@ import { rpc } from '../api.js';
 import { dayWords } from '../util.js';
 import { firstName } from '../messaggi.js';
 import { toast, closeSheet } from '../ui.js';
+import { noteInfo, alertText, foglioPdf } from '../foglio.js';
 
-const V = { id: '', q: '', f: 'tutti', tab: 'passeggeri', min: 10, leg: 'andata' };
+const V = { id: '', q: '', f: 'tutti', tab: 'passeggeri', min: 10, leg: 'andata', names: true };
 const FILTERS = [['tutti', 'Tutti'], ['dapagare', 'Devono pagare'], ['acconto', 'Con acconto'], ['pagati', 'Pagati'], ['scaduti', 'Acconto scaduto']];
 
 function header(t, group) {
@@ -112,11 +113,11 @@ const titleOr = s => String(s || 'Fermata non indicata').trim().replace(/\s+/g, 
 
 function seatMap(t) {
   const rows = layoutFor(t), cols = Math.max(...rows.map(r => (r.cells || []).length), 1);
-  return `${!isClosed(t) && tripStats(t).free > 0 ? `<button class="btn primary new-bk map-new" data-act="nuova">${ic('plus')}<span>Prenota posti liberi</span></button>` : ''}<div class="map-legend"><span><i class="lg free"></i>Libero</span><span><i class="lg busy"></i>Occupato</span><span><i class="lg res"></i>Posti DELGROSSO</span></div>
-  <div class="seatmap" style="--cols:${cols}"><div class="front"><span class="wheel" aria-hidden="true"></span><span>Autista</span></div>${rows.map(r => `<div class="seatrow">${(r.cells || []).map(c => {
+  return `${!isClosed(t) && tripStats(t).free > 0 ? `<button class="btn primary new-bk map-new" data-act="nuova">${ic('plus')}<span>Prenota posti liberi</span></button>` : ''}<div class="map-tools"><button class="btn ghost small" data-act="nomi" aria-pressed="${V.names}">${V.names ? 'Nascondi i nomi' : 'Mostra i nomi sui posti'}</button><button class="btn ghost small" data-act="foglio">${ic('doc')} Piantina con i nomi e fermate (PDF)</button></div><div class="map-legend"><span><i class="lg free"></i>Libero</span><span><i class="lg busy"></i>Occupato</span><span><i class="lg res"></i>Posti DELGROSSO</span></div>
+  <div class="seatmap${V.names ? ' with-names' : ''}" style="--cols:${cols}"><div class="front"><span class="wheel" aria-hidden="true"></span><span>Autista</span></div>${rows.map(r => `<div class="seatrow">${(r.cells || []).map(c => {
     if (c.type !== 'seat') return `<span class="cell ${c.type === 'door' ? 'door' : 'gap'}">${c.type === 'door' ? 'porta' : ''}</span>`;
     const id = seatId(c), o = seatOwner(t, id);
-    if (o) return `<button class="cell seat busy${o.riserva_aziendale ? ' res' : ''}" data-act="booking" data-id="${o.id}" title="${esc(nameOf(o))}" aria-label="Posto ${esc(id)}: ${esc(nameOf(o))}">${esc(id)}</button>`;
+    if (o) return `<button class="cell seat busy${o.riserva_aziendale ? ' res' : ''}${V.names ? ' named' : ''}" data-act="booking" data-id="${o.id}" title="${esc(nameOf(o))}" aria-label="Posto ${esc(id)}: ${esc(nameOf(o))}">${V.names ? `<b>${esc(id)}</b><small>${esc(o.riserva_aziendale ? 'DELGROSSO' : nameOf(o))}</small>` : esc(id)}</button>`;
     return `<span class="cell seat ${seatUsable(c) ? 'free' : 'off'}" aria-label="Posto ${esc(id)} ${seatUsable(c) ? 'libero' : 'non disponibile'}">${esc(id)}</span>`;
   }).join('')}</div>`).join('')}</div>`;
 }
@@ -197,15 +198,16 @@ function imbarco(t) {
   const row = b => { const ok = onBoard(b), seats = seatsOf(b);
     return `<button class="board-row${ok ? ' on' : ''}" data-act="checkin" data-id="${b.id}" aria-pressed="${ok}">
       <span class="tick" aria-hidden="true">${ok ? ic('check') : ''}</span>
-      <span class="br-who"><b>${esc(nameOf(b))}</b><small>${plural(num(b.posti), 'persona', 'persone')}${seats.length ? ', posti ' + esc(seats.join(' ')) : ''}</small>${ok && b.checked_in_at ? `<small class="ok">salito ${esc(whenIt(b.checked_in_at))}</small>` : ''}</span>
+      <span class="br-who"><b>${esc(nameOf(b))}</b><small>${plural(num(b.posti), 'persona', 'persone')}${seats.length ? ', posti ' + esc(seats.join(' ')) : ''}</small>${ok && b.checked_in_at ? `<small class="ok">salito ${esc(whenIt(b.checked_in_at))}</small>` : ''}${(() => { const x = noteInfo(b, t); return x ? `<small class="br-note ${x.level}">${ic(x.level === 'alert' ? 'alert' : 'pin')} ${esc(x.note.length > 140 ? x.note.slice(0, 140) + '…' : x.note)}</small>` : ''; })()}</span>
       ${residuo(b) > 0 ? `<span class="chip none">deve ${eur(residuo(b))}</span>` : ''}
     </button>`; };
-  return `<div class="driver-acts"><button class="btn primary" data-act="autista">${ic('phone')} Link per l'autista</button><button class="btn ghost" data-act="listaPdf">${ic('doc')} Lista in PDF</button></div>${legSwitch(on, tot, S.backReady ? pp(all.filter(backOf)) : null)}<div class="board-sum"><div><b>${on}</b><span>/${tot} saliti</span></div><span class="meter"><i style="--w:${tot ? Math.round(on / tot * 100) : 0}%"></i></span></div>
+  return `<div class="driver-acts"><button class="btn primary" data-act="autista">${ic('phone')} Link per l'autista</button><button class="btn ghost" data-act="listaPdf">${ic('doc')} Lista in PDF</button><button class="btn ghost" data-act="foglio">${ic('seat')} Piantina e fermate PDF</button></div>${(() => { const al = all.map(b => ({ b, x: noteInfo(b, t) })).filter(y => y.x && y.x.level === 'alert'); return al.length ? `<section class="banner warn-b note-alerts">${ic('alert')}<div><b>${al.length === 1 ? 'Una nota parla di un’altra fermata' : al.length + ' note parlano di altre fermate'}: controlla</b><ul>${al.map(y => `<li><b>${esc(alertText(y.b, t, y.x))}</b><span>«${esc(y.x.note.length > 160 ? y.x.note.slice(0, 160) + '…' : y.x.note)}»</span></li>`).join('')}</ul></div></section>` : ''; })()}${legSwitch(on, tot, S.backReady ? pp(all.filter(backOf)) : null)}<div class="board-sum"><div><b>${on}</b><span>/${tot} saliti</span></div><span class="meter"><i style="--w:${tot ? Math.round(on / tot * 100) : 0}%"></i></span></div>
     ${groups.map(g => { const n = g.bs.reduce((a, b) => a + num(b.posti), 0), k = g.bs.filter(onBoard).reduce((a, b) => a + num(b.posti), 0);
       return `<section class="board-stop">
         <header><span class="stop-no">${g.i >= 0 ? g.i + 1 : '?'}</span><div><h3>${esc(g.s.nome)}</h3><small>${hhmm(g.s.orario) ? 'ore ' + esc(hhmm(g.s.orario)) : ''}${g.s.luogo ? (hhmm(g.s.orario) ? ', ' : '') + esc(g.s.luogo) : ''}</small></div><span class="stop-count ${k >= n ? 'ok' : ''}">${k}/${n}</span></header>
         ${g.i >= 0 ? `<button class="btn arrivo" data-act="arrivo" data-v="${g.i}">${ic('chat')} Siamo in arrivo a ${esc(g.s.nome)}</button>` : ''}
         ${g.bs.sort((a, b) => nameOf(a).localeCompare(nameOf(b), 'it')).map(row).join('')}
+        ${g.i >= 0 ? all.filter(b => { const x = noteInfo(b, t); return x && x.level === 'alert' && x.stops.includes(g.i); }).map(b => `<button class="board-row from-note" data-act="booking" data-id="${b.id}"><span class="tick" aria-hidden="true">${ic('alert')}</span><span class="br-who"><b>${esc(nameOf(b))}</b><small>dalla nota: prenotato a ${esc(b.fermata_partenza || '?')}, ${plural(num(b.posti), 'persona', 'persone')} in tutto</small></span></button>`).join('') : ''}
       </section>`; }).join('') || empty('Ancora nessun passeggero.')}`;
 }
 /* LINK PER L'AUTISTA: la lista di questo bus su una pagina senza password, valida il giorno della gita e quello dopo */
@@ -406,6 +408,8 @@ export const actions = {
   ...tripActions(() => tripById(V.id)),
   nuova() { newBooking(V.id); },
   daMsg() { messageSheet(V.id); },
+  foglio() { const t = tripById(V.id); if (t) foglioPdf(t); },
+  nomi(el, ctx) { V.names = !V.names; ctx.render(); },
   listaPdf() { const t = tripById(V.id); sharePdf('Lista passeggeri', async () => { const r = await fn('dg67-booking-pdf', { action: 'passengers', tripId: t.id }); if (!r || !r.success || !r.signedUrl) throw new Error((r && r.error) || 'Lista non pronta: riprova.'); return { url: r.signedUrl, name: r.filename || 'Lista_passeggeri', who: '', tel: '', text: `Lista passeggeri «${tripName(t)}» ${dateShort(t.data_partenza)}${busGroup(t).length > 1 ? ', bus ' + busNo(t) : ''}.` }; }); },
   autista(el) { autistaSheet(tripById(V.id), el); },
   biglietto(el) { const b = S.bookings.find(x => x.id === el.dataset.id); if (b) bigliettoSheet(b); },

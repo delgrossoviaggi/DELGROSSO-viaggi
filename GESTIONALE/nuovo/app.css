@@ -1324,3 +1324,19 @@ a.ag-t:hover b{color:var(--blu)}
 .ai-input textarea{width:100%;font:inherit;border:1px solid var(--linea);border-radius:12px;padding:10px 12px;resize:vertical;background:var(--bianco);color:inherit;min-height:52px}
 .ai-input .btn{width:auto}
 .assistente .op-grid{margin-top:12px}
+/* piantina con i nomi e fermate nelle note */
+.map-tools{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}
+.seatmap.with-names{display:flex;width:100%;max-width:520px}
+.seatmap.with-names .seatrow{grid-template-columns:repeat(var(--cols),minmax(0,1fr))}
+.seatmap.with-names .cell{aspect-ratio:auto;min-height:48px}
+.seat.busy.named{display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:1px;padding:3px 3px 4px;text-align:center;min-width:0}
+.seat.busy.named b{font-size:13px;line-height:1.1}
+.seat.busy.named small{font-size:9.5px;font-weight:600;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.92}
+.br-note{display:flex!important;gap:4px;align-items:flex-start;white-space:normal!important;font-size:13px}
+.br-note .ic{width:14px;height:14px;flex:0 0 14px;margin-top:2px}
+.br-note.alert{color:var(--ambra-testo)!important;font-weight:600}
+.board-row.from-note{border-style:dashed;background:var(--ambra-bg)}
+.board-row.from-note .tick{color:var(--ambra-testo);border-color:transparent}
+.note-alerts{align-items:flex-start}
+.note-alerts ul{margin:6px 0 0;padding-left:16px;display:flex;flex-direction:column;gap:6px}
+.note-alerts li span{display:block;font-weight:400;font-size:13.5px}

@@ -70,6 +70,7 @@ const GROUPS = [
   ['nuovo', 'In più nel gestionale nuovo', [
     ['Prenota da un messaggio WhatsApp', 'chat', 'fn:daMsg', 'Incolli il messaggio del cliente'],
     ['Libera i posti senza acconto', 'seat', '#/prenotazioni?f=scaduti', 'Senza acconto da più di 2 giorni'],
+    ['Piantina con i nomi e fermate', 'seat', 'trip:piantina', 'Nomi sui posti, chi sale a ogni fermata e le note, in PDF'],
     ['Lista d’attesa', 'clock', 'trip:passeggeri', 'Scegli il viaggio, poi Passeggeri'],
     ['Link per l’autista', 'phone', 'trip:imbarco', 'Scegli il viaggio, poi Imbarco'],
     ['Calendario dei bus', 'today', '#/altro?tab=calendario', 'Quale bus è occupato e quando'],

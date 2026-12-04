@@ -307,7 +307,7 @@ function makeOperationalPdf(groups,opts={}){
  if(!Array.isArray(groups)||!groups.length)throw Error('Nessuna partenza da esportare');
  const resolver=root.DGSeatGroups;
  if(!resolver?.buildPlan)throw Error('Modulo colori e geometrie piantine non caricato. Aggiorna il gestionale.');
- const doc=new Sheet(opts.onlyMaps?'PIANTINA PASSEGGERI - GRUPPI':'CONTROL ROOM - LISTE E PIANTINE');
+ const doc=new Sheet(opts.title||(opts.onlyMaps?'PIANTINA PASSEGGERI - GRUPPI':'CONTROL ROOM - LISTE E PIANTINE'));
  doc.y=115;
  doc.paragraph('DELGROSSO VIAGGI & LIMOUSINE BUS | '+new Date().toLocaleString('it-IT',{timeZone:'Europe/Rome'}));
  doc.paragraph('Un colore e un codice G per ciascuna prenotazione. Le persone nella stessa prenotazione condividono lo stesso colore.');
@@ -412,12 +412,28 @@ function makeOperationalPdf(groups,opts={}){
     doc.heading('ELENCO POSTI ASSEGNATI');
     lineHeader();list.slice().sort((a,b)=>Number((a.sedili||[])[0]||999)-Number((b.sedili||[])[0]||999)).forEach(listRow);
     doc.heading('SALITA PASSEGGERI - PER FERMATA');
+    if(Array.isArray(bus.stopGroups)){
+     // Gestionale nuovo: fermate nell'ordine del percorso, con le indicazioni e le fermate scritte nelle note.
+     for(const sg of bus.stopGroups){
+      const selected=sg.bookings||[],extra=sg.fromNotes||[];if(!selected.length&&!extra.length)continue;
+      const count=selected.reduce((n,b)=>n+Math.max(0,Number(b.posti)||0),0);
+      doc.ensure(52);doc.box(42,doc.y-8,W-84,24,[.90,.94,.98]);
+      doc.label(slim(sg.name,40)+(sg.time?' - ore '+slim(sg.time,5):'')+' | '+selected.length+' prenotazioni / '+count+' persone',47,doc.y+8,8.2,true);doc.y+=28;
+      if(selected.length){lineHeader();selected.forEach((b,i)=>{listRow(b,i);if(b.notaFermata)doc.paragraph('Nota: '+slim(b.notaFermata,300))})}
+      for(const x of extra){if(typeof x==='string'){doc.note('DALLA NOTA: '+slim(x,86));continue}doc.note('DALLA NOTA: '+slim(x.who,86));doc.paragraph('Nota: '+slim(x.note,300))}
+     }
+     if((bus.noteAlerts||[]).length){
+      doc.heading('FERMATE SCRITTE NELLE NOTE - DA CONTROLLARE');
+      for(const a of bus.noteAlerts){doc.ensure(40);doc.label(slim(a.title,90),46,doc.y,8.2,true);doc.y+=14;doc.paragraph('Nota: '+slim(a.note,300));doc.y+=2}
+     }
+    }else{
     const stops=new Map();for(const b of list){const stop=String(b.fermata_partenza||'FERMATA NON INDICATA').trim()||'FERMATA NON INDICATA';if(!stops.has(stop))stops.set(stop,[]);stops.get(stop).push(b)}
     for(const [stop,selected] of [...stops.entries()].sort((a,b)=>a[0].localeCompare(b[0],'it'))){
      const count=selected.reduce((n,b)=>n+Math.max(0,Number(b.posti)||0),0);
      doc.ensure(52);doc.box(42,doc.y-8,W-84,24,[.90,.94,.98]);
      doc.label(slim(stop,48)+' | '+selected.length+' prenotazioni / '+count+' persone',47,doc.y+8,8.2,true);doc.y+=28;
      lineHeader();selected.forEach(listRow);
+    }
     }
    }
    if(!list.length)doc.paragraph('Nessun passeggero registrato su questo autobus.');
