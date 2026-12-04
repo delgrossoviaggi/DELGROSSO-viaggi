@@ -197,6 +197,19 @@ function rientro(t, all) {
       : tot ? `<div class="all-back">${ic('check')}<div><b>Ci sono tutti</b><span>Si può ripartire.</span></div></div>` : ''}
     ${done.length ? `<section class="board-stop done"><header><span class="stop-no ok-no">${ic('check')}</span><div><h3>Risaliti</h3><small>${plural(pp(done), 'persona', 'persone')}</small></div></header>${done.map(row).join('')}</section>` : ''}`;
 }
+/* le note dei passeggeri che parlano di fermate, per la Lista in PDF: il server le stampa sotto il nome e in un riquadro «da controllare» */
+function noteFlags(t) {
+  return bookingsOf(t.id).filter(b => !b.riserva_aziendale).map(b => { const x = noteInfo(b, t); return x ? { id: b.id, level: x.level, title: x.level === 'alert' ? alertText(b, t, x) : '', note: String(x.note).slice(0, 400) } : null; }).filter(Boolean).slice(0, 300);
+}
+/* CSV dei passeggeri fermata per fermata, nell'ordine del percorso (come l'esportazione della versione web) */
+function imbarcoCsv(t) {
+  const all = bookingsOf(t.id).filter(b => !b.riserva_aziendale), stops = stopsOf(t);
+  const order = b => { const i = stopIndex(b, t); return i < 0 ? 999 : i; };
+  const rows = all.slice().sort((a, b) => order(a) - order(b) || nameOf(a).localeCompare(nameOf(b), 'it')).map(b => { const i = stopIndex(b, t), s = i >= 0 ? stops[i] : null, x = noteInfo(b, t);
+    return [s ? s.nome : (b.fermata_partenza || 'Fermata non indicata'), s ? hhmm(s.orario) : '', nameOf(b), b.telefono || '', num(b.posti), seatsOf(b).join(' '), residuo(b) > 0 ? residuo(b).toFixed(2) : '0', onBoard(b) ? 'si' : '', x ? (x.level === 'alert' ? 'DA CONTROLLARE: ' : '') + x.note : ''];
+  });
+  import('../legacy.js').then(m => m.csv([['Fermata', 'Orario', 'Nome', 'Telefono', 'Persone', 'Posti', 'Da incassare EUR', 'Salito', 'Nota sulla fermata'], ...rows], 'Imbarco_' + tripName(t).replace(/[^A-Za-z0-9]+/g, '_') + '_' + t.data_partenza + (busGroup(t).length > 1 ? '_bus' + busNo(t) : '')));
+}
 function imbarco(t) {
   if (V.leg === 'rientro') return rientro(t, bookingsOf(t.id).filter(b => !b.riserva_aziendale));
   const all = bookingsOf(t.id).filter(b => !b.riserva_aziendale), stops = stopsOf(t);
@@ -210,7 +223,7 @@ function imbarco(t) {
       <span class="br-who"><b>${esc(nameOf(b))}</b><small>${plural(num(b.posti), 'persona', 'persone')}${seats.length ? ', posti ' + esc(seats.join(' ')) : ''}</small>${ok && b.checked_in_at ? `<small class="ok">salito ${esc(whenIt(b.checked_in_at))}</small>` : ''}${(() => { const x = noteInfo(b, t); return x ? `<small class="br-note ${x.level}">${ic(x.level === 'alert' ? 'alert' : 'pin')} ${esc(x.note.length > 140 ? x.note.slice(0, 140) + '…' : x.note)}</small>` : ''; })()}</span>
       ${residuo(b) > 0 ? `<span class="chip none">deve ${eur(residuo(b))}</span>` : ''}
     </button>`; };
-  return `<div class="driver-acts"><button class="btn primary" data-act="autista">${ic('phone')} Link per l'autista</button><button class="btn ghost" data-act="listaPdf">${ic('doc')} Lista in PDF</button><button class="btn ghost" data-act="foglio">${ic('seat')} Piantina e fermate PDF</button></div>${(() => { const al = all.map(b => ({ b, x: noteInfo(b, t) })).filter(y => y.x && y.x.level === 'alert'); return al.length ? `<section class="banner warn-b note-alerts">${ic('alert')}<div><b>${al.length === 1 ? 'Una nota parla di fermate' : al.length + ' note parlano di fermate'}: controlla</b><ul>${al.map(y => `<li><b>${esc(alertText(y.b, t, y.x))}</b><span>«${esc(y.x.note.length > 160 ? y.x.note.slice(0, 160) + '…' : y.x.note)}»</span>${y.x.fuori && waNumber(y.b.telefono) ? `<a class="btn wa small" href="${esc(waHref(y.b.telefono, fuoriText(y.b, t)))}" target="_blank" rel="noopener">${ic('chat')} Scrivigli: sale alla fermata prevista</a>` : ''}</li>`).join('')}</ul></div></section>` : ''; })()}${legSwitch(on, tot, S.backReady ? pp(all.filter(backOf)) : null)}<div class="board-sum"><div><b>${on}</b><span>/${tot} saliti</span></div><span class="meter"><i style="--w:${tot ? Math.round(on / tot * 100) : 0}%"></i></span></div>
+  return `<div class="driver-acts"><button class="btn primary" data-act="autista">${ic('phone')} Link per l'autista</button><button class="btn ghost" data-act="listaPdf">${ic('doc')} Lista in PDF</button><button class="btn ghost" data-act="foglio">${ic('seat')} Piantina e fermate PDF</button><button class="btn ghost" data-act="imbCsv">${ic('down')} CSV per fermata</button></div>${(() => { const al = all.map(b => ({ b, x: noteInfo(b, t) })).filter(y => y.x && y.x.level === 'alert'); return al.length ? `<section class="banner warn-b note-alerts">${ic('alert')}<div><b>${al.length === 1 ? 'Una nota parla di fermate' : al.length + ' note parlano di fermate'}: controlla</b><ul>${al.map(y => `<li><b>${esc(alertText(y.b, t, y.x))}</b><span>«${esc(y.x.note.length > 160 ? y.x.note.slice(0, 160) + '…' : y.x.note)}»</span>${y.x.fuori && waNumber(y.b.telefono) ? `<a class="btn wa small" href="${esc(waHref(y.b.telefono, fuoriText(y.b, t)))}" target="_blank" rel="noopener">${ic('chat')} Scrivigli: sale alla fermata prevista</a>` : ''}</li>`).join('')}</ul></div></section>` : ''; })()}${legSwitch(on, tot, S.backReady ? pp(all.filter(backOf)) : null)}<div class="board-sum"><div><b>${on}</b><span>/${tot} saliti</span></div><span class="meter"><i style="--w:${tot ? Math.round(on / tot * 100) : 0}%"></i></span></div>
     ${groups.map(g => { const n = g.bs.reduce((a, b) => a + num(b.posti), 0), k = g.bs.filter(onBoard).reduce((a, b) => a + num(b.posti), 0);
       return `<section class="board-stop">
         <header><span class="stop-no">${g.i >= 0 ? g.i + 1 : '?'}</span><div><h3>${esc(g.s.nome)}</h3><small>${hhmm(g.s.orario) ? 'ore ' + esc(hhmm(g.s.orario)) : ''}${g.s.luogo ? (hhmm(g.s.orario) ? ', ' : '') + esc(g.s.luogo) : ''}</small></div><span class="stop-count ${k >= n ? 'ok' : ''}">${k}/${n}</span></header>
@@ -420,7 +433,8 @@ export const actions = {
   daMsg() { messageSheet(V.id); },
   foglio() { const t = tripById(V.id); if (t) foglioPdf(t); },
   nomi(el, ctx) { V.names = !V.names; ctx.render(); },
-  listaPdf() { const t = tripById(V.id); sharePdf('Lista passeggeri', async () => { const r = await fn('dg67-booking-pdf', { action: 'passengers', tripId: t.id }); if (!r || !r.success || !r.signedUrl) throw new Error((r && r.error) || 'Lista non pronta: riprova.'); return { url: r.signedUrl, name: r.filename || 'Lista_passeggeri', who: '', tel: '', text: `Lista passeggeri «${tripName(t)}» ${dateShort(t.data_partenza)}${busGroup(t).length > 1 ? ', bus ' + busNo(t) : ''}.` }; }); },
+  imbCsv() { const t = tripById(V.id); if (t) imbarcoCsv(t); },
+  listaPdf() { const t = tripById(V.id); sharePdf('Lista passeggeri', async () => { const r = await fn('dg67-booking-pdf', { action: 'passengers', tripId: t.id, noteFlags: noteFlags(t) }); if (!r || !r.success || !r.signedUrl) throw new Error((r && r.error) || 'Lista non pronta: riprova.'); return { url: r.signedUrl, name: r.filename || 'Lista_passeggeri', who: '', tel: '', text: `Lista passeggeri «${tripName(t)}» ${dateShort(t.data_partenza)}${busGroup(t).length > 1 ? ', bus ' + busNo(t) : ''}.` }; }); },
   autista(el) { autistaSheet(tripById(V.id), el); },
   biglietto(el) { const b = S.bookings.find(x => x.id === el.dataset.id); if (b) bigliettoSheet(b); },
   autCopy() { const i = document.getElementById('autLink'); if (!i) return; i.select(); (navigator.clipboard ? navigator.clipboard.writeText(i.value) : Promise.reject()).then(() => toast('Link copiato'), () => { try { document.execCommand('copy'); toast('Link copiato'); } catch { toast('Tieni premuto sul link per copiarlo', true); } }); },

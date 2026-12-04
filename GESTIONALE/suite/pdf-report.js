@@ -408,6 +408,11 @@ function makeOperationalPdf(groups,opts={}){
     doc.paragraph('Schema non stampato per evitare una disposizione diversa da quella del sito.');
    }
    if((bus.warnings||[]).length){doc.heading('VERIFICHE PRIMA DELLA PARTENZA');for(const w of bus.warnings.slice(0,12))doc.note(slim(w,105));}
+   // Gestionale nuovo: le fermate scritte nelle note da controllare vanno in evidenza prima degli elenchi
+   if(!opts.onlyMaps&&Array.isArray(bus.stopGroups)&&(bus.noteAlerts||[]).length){
+    doc.heading('FERMATE SCRITTE NELLE NOTE - DA CONTROLLARE');
+    for(const a of bus.noteAlerts){doc.ensure(40);doc.paragraph(slim(a.title,220),'bold');doc.paragraph('Nota: '+slim(a.note,300));doc.y+=4}
+   }
    if(!opts.onlyMaps){
     doc.heading('ELENCO POSTI ASSEGNATI');
     lineHeader();list.slice().sort((a,b)=>Number((a.sedili||[])[0]||999)-Number((b.sedili||[])[0]||999)).forEach(listRow);
@@ -421,10 +426,6 @@ function makeOperationalPdf(groups,opts={}){
       doc.label(slim(sg.name,40)+(sg.time?' - ore '+slim(sg.time,5):'')+' | '+selected.length+' prenotazioni / '+count+' persone',47,doc.y+8,8.2,true);doc.y+=28;
       if(selected.length){lineHeader();selected.forEach((b,i)=>{listRow(b,i);if(b.notaFermata)doc.paragraph('Nota: '+slim(b.notaFermata,300))})}
       for(const x of extra){if(typeof x==='string'){doc.note('DALLA NOTA: '+slim(x,86));continue}doc.note('DALLA NOTA: '+slim(x.who,86));doc.paragraph('Nota: '+slim(x.note,300))}
-     }
-     if((bus.noteAlerts||[]).length){
-      doc.heading('FERMATE SCRITTE NELLE NOTE - DA CONTROLLARE');
-      for(const a of bus.noteAlerts){doc.ensure(40);doc.label(slim(a.title,90),46,doc.y,8.2,true);doc.y+=14;doc.paragraph('Nota: '+slim(a.note,300));doc.y+=2}
      }
     }else{
     const stops=new Map();for(const b of list){const stop=String(b.fermata_partenza||'FERMATA NON INDICATA').trim()||'FERMATA NON INDICATA';if(!stops.has(stop))stops.set(stop,[]);stops.get(stop).push(b)}

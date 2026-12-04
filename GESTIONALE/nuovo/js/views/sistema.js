@@ -4,13 +4,31 @@
 import { S, tripName, tripGroups, groupStats, myName } from '../data.js';
 import { auth, rpc } from '../api.js';
 import { esc, eur, num, r2, today, addDays, dateShort, titleCase, plural, whenIt } from '../util.js';
-import { ic } from '../ui.js';
+import { ic, sheet, closeSheet, toast } from '../ui.js';
 import { ACC, loadAcc } from '../conti.js';
 import { fleetName, scadState } from './altro.js';
 import { avvisiCard, avvisiActions, ensureChecked } from '../avvisi.js';
 
-const VERSION = 'Gestionale nuovo · 4 dicembre 2026';
+const VERSION = 'Gestionale nuovo · 4 dicembre 2026, sera';
 const P = { ping: '', busy: false };
+/* diagnostica di questo telefono o computer (come «Diagnostica» della versione web) */
+const DG = { info: null };
+async function diag(ctx) {
+  if (DG.info) return; DG.info = { busy: true };
+  const i = { online: navigator.onLine, app: !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true, keys: 0, caches: 0, used: 0, sw: 0 };
+  try { i.keys = Object.keys(localStorage).filter(k => k !== 'dg-nuovo-session').length; } catch {}
+  try { if (window.caches) i.caches = (await caches.keys()).length; } catch {}
+  try { if (navigator.storage && navigator.storage.estimate) i.used = (await navigator.storage.estimate()).usage || 0; } catch {}
+  try { if (navigator.serviceWorker) i.sw = (await navigator.serviceWorker.getRegistrations()).length; } catch {}
+  DG.info = i; ctx.render();
+}
+const mb = n => n > 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+function diagCard(ctx) {
+  diag(ctx); const i = DG.info || {};
+  return `<section class="card"><h3>Questo telefono o computer</h3>${i.busy ? '<p class="muted">Controllo…</p>' : `<dl class="kv"><dt>Internet</dt><dd>${i.online ? 'collegato' : '<b class="neg">non collegato</b>'}</dd><dt>Aperto come app</dt><dd>${i.app ? 'sì' : 'no, dal browser'}</dd><dt>Dati salvati qui</dt><dd>${i.used ? mb(i.used) : '—'}${i.keys ? ', ' + plural(i.keys, 'preferenza', 'preferenze') : ''}${i.caches ? ', ' + plural(i.caches, 'copia di pagine', 'copie di pagine') : ''}</dd><dt>Browser</dt><dd>${esc(/iPhone|iPad/.test(navigator.userAgent) ? 'iPhone o iPad' : /Android/.test(navigator.userAgent) ? 'Android' : /Mac/.test(navigator.userAgent) ? 'Mac' : /Windows/.test(navigator.userAgent) ? 'Windows' : 'altro')}, ${esc(/Edg\//.test(navigator.userAgent) ? 'Edge' : /CriOS|Chrome/.test(navigator.userAgent) ? 'Chrome' : /Safari/.test(navigator.userAgent) ? 'Safari' : /Firefox/.test(navigator.userAgent) ? 'Firefox' : 'altro')}</dd></dl>`}
+    <button class="btn ghost" data-act="sClean">${ic('refresh')} Pulisci i dati salvati qui</button>
+    <p class="muted small">Se qualcosa si vede male o non si aggiorna: toglie preferenze e pagine salvate su questo telefono o computer e ricarica. Resti dentro, i dati del gestionale non si toccano.</p></section>`;
+}
 const isRef = p => /rimbors/i.test(String(p.tipo || ''));
 const val = p => isRef(p) ? -Math.abs(num(p.importo)) : Math.abs(num(p.importo));
 const auto = e => /^(automatico|migrazione)/i.test(String(e.origine || '')) || !!e.pagamento_id;
@@ -30,6 +48,7 @@ function impostazioni(ctx) {
       <section class="card"><h3>Aspetto</h3><p class="muted">Si cambia anche dal menu con l’iniziale, in alto a destra. Resta salvato su questo telefono o computer.</p>
         <div class="um-temi">${[['viva', 'Livrea viva'], ['livrea', 'Livrea'], ['chiara', 'Chiara'], ['scura', 'Scura'], ['foto', 'Foto']].map(([k, l]) => `<button class="${(document.documentElement.dataset.tema || 'viva') === k ? 'on' : ''}" data-act="tema" data-v="${k}"><i class="sw sw-${k}"></i>${l}</button>`).join('')}</div></section>
       ${avvisiCard(ic, esc)}
+      ${diagCard(ctx)}
       <section class="card"><h3>Sul telefono come un’app</h3><p>iPhone: apri il gestionale in Safari, tocca Condividi e poi «Aggiungi alla schermata Home».</p><p>Android: apri il gestionale in Chrome, menu con i tre puntini, «Installa app» o «Aggiungi a schermata Home».</p>
         <p class="muted small">Se avevi già l’icona del gestionale di prima, cancellala e aggiungi questa.</p></section>
       <section class="card"><h3>Altro</h3><p><a class="link" href="../../admin.html">Admin del sito</a>: foto della home, flotta del sito, news ed eventi.</p><p class="muted small">${esc(VERSION)}</p></section>
@@ -76,6 +95,17 @@ export function render(params, ctx) { return ctx.route === 'centropro' ? centroP
 export const title = 'Sistema';
 export const actions = {
   ...avvisiActions,
+  sClean() {
+    sheet(`<p>Tolgo da questo telefono o computer le preferenze (aspetto, gruppi del menu aperti, posti preferiti) e le pagine salvate, poi ricarico. Resti dentro con il tuo accesso; prenotazioni, soldi e clienti non si toccano.</p>
+      <button class="btn primary" data-act="sCleanOk">Pulisci e ricarica</button>`, { title: 'Pulisci i dati salvati' });
+  },
+  async sCleanOk(el) {
+    el.disabled = true;
+    try { for (const k of Object.keys(localStorage)) if (k !== 'dg-nuovo-session') localStorage.removeItem(k); } catch {}
+    try { if (window.caches) for (const k of await caches.keys()) await caches.delete(k); } catch {}
+    closeSheet(); toast('Pulito, ricarico…');
+    setTimeout(() => location.reload(), 500);
+  },
   async sPing(el, ctx) {
     P.busy = true; P.ping = 'provo…'; ctx.render();
     const t = performance.now();

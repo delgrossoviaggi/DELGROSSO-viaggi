@@ -10,8 +10,11 @@ import { script, pdfLib } from './legacy.js';
 import { sharePdf } from './pdf.js';
 import { normalise } from './views/piantine.js';
 
-/* parole di chi dice dove sale */
-const KW = /\b(sal(e|go|gono|iamo|ite|ira|iranno|ire)|part(e|o|ono|iamo|ite|ira|iranno|ire)|prend\w*|fermat\w*|scend\w*|caric\w*|ritir\w*|aspett\w*|raccogl\w*)\b/i;
+/* parole di chi dice dove sale. Le «deboli» («prendiamo», «fanno parte», «aspettano») contano solo se la nota
+   parla anche di una fermata, di un paese o del pullman: «non prendiamo quote» e «facciamo parte del gruppo» non sono fermate */
+const KW = /\b(sal(e|go|gono|iamo|ite|ira|iranno|ire)|part(o|ono|iamo|ite|ira|iranno|ire)|fermat\w*|scend\w*)\b/i;
+const KW_WEAK = /\b(parte|prend\w*|caric\w*|ritir\w*|aspett\w*|raccogl\w*)\b/i;
+const BUSW = /\b(pull?man|bus|autobus|corriera)\b/i;
 /* parti di una fermata da cercare nella nota: «Lesina & Poggio Imperiale» → lesina, poggio imperiale; «San Nicandro G.co» → anche «san nicandro» */
 const parts = name => String(name || '').split(/\s*(?:&|\/|,|\+|\be\b)\s*/i).map(normStop).filter(p => p.length >= 4).flatMap(p => { const w = p.split(' '); return w.length >= 3 ? [p, w.slice(0, 2).join(' ')] : [p]; });
 let IDX = null, IDXN = -1;
@@ -24,7 +27,7 @@ export function noteInfo(b, t) {
   const hits = []; stops.forEach((s, i) => { if (parts(s.nome).some(p => n.includes(' ' + p + ' '))) hits.push(i); });
   const dest = normStop(t.destinazione || ''), onRoute = k => stops.some(s => normStop(s.nome).includes(k)) || normStop(b.fermata_partenza).includes(k);
   const others = towns().filter(x => n.includes(' ' + x.k + ' ') && !onRoute(x.k) && !(dest && dest.includes(x.k))).map(x => x.name);
-  const kw = KW.test(note), short = note.length <= 30 && !/\d/.test(note);
+  const kw = KW.test(note) || (KW_WEAK.test(note) && (hits.length > 0 || others.length > 0 || BUSW.test(note))), short = note.length <= 30 && !/\d/.test(note);
   const away = hits.filter(i => i !== own);
   /* regola DELGROSSO: si sale solo alle fermate previste. Una fermata non prevista non si fa: il cliente sale alla sua fermata prevista */
   if ((kw || short) && others.length) return { level: 'alert', fuori: true, stops: away, towns: [...new Set(others)], note };

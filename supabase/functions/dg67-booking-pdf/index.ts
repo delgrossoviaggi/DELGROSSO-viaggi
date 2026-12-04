@@ -78,26 +78,53 @@ export async function bookingPdf(b,v,seats,pays){
  return {bytes:await doc.save(),num,confirmed};
 }
 
-export async function passengersPdf(v,bookings,seats,bus){
+// Note dei passeggeri che parlano di fermate: il gestionale nuovo le manda gia lette (noteFlags: id, level alert|info, title, note);
+// se non arrivano (versione web) si cercano qui le parole di chi dice dove sale e i nomi delle fermate del viaggio.
+const KW=/\b(sal(e|go|gono|iamo|ite|ira|iranno|ire)|part(o|ono|iamo|ite|ira|iranno|ire)|fermat\w*|scend\w*)\b/i,KW_WEAK=/\b(parte|prend\w*|caric\w*|ritir\w*|aspett\w*|raccogl\w*)\b/i,BUSW=/\b(pull?man|bus|autobus|corriera)\b/i;
+const norm=(x)=>T(x).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\bg\.?\s*co\b/g,"garganico").replace(/[^a-z ]/g," ").replace(/\s+/g," ").trim();
+export function noteFlagsFrom(bookings,stopNames,given){
+ const out=new Map(),ids=new Set(bookings.map(b=>b.id));
+ if(Array.isArray(given)){for(const f of given.slice(0,400)){if(!f||!ids.has(T(f.id)))continue;const note=T(f.note).slice(0,400);if(!note)continue;out.set(T(f.id),{level:T(f.level)==="alert"?"alert":"info",title:T(f.title).replace(/[\u2018\u2019]/g,"'").slice(0,220),note:note.replace(/[\u2018\u2019]/g,"'")})}return out}
+ const parts=[...new Set(stopNames.flatMap(n=>T(n).split(/\s*(?:&|\/|,|\+|\||-|\be\b)\s*/i)).map(norm).filter(p=>p.length>=4))];
+ for(const b of bookings){const note=T(b.note);if(!note||b.riserva_aziendale||/^\[/.test(note))continue;const n=" "+norm(note)+" ";
+  const hit=parts.some(p=>n.includes(" "+p+" "));if(!KW.test(note)&&!(KW_WEAK.test(note)&&(hit||BUSW.test(note)))&&!(hit&&note.length<=60))continue;
+  out.set(b.id,{level:/fermat/i.test(note)&&/\?/.test(note)?"alert":"info",title:/fermat/i.test(note)&&/\?/.test(note)?clean(b.cliente_nome||b.cliente)+": chiede una fermata. Si sale solo alle fermate previste":"",note:note.slice(0,400)})}
+ return out;
+}
+export async function passengersPdf(v,bookings,seats,bus,flags=new Map()){
  const doc=await PDFDocument.create();
  const reg=await doc.embedFont(StandardFonts.Helvetica),bold=await doc.embedFont(StandardFonts.HelveticaBold);
  doc.setTitle("Lista passeggeri "+tripName(v)+" "+date(v.data_partenza));doc.setAuthor("DELGROSSO VIAGGI & LIMOUSINE BUS");
  const byB={};for(const s of seats||[])(byB[s.prenotazione_id]=byB[s.prenotazione_id]||[]).push(s);
- const groups={};for(const b of bookings.slice().sort((a,c)=>clean(a.cliente_nome||a.cliente).localeCompare(clean(c.cliente_nome||c.cliente),"it"))){const f=clean(b.fermata_partenza)||"Fermata non indicata";(groups[f]=groups[f]||[]).push(b)}
+ const groups={};for(const b of bookings.slice().sort((a,c)=>clean(a.cliente_nome||a.cliente).localeCompare(clean(c.cliente_nome||c.cliente),"it"))){const f=clean(b.fermata_partenza).toUpperCase()||"Fermata non indicata";(groups[f]=groups[f]||[]).push(b)}
  const pax=bookings.reduce((a,b)=>a+N(b.posti),0),due=bookings.reduce((a,b)=>a+Math.max(0,N(b.totale)-N(b.pagato)),0);
  const cols=[["Nome",42,165],["Telefono",210,92],["Pers.",305,34],["Posti",342,120],["Da incassare",0,0],["Salito",0,0]];
  let page=doc.addPage([595.28,841.89]),W=page.getWidth();
  let y=await brandHeader(doc,page,reg,bold,{title:"LISTA PASSEGGERI",lines:[{text:tripName(v),bold:true,size:10.5},{text:date(v.data_partenza)+(v.ora_partenza?" ore "+T(v.ora_partenza).slice(0,5):""),color:MUTED},{text:pax+" passeggeri"+(bus?" - "+clean(bus):""),color:MUTED}]});
  const head=()=>{page.drawRectangle({x:42,y:y-6,width:W-84,height:20,color:NAVY});for(const c of cols.slice(0,4))page.drawText(c[0].toUpperCase(),{x:c[1]+4,y,size:7.2,font:bold,color:WHITE});page.drawText("DA INCASSARE",{x:W-128-bold.widthOfTextAtSize("DA INCASSARE",7.2),y,size:7.2,font:bold,color:WHITE});page.drawText("SALITO",{x:W-84,y,size:7.2,font:bold,color:WHITE});y-=24};
  const newPage=async()=>{page=doc.addPage([595.28,841.89]);y=await brandMini(doc,page,reg,"Lista passeggeri - "+tripName(v)+" - "+date(v.data_partenza)+" - Pagina "+doc.getPageCount());head()};
+ // riquadro in alto: fermate scritte nelle note da controllare (fermata diversa da quella prenotata o non prevista)
+ const alerts=bookings.filter(b=>flags.get(b.id)&&flags.get(b.id).level==="alert").slice(0,12);
+ if(alerts.length){
+  const lines=alerts.flatMap(b=>{const f=flags.get(b.id);return [...wrap(bold,8.4,f.title||clean(b.cliente_nome||b.cliente),W-110).map(t=>[t,bold,INK]),...wrap(reg,8,"Nota: "+f.note,W-110).slice(0,3).map(t=>[t,reg,MUTED])]}).slice(0,40);
+  const hh=26+lines.length*11;
+  page.drawRectangle({x:42,y:y-hh+12,width:W-84,height:hh,color:rgb(1,.95,.90),borderColor:ORANGE,borderWidth:.8});
+  page.drawText("FERMATE SCRITTE NELLE NOTE - DA CONTROLLARE",{x:52,y:y-2,size:8.6,font:bold,color:ORANGE});
+  let yy=y-16;for(const [t,f,c] of lines){page.drawText(t,{x:52,y:yy,size:f===bold?8.4:8,font:f,color:c});yy-=11}
+  y-=hh+10;
+ }
+ const infoN=bookings.filter(b=>flags.get(b.id)&&flags.get(b.id).level!=="alert").length;
+ if(infoN){page.drawText("Le indicazioni sulla fermata scritte dai clienti sono sotto il nome ("+infoN+").",{x:42,y,size:8,font:reg,color:AMBER});y-=16}
  head();
  for(const [stop,list] of Object.entries(groups)){
   if(y<130)await newPage();
   const n=list.reduce((a,b)=>a+N(b.posti),0);
   page.drawText(stop.toUpperCase()+"  ("+n+")",{x:42,y,size:9,font:bold,color:NAVY});y-=6;page.drawRectangle({x:42,y,width:40,height:2,color:GOLD});y-=14;
   for(const b of list){
-   const s=seatList(byB[b.id],b),sl=wrap(reg,8.6,s||"-",116),nl=wrap(bold,8.8,b.cliente_nome||b.cliente||"Cliente",160),h=Math.max(sl.length,nl.length)*11+8;
+   const fl=flags.get(b.id),ftxt=fl?wrap(fl.level==="alert"?bold:reg,7.8,(fl.level==="alert"?"DA CONTROLLARE - nota: ":"Nota fermata: ")+fl.note,W-140).slice(0,3):[];
+   const s=seatList(byB[b.id],b),sl=wrap(reg,8.6,s||"-",116),nl=wrap(bold,8.8,b.cliente_nome||b.cliente||"Cliente",160),h0=Math.max(sl.length,nl.length)*11,h=h0+8+ftxt.length*10+(ftxt.length?2:0);
    if(y-h<80)await newPage();
+   ftxt.forEach((l,i)=>page.drawText(l,{x:58,y:y-h0-1-i*10,size:7.8,font:fl.level==="alert"?bold:reg,color:fl.level==="alert"?ORANGE:AMBER}));
    nl.forEach((l,i)=>page.drawText(l,{x:46,y:y-i*11,size:8.8,font:bold,color:INK}));
    page.drawText(clean(b.telefono)||"-",{x:214,y,size:8.6,font:reg,color:INK});
    page.drawText(String(N(b.posti)),{x:309,y,size:8.6,font:reg,color:INK});
@@ -245,11 +272,13 @@ Deno.serve(async req=>{
   if(T(body.action)==="passengers"){
    const tid=T(body.tripId);if(!UUID.test(tid))return J({success:false,error:"ID viaggio non valido"},400);
    const tr=await sb.from("viaggi").select("*").eq("id",tid).maybeSingle();if(tr.error)throw tr.error;if(!tr.data)return J({success:false,error:"Viaggio non trovato"},404);
-   const bs=await sb.from("prenotazioni").select("id,cliente,cliente_nome,telefono,posti,totale,pagato,stato,fermata_partenza,posti_selezionati,riserva_aziendale").eq("viaggio_id",tid).limit(2000);if(bs.error)throw bs.error;
+   const bs=await sb.from("prenotazioni").select("id,cliente,cliente_nome,telefono,posti,totale,pagato,stato,fermata_partenza,posti_selezionati,riserva_aziendale,note").eq("viaggio_id",tid).limit(2000);if(bs.error)throw bs.error;
    const list=(bs.data||[]).filter(b=>!/annull|cancel|eliminat/i.test(T(b.stato)));
+   let stopNames=[T(tr.data.luogo_partenza)];if(!Array.isArray(body.noteFlags)){const vf=await sb.from("viaggi_fermate").select("nome").eq("viaggio_id",tid).limit(100);if(!vf.error&&vf.data&&vf.data.length)stopNames=vf.data.map(x=>T(x.nome))}
+   const flags=noteFlagsFrom(list,stopNames,body.noteFlags);
    const ps=await sb.from("prenotazione_posti").select("prenotazione_id,posto").eq("viaggio_id",tid).limit(6000);if(ps.error)throw ps.error;
    let bus="";const bid=tr.data.autobus_id;if(bid){const f=await sb.from("flotta").select("titolo,marca,modello,targa").eq("id",bid).maybeSingle();if(f.data)bus=(f.data.titolo||[f.data.marca,f.data.modello].filter(Boolean).join(" "))+(f.data.targa?" "+f.data.targa:"")}
-   const bytes=await passengersPdf(tr.data,list,ps.data||[],bus);
+   const bytes=await passengersPdf(tr.data,list,ps.data||[],bus,flags);
    return await store("liste-passeggeri/"+tid+".pdf",bytes,"DELGROSSO_Passeggeri_"+tripName(tr.data).replace(/[^a-zA-Z0-9_-]+/g,"_")+"_"+T(tr.data.data_partenza)+".pdf");
   }
   if(T(body.action)==="payments"){

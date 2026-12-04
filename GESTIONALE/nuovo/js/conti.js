@@ -76,6 +76,28 @@ export async function spesaGenOk(el, ctx) {
   } catch (e) { el.disabled = false; toast(e.message, true); }
 }
 
+/* altre entrate (non incassi delle gite): contributi, rimborsi ricevuti, vendite… come «Nuova entrata» dell'Economia web */
+const ECAT = ['Contributo', 'Rimborso ricevuto', 'Vendita', 'Noleggio extra', 'Altro'];
+const EN = { cat: 'Altro', met: 'Contanti' };
+export function entrataSheet() {
+  sheet(`<div class="chips">${ECAT.map(c => `<button class="chip pick ${EN.cat === c ? 'on' : ''}" data-act="enCat" data-v="${esc(c)}" aria-pressed="${EN.cat === c}">${esc(c)}</button>`).join('')}</div>
+    <label class="field">Importo (€)<input id="enImp" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="0,00"></label>
+    <div class="seg met">${['Contanti', 'POS', 'Bonifico'].map(m => `<button class="${EN.met === m ? 'on' : ''}" data-act="enMet" data-v="${m}" aria-pressed="${EN.met === m}">${m}</button>`).join('')}</div>
+    <label class="field">Descrizione<input id="enDesc" autocomplete="off" placeholder="es. Contributo del Comune"></label>
+    <p class="muted small">Per i soldi dei clienti delle gite usa «Incassa» sulla prenotazione: così finiscono anche nella ricevuta.</p>
+    <button class="btn primary" data-act="enOk">Registra l’entrata</button>`, { title: 'Nuova entrata' });
+}
+export function enPick(el, key) { EN[key] = el.dataset.v; el.parentElement.querySelectorAll('button').forEach(b => { const on = b === el; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); }
+export async function entrataOk(el, ctx) {
+  const v = id => (document.getElementById(id) || {}).value || '';
+  const imp = r2(num(v('enImp'))); if (!(imp > 0)) return toast('Scrivi l’importo.', true);
+  el.disabled = true;
+  try {
+    await post('economia_movimenti', { tipo: 'Entrata', categoria: EN.cat, descrizione: v('enDesc').trim() || EN.cat, importo: imp, data_movimento: today(), metodo: EN.met, origine: 'manuale', note: 'Registrata dal nuovo gestionale' });
+    closeSheet(); toast('Entrata registrata: ' + eur(imp)); ACC.data = null; ctx.refresh();
+  } catch (e) { el.disabled = false; toast(e.message, true); }
+}
+
 /* ---------- quote per gita ---------- */
 export function quoteTab() {
   const A = ACC.data, ops = [nicola(), raffaele()].filter(Boolean), me = auth.me && auth.me.user_id;
@@ -172,7 +194,17 @@ export function annoTab() {
     <div class="fine-nums"><div><small>Incassi gite</small><b>${eur(inc)}</b><span>${plural(pays.length, 'pagamento', 'pagamenti')}</span></div><div><small>Spese</small><b class="neg">${eur(spese)}</b><span>${compN ? 'senza i compensi di Nicola (' + eur(compN) + ', a parte)' : nol || altre ? 'noleggi ' + eur(nol) + ', altre entrate ' + eur(altre) : 'tutte le uscite'}</span></div><div class="res"><small>Risultato ${esc(Y.year)}</small><b>${eur(ris)}</b><span>${compN ? 'dopo spese e compensi di Nicola' : 'incassi più entrate meno spese'}</span></div></div>
     <section class="card"><h3>Mese per mese</h3>${months.length ? `<table class="tbl"><thead><tr><th>Mese</th><th>Entrate</th><th>Spese</th><th>Risultato</th></tr></thead><tbody>${months.map(x => `<tr><td>${x.m}</td><td>${eur(x.e)}</td><td>${eur(x.u)}</td><td class="${x.r < 0 ? 'neg' : ''}"><b>${eur(x.r)}</b></td></tr>`).join('')}</tbody></table>` : '<p class="muted">Ancora nessun movimento in questo anno.</p>'}</section>
     <section class="card"><h3>Gita per gita</h3>${trips.length ? `<table class="tbl"><thead><tr><th>Gita</th><th>Incassi</th><th>Spese</th><th>Risultato</th></tr></thead><tbody>${trips.map(x => `<tr><td><b>${esc(tname(x.t))}</b><small>${esc(x.t ? dateShort(x.t.data_partenza) : '')}</small></td><td>${eur(x.e)}</td><td>${eur(x.u)}</td><td class="${x.r < 0 ? 'neg' : ''}"><b>${eur(x.r)}</b></td></tr>`).join('')}</tbody></table>` : '<p class="muted">Nessuna gita in questo anno.</p>'}</section>
+    ${catCard(eco)}
     <section class="card"><h3>Incassi per operatore</h3><dl class="kv">${[...byOp].map(([k, v]) => `<dt>${esc(k ? opN(k) : 'Non indicato')}</dt><dd>${eur(v)}</dd>`).join('') || '<dt>Nessuno</dt><dd></dd>'}</dl></section>`;
+}
+
+/* analisi per categoria: dove vanno le spese dell'anno (e da dove vengono le altre entrate) */
+function catCard(eco) {
+  const sum = re => { const m = new Map(); for (const e of eco.filter(x => re.test(x.tipo))) { const k = String(e.categoria || 'Altro').trim() || 'Altro'; m.set(k, r2((m.get(k) || 0) + Math.abs(num(e.importo)))); } return [...m].sort((a, b) => b[1] - a[1]); };
+  const out = sum(/uscita/i), inn = sum(/entrata/i), max = Math.max(1, ...out.map(x => x[1]));
+  if (!out.length && !inn.length) return '';
+  return `<section class="card"><h3>Spese per categoria</h3>${out.length ? `<ul class="cat-bars">${out.map(([k, v]) => `<li><span>${esc(k)}</span><i style="--w:${Math.max(2, Math.round(v / max * 100))}%"></i><b>${eur(v)}</b></li>`).join('')}</ul>` : '<p class="muted">Nessuna spesa.</p>'}
+    ${inn.length ? `<h4>Altre entrate</h4><dl class="kv">${inn.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${eur(v)}</dd>`).join('')}</dl>` : ''}</section>`;
 }
 
 /* ---------- EXCEL PER IL COMMERCIALISTA: l'anno scelto, con gli stessi conti della pagina ---------- */
