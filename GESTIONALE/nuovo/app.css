@@ -1309,3 +1309,18 @@ a.ag-t:hover b{color:var(--blu)}
 .pt-pub{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:12px 0}
 .pt-pub .field{margin:0;flex:1 1 260px}
 .pt-pub .btn{width:auto}
+/* ASSISTENTE AI */
+.ai-log{display:flex;flex-direction:column;gap:8px;max-height:52vh;overflow:auto;padding:4px 2px 10px}
+.ai-msg{max-width:88%;padding:10px 13px;border-radius:14px;font-size:15px;line-height:1.4;overflow-wrap:anywhere}
+.ai-msg.user{align-self:flex-end;background:var(--blu);color:#fff;border-bottom-right-radius:4px}
+.ai-msg.assistant{align-self:flex-start;background:var(--carta);border:1px solid var(--linea-2);border-bottom-left-radius:4px}
+.ai-msg.wait{opacity:.7;font-style:italic}
+.ai-plan{background:var(--ambra-bg);border:1px solid #F3D29A;border-radius:12px;padding:12px;margin:8px 0}
+.ai-plan ul{margin:8px 0;padding-left:18px}
+.ai-plan li span{display:block;color:var(--asfalto);font-size:14px}
+.ai-plan li small{display:block;color:var(--rosso)}
+.ai-plan li.bad b{color:var(--rosso)}
+.ai-input{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end;margin-top:8px}
+.ai-input textarea{width:100%;font:inherit;border:1px solid var(--linea);border-radius:12px;padding:10px 12px;resize:vertical;background:var(--bianco);color:inherit;min-height:52px}
+.ai-input .btn{width:auto}
+.assistente .op-grid{margin-top:12px}

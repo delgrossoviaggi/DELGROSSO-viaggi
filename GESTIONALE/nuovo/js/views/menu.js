@@ -1,6 +1,6 @@
 /* MENU: le stesse voci della versione web, con gli stessi nomi e gli stessi gruppi, così si sa sempre dove sono.
-   Ogni voce porta al posto giusto di questo gestionale. Le poche voci non ancora rifatte qui
-   aprono quella pagina della versione web, senza rifare l'accesso (sono segnate «versione web»). */
+   Ogni voce porta al posto giusto di questo gestionale. (Se servisse ancora, una voce 'web:<pagina>'
+   aprirebbe quella pagina della versione web senza rifare l'accesso.) */
 import { S, tripName, tripGroups, groupStats } from '../data.js';
 import { toWeb } from '../api.js';
 import { esc, fold, today, dateShort } from '../util.js';
@@ -50,7 +50,7 @@ const GROUPS = [
     ['Numeri WhatsApp gruppi', 'chat', '#/whatsapp?sez=numeri', 'Scegli la gita: copia i numeri o scarica i contatti'],
     ['WhatsApp Business', 'chat', '#/whatsapp', 'Numero ufficiale, gruppi e link d’invito'],
     ['Notifiche', 'alert', '#/notifiche', 'Nuove prenotazioni, preventivi e avvisi'],
-    ['Assistente AI', 'chat', 'web:assistente', '']
+    ['Assistente AI', 'chat', '#/assistente', 'Scrivi o incolla un messaggio: prepara le operazioni']
   ]],
   ['documenti', 'Documenti, agenda e report', [
     ['Agenda completa', 'today', '#/agenda?tutto=1', 'Tutto, anche le cose già fatte'],
@@ -110,7 +110,7 @@ export function render() {
     ${GROUPS.map(([k, label, xs]) => `<details class="mgroup${k === 'nuovo' ? ' extra' : ''}" data-g="${k}" ${V.open.has(k) ? 'open' : ''}>
       <summary><span>${esc(label)}</span><span class="mcount">${xs.length}</span>${ic('next', 'mchev')}</summary>
       <ul class="mlist">${xs.map(item).join('')}</ul></details>`).join('')}
-    <p class="muted small">Le voci segnate «web» si aprono nella versione web, già entrato. Da lì il pulsante giallo «Nuovo» ti riporta qui.</p>
+    <p class="muted small">Tutto quello che c’era nella versione web è qui, con gli stessi nomi. La versione web resta comunque disponibile dal menu con l’iniziale, in alto a destra.</p>
   </div>`;
 }
 export const title = 'Menu';
