@@ -2,7 +2,11 @@ import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { newVapidKeys, sendPush } from "./push.ts";
 
 // AVVISI SUL TELEFONO del gestionale (Web Push).
-// - Operatori (con accesso): "chiave" (chiave pubblica), "iscrivi" / "togli" questo telefono, "stato", "prova".
+// - Operatori (con accesso): "chiave" (chiave pubblica), "iscrivi" / "togli" questo telefono, "stato", "prova",
+//   "impostazioni" (tutte le fermate o solo le proprie; riepilogo della sera sì/no), "sera" (riepilogo adesso, solo a sé).
+// - Lista d'attesa dal sito: "attesa", chiamata da dg107-attesa-sito con la chiave di servizio.
+// - Preventivo dal sito: "preventivo", con id e codice del preventivo appena creato.
+// - Riepilogo della sera: "sera" alle 20, chiamata dal database (pg_cron) con il codice segreto del Vault.
 // - Sito (senza accesso): "nuova" subito dopo una prenotazione, con il codice segreto della prenotazione:
 //   avvisa tutti i telefoni iscritti, una volta sola e solo per prenotazioni fatte da meno di 30 minuti.
 // Le chiavi VAPID stanno nel Vault del database (create qui la prima volta): non passano mai dalla chat.
@@ -58,8 +62,70 @@ async function deliver(subs, payload) {
   return { sent, failed };
 }
 const dm = (d) => { const m = T(d).match(/^\d{4}-(\d{2})-(\d{2})/); return m ? m[2] + "/" + m[1] : ""; };
-const nice = (s) => T(s).toLowerCase().replace(/(^|[\s'(-])\S/g, (c) => c.toUpperCase());
+const SMALL = new Set(["di", "da", "del", "della", "dei", "delle", "e", "a", "al", "alla", "in", "per", "la", "le", "il", "lo", "con", "su"]);
+const nice = (s) => T(s).replace(/\bg\.?\s*co\b\.?/i, "Garganico").toLowerCase().split(/\s+/).map((w, i) => i && SMALL.has(w) ? w : w.replace(/(^|['(-])\S/g, (c) => c.toUpperCase())).join(" ");
 const tripLabel = (v) => nice(T(v && (v.titolo || v.destinazione) || "Viaggio").replace(/\s*[-–—]?\s*\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}.*$/, "").replace(/\s+[-–—]\s*$/, ""));
+
+/* di chi è la fermata: San Severo, Foggia, Apricena, Lesina → Raffaele; San Nicandro → Nicola; altre: tutti e due */
+function ownersOf(stop) {
+  const s = T(stop).toLowerCase(), n = /nicandro/.test(s), r = /severo|foggia|apricena|lesina/.test(s);
+  return n && !r ? ["nicola"] : r && !n ? ["raffaele"] : ["nicola", "raffaele"];
+}
+const firstName = (x) => T(x).toLowerCase().split(/\s+/)[0] || "";
+async function phones(stop = null) {
+  const r = await sb.from("push_subscriptions").select("id,endpoint,p256dh,auth,user_id,user_name,filtro,riepilogo").eq("active", true).not("user_id", "is", null);
+  if (r.error) throw r.error;
+  const own = stop === null ? null : ownersOf(stop);
+  return (r.data || []).filter((x) => !own || x.filtro !== "mie" || own.includes(firstName(x.user_name)));
+}
+const romeDay = (d = new Date()) => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Rome" }).format(d);
+const romeHour = () => Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Rome", hour: "2-digit", hourCycle: "h23" }).format(new Date()));
+const addDay = (iso, n) => { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const eur = (x) => (Math.round(x * 100) / 100).toLocaleString("it-IT", { minimumFractionDigits: x % 1 ? 2 : 0, maximumFractionDigits: 2 }) + " €";
+const live = (b) => !/annull|cancel|eliminat/i.test(T(b.stato));
+const hh = (t) => { const m = T(t).match(/^(\d{1,2}):(\d{2})/); return m && Number(m[1]) >= 3 ? Number(m[1]) + ":" + m[2] : ""; };
+/* il riepilogo di oggi, con quanto ha incassato chi lo riceve */
+async function evening() {
+  const day = romeDay(), since = new Date(Date.now() - 30 * 3600e3).toISOString(), tomorrow = addDay(day, 1);
+  const [bk, pg, tr, due] = await Promise.all([
+    sb.from("prenotazioni").select("id,posti,stato,request_id,riserva_aziendale,created_at").gte("created_at", since).limit(2000),
+    sb.from("pagamenti").select("importo,tipo,stato,incassato_da_user_id,created_at").gte("created_at", since).limit(5000),
+    sb.from("viaggi").select("id,titolo,destinazione,ora_partenza,bis_parent_id,stato").eq("data_partenza", tomorrow).is("archiviato_at", null),
+    sb.from("prenotazioni").select("id,viaggio_id,stato,pagato,riserva_aziendale,scadenza_acconto").lt("scadenza_acconto", new Date().toISOString()).lte("pagato", 0).limit(2000),
+  ]);
+  for (const x of [bk, pg, tr, due]) if (x.error) throw x.error;
+  const books = (bk.data || []).filter((b) => live(b) && !b.riserva_aziendale && romeDay(new Date(b.created_at)) === day);
+  const pays = (pg.data || []).filter((p) => !/annull|storn|bozza/i.test(T(p.stato)) && romeDay(new Date(p.created_at)) === day)
+    .map((p) => ({ v: /rimbors/i.test(T(p.tipo)) ? -Math.abs(Number(p.importo) || 0) : Math.abs(Number(p.importo) || 0), u: p.incassato_da_user_id }));
+  const trips = (tr.data || []).filter((t) => !t.bis_parent_id && !/annull/i.test(T(t.stato)));
+  let pax = {};
+  if ((tr.data || []).length) {
+    const ids = (tr.data || []).map((t) => t.id), r = await sb.from("prenotazioni").select("viaggio_id,posti,stato").in("viaggio_id", ids).limit(3000);
+    if (r.error) throw r.error;
+    const root = Object.fromEntries((tr.data || []).map((t) => [t.id, t.bis_parent_id || t.id]));
+    for (const b of (r.data || []).filter(live)) pax[root[b.viaggio_id]] = (pax[root[b.viaggio_id]] || 0) + (Number(b.posti) || 0);
+  }
+  let expired = 0;
+  const dueRows = (due.data || []).filter((b) => live(b) && !b.riserva_aziendale);
+  if (dueRows.length) {
+    const ids = [...new Set(dueRows.map((b) => b.viaggio_id))], r = await sb.from("viaggi").select("id,data_partenza").in("id", ids);
+    if (r.error) throw r.error;
+    const ok = new Set((r.data || []).filter((t) => T(t.data_partenza) >= day).map((t) => t.id));
+    expired = dueRows.filter((b) => ok.has(b.viaggio_id)).length;
+  }
+  const total = pays.reduce((a, p) => a + p.v, 0);
+  if (!books.length && !pays.length && !trips.length && !expired) return null;
+  return (userId) => {
+    const mine = pays.filter((p) => p.u === userId).reduce((a, p) => a + p.v, 0), site = books.filter((b) => b.request_id).length;
+    const lines = [
+      books.length ? `Oggi ${books.length === 1 ? "1 prenotazione" : books.length + " prenotazioni"} (${books.reduce((a, b) => a + (Number(b.posti) || 0), 0)} posti)${site ? `, ${site} dal sito` : ""}.` : "Oggi nessuna prenotazione nuova.",
+      pays.length ? `Incassati ${eur(total)}${Math.abs(mine) >= 0.01 ? `: tu ${eur(mine)}` : ""}.` : "",
+      trips.length ? `Domani ${trips.map((t) => `${tripLabel(t)}${hh(t.ora_partenza) ? " alle " + hh(t.ora_partenza) : ""} con ${pax[t.id] || 0} persone`).join(", ")}.` : "",
+      expired ? `${expired === 1 ? "1 prenotazione" : expired + " prenotazioni"} senza acconto da più di 2 giorni.` : "",
+    ].filter(Boolean);
+    return JSON.stringify({ title: "Riepilogo di oggi", body: lines.join("\n"), tag: "sera-" + day, url: "/GESTIONALE/nuovo/#/oggi" });
+  };
+}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: H });
@@ -84,8 +150,7 @@ Deno.serve(async (req) => {
       const tr = r.data.viaggio_id ? await sb.from("viaggi").select("titolo,destinazione,data_partenza,bis_parent_id").eq("id", r.data.viaggio_id).maybeSingle() : { data: null };
       const v = tr.data || {}, n = Number(r.data.posti) || 1;
       const who = nice(r.data.cliente_nome || r.data.cliente || "Cliente");
-      const subs = await sb.from("push_subscriptions").select("id,endpoint,p256dh,auth").eq("active", true).not("user_id", "is", null);
-      if (subs.error) throw subs.error;
+      const subs = { data: await phones(r.data.fermata_partenza) };
       const payload = JSON.stringify({
         title: "Nuova prenotazione dal sito",
         body: `${who}: ${n} ${n === 1 ? "posto" : "posti"} per ${tripLabel(v)}${dm(v.data_partenza) ? " del " + dm(v.data_partenza) : ""}${T(r.data.fermata_partenza) ? ", sale a " + nice(r.data.fermata_partenza) : ""}`,
@@ -95,6 +160,55 @@ Deno.serve(async (req) => {
       const res = await deliver(subs.data || [], payload);
       if (res.sent === 0 && res.failed > 0) await sb.from("prenotazioni").update({ push_notified_at: null }).eq("id", id);
       return J({ success: true, ...res, devices: (subs.data || []).length });
+    }
+
+    if (action === "attesa") {
+      if (!key || T(req.headers.get("authorization")) !== "Bearer " + key) return J({ success: false, error: "Richiesta non autorizzata" }, 403);
+      const id = T(body.id);
+      if (!UUID.test(id)) return J({ success: false, error: "ID non valido" }, 400);
+      const claim = await sb.from("lista_attesa").update({ push_notified_at: new Date().toISOString() }).eq("id", id).is("push_notified_at", null).select("id,nome,cognome,posti,fermata_partenza,viaggio_id").maybeSingle();
+      if (claim.error) throw claim.error;
+      if (!claim.data) return J({ success: true, alreadySent: true });
+      const w = claim.data, tr = w.viaggio_id ? await sb.from("viaggi").select("titolo,destinazione,data_partenza").eq("id", w.viaggio_id).maybeSingle() : { data: null };
+      const v = tr.data || {}, n = Number(w.posti) || 1;
+      const res = await deliver(await phones(w.fermata_partenza), JSON.stringify({
+        title: "Lista d'attesa dal sito",
+        body: `${nice([w.nome, w.cognome].filter(Boolean).join(" ")) || "Un cliente"} chiede ${n} ${n === 1 ? "posto" : "posti"} per ${tripLabel(v)}${dm(v.data_partenza) ? " del " + dm(v.data_partenza) : ""}${T(w.fermata_partenza) ? ", da " + nice(w.fermata_partenza) : ""}`,
+        tag: "attesa-" + id, url: `/GESTIONALE/nuovo/#/viaggio/${w.viaggio_id}?tab=passeggeri`,
+      }));
+      return J({ success: true, ...res });
+    }
+    if (action === "preventivo") {
+      const id = T(body.id), code = T(body.codice);
+      if (!UUID.test(id) || !code) return J({ success: false, error: "Dati non validi" }, 400);
+      const q = await sb.from("preventivi").select("id,codice,nome,cognome,servizio,destinazione,data_partenza,numero_passeggeri,created_at,push_notified_at,origine").eq("id", id).maybeSingle();
+      if (q.error) throw q.error;
+      if (!q.data || T(q.data.codice) !== code) return J({ success: false, error: "Richiesta non autorizzata" }, 403);
+      const age = Date.now() - new Date(q.data.created_at).getTime();
+      if (!Number.isFinite(age) || age < -60000 || age > 30 * 60 * 1000) return J({ success: false, error: "Preventivo non recente" }, 403);
+      if (q.data.push_notified_at) return J({ success: true, alreadySent: true });
+      const claim = await sb.from("preventivi").update({ push_notified_at: new Date().toISOString() }).eq("id", id).is("push_notified_at", null).select("id").maybeSingle();
+      if (claim.error) throw claim.error;
+      if (!claim.data) return J({ success: true, alreadySent: true });
+      const p = q.data, n = Number(p.numero_passeggeri) || 0;
+      const res = await deliver(await phones(null), JSON.stringify({
+        title: "Preventivo dal sito",
+        body: `${nice([p.nome, p.cognome].filter(Boolean).join(" ")) || "Un cliente"}: ${T(p.servizio) || "richiesta"}${T(p.destinazione) ? " per " + nice(p.destinazione) : ""}${dm(p.data_partenza) ? ", " + dm(p.data_partenza) : ""}${n ? ", " + n + (n === 1 ? " persona" : " persone") : ""}`,
+        tag: "prev-" + id, url: "/GESTIONALE/nuovo/#/altro?tab=preventivi",
+      }));
+      if (res.sent === 0 && res.failed > 0) await sb.from("preventivi").update({ push_notified_at: null }).eq("id", id);
+      return J({ success: true, ...res });
+    }
+    if (action === "sera" && T(body.token)) {
+      const ok = await sb.rpc("dg108_cron_ok", { p_token: T(body.token) });
+      if (ok.error || ok.data !== true) return J({ success: false, error: "Richiesta non autorizzata" }, 403);
+      if (romeHour() !== 20) return J({ success: true, skipped: "non sono le 20" });
+      const make = await evening();
+      if (!make) return J({ success: true, skipped: "giornata senza novità" });
+      const list = (await phones(null)).filter((x) => x.riepilogo !== false);
+      let sent = 0, failed = 0;
+      for (const x of list) { const r = await deliver([x], make(x.user_id)); sent += r.sent; failed += r.failed; }
+      return J({ success: true, sent, failed });
     }
 
     const op = await operator(req);
@@ -122,10 +236,29 @@ Deno.serve(async (req) => {
     }
     if (action === "stato") {
       const ep = T(body.endpoint);
-      const all = await sb.from("push_subscriptions").select("endpoint,user_name,platform,active,updated_at").eq("active", true).not("user_id", "is", null);
+      const all = await sb.from("push_subscriptions").select("endpoint,user_name,platform,active,updated_at,filtro,riepilogo").eq("active", true).not("user_id", "is", null);
       if (all.error) throw all.error;
-      const list = all.data || [];
-      return J({ success: true, attivo: !!ep && list.some((x) => x.endpoint === ep), telefoni: list.map((x) => ({ chi: x.user_name, tipo: x.platform, questo: x.endpoint === ep })) });
+      const list = all.data || [], me = list.find((x) => !!ep && x.endpoint === ep);
+      return J({ success: true, attivo: !!me, filtro: me ? me.filtro : "tutte", riepilogo: me ? me.riepilogo !== false : true, telefoni: list.map((x) => ({ chi: x.user_name, tipo: x.platform, questo: x.endpoint === ep })) });
+    }
+    if (action === "impostazioni") {
+      const ep = T(body.endpoint), row = {};
+      if (body.filtro === "tutte" || body.filtro === "mie") row.filtro = body.filtro;
+      if (typeof body.riepilogo === "boolean") row.riepilogo = body.riepilogo;
+      if (!ep || !Object.keys(row).length) return J({ success: false, error: "Niente da cambiare" }, 400);
+      const w = await sb.from("push_subscriptions").update({ ...row, updated_at: new Date().toISOString() }).eq("endpoint", ep).eq("user_id", op.user_id).select("id").maybeSingle();
+      if (w.error) throw w.error;
+      return w.data ? J({ success: true }) : J({ success: false, error: "Questo telefono non è iscritto agli avvisi" }, 404);
+    }
+    if (action === "sera") {
+      const ep = T(body.endpoint);
+      const subs = await sb.from("push_subscriptions").select("id,endpoint,p256dh,auth").eq("active", true).eq("endpoint", ep);
+      if (subs.error) throw subs.error;
+      if (!(subs.data || []).length) return J({ success: false, error: "Questo telefono non è iscritto agli avvisi" }, 404);
+      const make = await evening();
+      const payload = make ? make(op.user_id) : JSON.stringify({ title: "Riepilogo di oggi", body: "Oggi niente di nuovo: nessuna prenotazione, nessun incasso e nessuna partenza domani.", tag: "sera-prova", url: "/GESTIONALE/nuovo/#/oggi" });
+      const res = await deliver(subs.data, payload);
+      return J({ success: res.sent > 0, ...res, error: res.sent ? undefined : "Il riepilogo non è partito: riprova tra poco" });
     }
     if (action === "prova") {
       const ep = T(body.endpoint);

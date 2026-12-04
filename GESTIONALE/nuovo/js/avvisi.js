@@ -13,7 +13,7 @@ const platform = () => isIOS() ? 'iPhone' : /Android/i.test(ua()) ? 'Android' : 
 const unb64u = s => { const p = String(s).replace(/-/g, '+').replace(/_/g, '/'), b = atob(p + '==='.slice((p.length + 3) % 4)); return Uint8Array.from(b, c => c.charCodeAt(0)); };
 const same = (buf, key) => { if (!buf) return false; const a = new Uint8Array(buf), b = unb64u(key); return a.length === b.length && a.every((x, i) => x === b[i]); };
 
-export const A = { state: null, busy: false, msg: '' };
+export const A = { state: null, busy: false, msg: '', filtro: 'tutte', riepilogo: true };
 async function registration() { return navigator.serviceWorker.getRegistration('./'); }
 export async function currentSub() {
   if (!supported()) return null;
@@ -26,7 +26,7 @@ export async function checkState() {
   else {
     const sub = Notification.permission === 'granted' ? await currentSub() : null;
     let on = false;
-    if (sub) { try { const r = await fn('dg108-avvisi', { action: 'stato', endpoint: sub.endpoint }); on = !!(r && r.attivo); } catch { on = true; } }
+    if (sub) { try { const r = await fn('dg108-avvisi', { action: 'stato', endpoint: sub.endpoint }); on = !!(r && r.attivo); if (r) { A.filtro = r.filtro || 'tutte'; A.riepilogo = r.riepilogo !== false; } } catch { on = true; } }
     A.state = on ? 'attivi' : 'spenti';
   }
   return A.state;
@@ -56,6 +56,10 @@ export async function disable() {
   if (sub) { try { await fn('dg108-avvisi', { action: 'togli', endpoint: sub.endpoint }); } finally { try { await sub.unsubscribe(); } catch {} } }
   A.state = 'spenti';
 }
+async function settings(row) {
+  const sub = await currentSub(); if (!sub) throw new Error('Prima attiva gli avvisi su questo telefono.');
+  await fn('dg108-avvisi', { action: 'impostazioni', endpoint: sub.endpoint, ...row });
+}
 export async function test() {
   const sub = await currentSub(); if (!sub) throw new Error('Prima attiva gli avvisi su questo telefono.');
   const r = await fn('dg108-avvisi', { action: 'prova', endpoint: sub.endpoint });
@@ -75,15 +79,23 @@ export const avvisiActions = {
   },
   avOff(el, ctx) { el.disabled = true; disable().then(() => toast('Avvisi spenti su questo telefono.')).catch(e => toast(e.message, true)).finally(() => ctx.render()); },
   avTest(el) { el.disabled = true; test().then(() => toast('Avviso di prova mandato: arriva tra pochi secondi.')).catch(e => toast(e.message, true)).finally(() => { el.disabled = false; }); },
-  avNo(el, ctx) { try { localStorage.setItem(NO, '1'); } catch {} ctx.render(); }
+  avNo(el, ctx) { try { localStorage.setItem(NO, '1'); } catch {} ctx.render(); },
+  avFiltro(el, ctx) { const v = el.dataset.v; settings({ filtro: v }).then(() => { A.filtro = v; toast(v === 'mie' ? 'Ti arrivano solo le prenotazioni delle tue fermate.' : 'Ti arrivano le prenotazioni di tutte le fermate.'); }).catch(e => toast(e.message, true)).finally(() => ctx.render()); },
+  avSera(el, ctx) { const v = !A.riepilogo; settings({ riepilogo: v }).then(() => { A.riepilogo = v; toast(v ? 'Riepilogo della sera attivo.' : 'Riepilogo della sera spento.'); }).catch(e => toast(e.message, true)).finally(() => ctx.render()); },
+  avSeraOra(el) { el.disabled = true; currentSub().then(sub => { if (!sub) throw new Error('Prima attiva gli avvisi su questo telefono.'); return fn('dg108-avvisi', { action: 'sera', endpoint: sub.endpoint }); }).then(() => toast('Riepilogo di oggi mandato: arriva tra pochi secondi.')).catch(e => toast(e.message, true)).finally(() => { el.disabled = false; }); }
 };
 /* riquadro con lo stato e i pulsanti */
 export function avvisiCard(ic, esc) {
   const s = A.state;
   const body = s === null ? '<p class="muted">Controllo…</p>'
-    : s === 'attivi' ? `<p class="av-on">${ic('check')} Attivi su questo telefono: a ogni prenotazione dal sito ti arriva una notifica, anche con il gestionale chiuso.</p>
-      <div class="row2"><button class="btn ghost" data-act="avTest">Avviso di prova</button><button class="btn ghost" data-act="avOff">Spegni</button></div>`
-    : s === 'spenti' ? `<p>Ti arriva una notifica appena qualcuno prenota dal sito, anche con il gestionale chiuso. Toccando la notifica si apre la prenotazione.</p>
+    : s === 'attivi' ? `<p class="av-on">${ic('check')} Attivi su questo telefono: ti arriva una notifica per le prenotazioni, le liste d’attesa e i preventivi dal sito, anche con il gestionale chiuso.</p>
+      <span class="field-l">Prenotazioni e liste d’attesa dal sito</span>
+      <div class="seg small av-seg" role="group" aria-label="Quali prenotazioni"><button class="${A.filtro !== 'mie' ? 'on' : ''}" aria-pressed="${A.filtro !== 'mie'}" data-act="avFiltro" data-v="tutte">Tutte le fermate</button><button class="${A.filtro === 'mie' ? 'on' : ''}" aria-pressed="${A.filtro === 'mie'}" data-act="avFiltro" data-v="mie">Solo le mie</button></div>
+      <p class="muted small">Le tue fermate: Raffaele San Severo, Foggia, Apricena e Lesina; Nicola San Nicandro. Le altre fermate arrivano a tutti e due. I preventivi dal sito arrivano sempre.</p>
+      <label class="check"><input type="checkbox" data-act="avSera" ${A.riepilogo ? 'checked' : ''}><span>Riepilogo della sera alle 20: prenotazioni e incassi di oggi, partenze di domani</span></label>
+      <div class="row2"><button class="btn ghost" data-act="avTest">Prova</button><button class="btn ghost" data-act="avSeraOra">Riepilogo ora</button></div>
+      <button class="btn ghost" data-act="avOff">Spegni gli avvisi su questo telefono</button>`
+    : s === 'spenti' ? `<p>Ti arriva una notifica appena qualcuno prenota dal sito, si mette in lista d’attesa o chiede un preventivo, anche con il gestionale chiuso. La sera alle 20, il riepilogo della giornata.</p>
       <button class="btn primary" data-act="avOn" ${A.busy ? 'disabled' : ''}>${ic('alert')} Attiva gli avvisi su questo telefono</button>`
     : s === 'home' ? `<p>Su iPhone gli avvisi arrivano solo dall’icona del gestionale sulla schermata Home.</p><ol class="av-steps"><li>In Safari tocca Condividi, poi «Aggiungi alla schermata Home».</li><li>Apri DELGROSSO dall’icona e accedi.</li><li>Torna qui e tocca «Attiva gli avvisi».</li></ol>`
     : s === 'bloccati' ? `<p>Gli avvisi sono bloccati per il gestionale.</p><p class="muted small">iPhone: Impostazioni, Notifiche, DELGROSSO, «Consenti notifiche». Android: tieni premuta l’icona, Info app, Notifiche. Poi torna qui.</p>`

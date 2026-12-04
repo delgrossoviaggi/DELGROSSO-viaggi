@@ -26,9 +26,10 @@ import * as sistema from './views/sistema.js';
 import * as piantine from './views/piantine.js';
 import * as assistente from './views/assistente.js';
 import * as volantino from './views/volantino.js';
+import * as weekend from './views/weekend.js';
 import { openSearch } from './cerca.js';
 
-const ROUTES = { oggi, viaggi, viaggio, clienti, soldi, altro, menu, prenotazioni, pagamenti, contabilita, whatsapp, notifiche, agenda, operativo, documenti, controllo, backup, impostazioni: sistema, centropro: sistema, piantine, assistente, volantino };
+const ROUTES = { oggi, viaggi, viaggio, clienti, soldi, altro, menu, prenotazioni, pagamenti, contabilita, whatsapp, notifiche, agenda, operativo, documenti, controllo, backup, impostazioni: sistema, centropro: sistema, piantine, assistente, volantino, weekend };
 /* aspetto: si prova dal menu dell'operatore, resta salvato su questo telefono o computer */
 const TEMI = [['viva', 'Livrea viva'], ['livrea', 'Livrea'], ['chiara', 'Chiara'], ['scura', 'Scura'], ['foto', 'Foto']];
 const tema = () => document.documentElement.dataset.tema || 'viva';
@@ -54,7 +55,7 @@ function parseHash() {
   return { route, params };
 }
 /* le pagine aperte dal Menu tengono acceso «Menu» */
-const navKey = r => (r === 'viaggio' ? 'viaggi' : ['altro', 'prenotazioni', 'pagamenti', 'contabilita', 'whatsapp', 'notifiche', 'agenda', 'operativo', 'documenti', 'controllo', 'backup', 'impostazioni', 'centropro', 'piantine', 'assistente', 'volantino'].includes(r) ? 'menu' : r);
+const navKey = r => (r === 'viaggio' ? 'viaggi' : ['altro', 'prenotazioni', 'pagamenti', 'contabilita', 'whatsapp', 'notifiche', 'agenda', 'operativo', 'documenti', 'controllo', 'backup', 'impostazioni', 'centropro', 'piantine', 'assistente', 'volantino', 'weekend'].includes(r) ? 'menu' : r);
 
 const ctx = {
   route: 'oggi', params: {},

@@ -4,6 +4,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 // e finisce nella lista d'attesa del gestionale (lista_attesa, stato «In attesa», nota «Dal sito»).
 // Controlli: gita esistente, futura e pubblicata; dati validi; consenso privacy; campo trappola per i robot;
 // niente doppioni (stesso numero sulla stessa gita); al massimo 20 richieste l'ora da tutto il sito.
+// Dopo il salvataggio avvisa i telefoni degli operatori (dg108-avvisi, azione «attesa»).
 const url = Deno.env.get("SUPABASE_URL") || "", key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 const sb = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 const H = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info", "Access-Control-Allow-Methods": "POST, OPTIONS", "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
@@ -12,6 +13,14 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const T = (x: unknown) => String(x ?? "").trim();
 type R = Record<string, any>;
 const romeDay = (d = new Date()) => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Rome" }).format(d);
+
+/* avviso sul telefono di Nicola e Raffaele (dg108-avvisi); se non riesce la richiesta resta salvata comunque */
+async function avvisa(id: string) {
+  if (!id) return;
+  try {
+    await fetch(url + "/functions/v1/dg108-avvisi", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + key }, body: JSON.stringify({ action: "attesa", id }), signal: AbortSignal.timeout(6000) });
+  } catch (e) { console.warn("dg107 avviso non mandato", e instanceof Error ? e.message : e); }
+}
 
 /* parte pura: controlla e ripulisce i dati del modulo */
 export function clean(b: R) {
@@ -46,6 +55,7 @@ Deno.serve(async req => {
     if ((recent.count || 0) >= 20) return J({ success: false, error: "Troppe richieste in questo momento: riprova più tardi o scrivici su WhatsApp." }, 429);
     const ins = await sb.from("lista_attesa").insert({ viaggio_id: root, nome: c.nome, telefono: c.tel, fermata_partenza: c.fermata || null, posti: c.posti, stato: "In attesa", priorita: 0, note: "Dal sito, consenso a essere ricontattato il " + romeDay().split("-").reverse().join("/") }).select("id").single();
     if (ins.error) throw ins.error;
+    await avvisa(T(ins.data && ins.data.id));
     return J({ success: true });
   } catch (e) {
     return J({ success: false, error: "Non è stato possibile salvare la richiesta: scrivici su WhatsApp." }, 500);

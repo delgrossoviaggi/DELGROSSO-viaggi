@@ -18,7 +18,9 @@ export function manageCard(t) {
   const g = busGroup(t), closed = isClosed(t), on = isOnline(t), so = isSoldOut(t), hot = needsBus(g);
   return `<section class="card gv"><div class="sec-row"><h3>Gestione del viaggio</h3><span class="chip ${closed ? '' : on ? (so ? 'part' : 'ok') : 'none'}">${closed ? 'chiuso' : on ? (so ? 'sul sito, sold out' : 'sul sito') : 'non sul sito'}</span></div>
     ${hot && !closed ? `<p class="note hot-n">${ic('bus')} <span><b>Conviene aprire il bus ${hot.next}.</b> ${esc(paceWords(hot).charAt(0).toUpperCase() + paceWords(hot).slice(1))}.</span></p>` : ''}
-    ${closed ? '<p class="muted">Il viaggio è chiuso: il riepilogo è salvato e i posti non si cambiano più.</p>' : `<div class="manage-grid">
+    ${closed ? `<p class="muted">Il viaggio è chiuso: il riepilogo è salvato e i posti non si cambiano più.</p><div class="manage-grid"><button class="mg" data-act="gvRep">${ic('plus')}<span>Ripeti su un’altra data</span></button></div>` : `<div class="manage-grid">
+      <button class="mg" data-act="gvRep">${ic('plus')}<span>Ripeti su un’altra data</span></button>
+      ${on && !so ? `<a class="mg" href="#/clienti?avvisa=${t.id}">${ic('chat')}<span>Avvisa chi c’era già</span></a>` : ''}
       <button class="mg" data-act="gvEdit">${ic('edit')}<span>Modifica viaggio e fermate</span></button>
       <button class="mg" data-act="gvSite">${ic('globe')}<span>Sul sito</span></button>
       <button class="mg" data-act="gvPoster">${ic('doc')}<span>Locandina sul sito</span></button>
@@ -96,6 +98,65 @@ async function saveForm(el, ctx) {
     }
     closeSheet(); toast(warn || (t ? 'Viaggio aggiornato' : 'Viaggio creato'), !!warn);
     await ctx.refresh(); if (!t) ctx.go('#/viaggio/' + id + '?tab=info');
+  });
+}
+
+/* ---------- RIPETI UNA GITA: stessa gita su un'altra data (fermate con orari, prezzo, bus, piantina, locandina) ---------- */
+const R2 = { src: null };
+const isoOk = d => /^\d{4}-\d{2}-\d{2}$/.test(String(d || ''));
+export function retitle(title, iso) {
+  const [y, m, d] = String(iso).split('-'), rx = /(\d{1,2})([\/.-])(\d{1,2})\2(\d{2,4})/;
+  return rx.test(title) ? String(title).replace(rx, (a, x, sep, z, yy) => `${d}${sep}${m}${sep}${yy.length === 2 ? y.slice(2) : y}`) : String(title);
+}
+export function repeatSheet(src, date = '') {
+  const t = busGroup(src)[0] || src; R2.src = t;
+  const tl = S.tripLayouts.find(x => x.viaggio_id === t.id && x.layout_id);
+  sheet(`<p class="nb-trip">Copia di <b>${esc(tripName(t))}</b> del ${esc(dateShort(t.data_partenza))}: fermate con orari e punti d’incontro, prezzo, bus${tl ? ', piantina' : ''}${t.locandina ? ' e locandina' : ''}. Le prenotazioni non si copiano.</p>
+    <label class="field">Nuova data<input id="rpData" type="date" value="${esc(date)}" min="${esc(today())}"></label>
+    <label class="field">Titolo<input id="rpTitolo" value="${esc(date ? retitle(t.titolo || '', date) : t.titolo || '')}" autocomplete="off"></label>
+    <div class="row2 tight"><label class="field">Ora<input id="rpOra" type="time" value="${esc(String(t.ora_partenza || '').slice(0, 5))}"></label><label class="field">Prezzo a persona (€)<input id="rpPrezzo" type="number" inputmode="decimal" min="0" step="0.01" value="${esc(String(num(t.prezzo)))}"></label></div>
+    <label class="field">Autobus<select id="rpBus"><option value="">Da assegnare</option>${S.fleet.map(f => `<option value="${f.id}" ${t.autobus_id === f.id ? 'selected' : ''}>${esc(fleetName(f))}${f.posti ? ', ' + num(f.posti) + ' posti' : ''}</option>`).join('')}</select></label>
+    <p class="note warn-n" id="rpNote" hidden></p>
+    <label class="check"><input type="checkbox" id="rpPub"><span>Mettila subito sul sito</span></label>
+    <p class="muted small">Se non la spunti, la gita resta nascosta: la controlli e poi la metti sul sito da «Sul sito».</p>
+    <button class="btn primary" data-act="gvRepOk">${ic('plus')} Crea la gita</button>`, { title: 'Ripeti la gita', wide: true });
+  const dt = document.getElementById('rpData'), ti = document.getElementById('rpTitolo'), bus = document.getElementById('rpBus');
+  const note = () => {
+    const d = dt.value, n = document.getElementById('rpNote'); if (!n) return;
+    const same = isoOk(d) ? S.trips.filter(x => x.data_partenza === d && !x.bis_parent_id && String(x.destinazione || '').toLowerCase() === String(t.destinazione || '').toLowerCase()) : [];
+    const msg = [busyNote(bus.value, d, ''), same.length ? `C’è già «${tripName(same[0])}» quel giorno.` : ''].filter(Boolean).join(' ');
+    n.textContent = msg; n.hidden = !msg;
+  };
+  dt.addEventListener('change', () => { if (isoOk(dt.value)) ti.value = retitle(t.titolo || '', dt.value); note(); });
+  bus.addEventListener('change', note);
+  if (!CAL.mezzi) loadCal(null).then(note); else note();
+}
+async function repeatSave(el, ctx) {
+  const t = R2.src, v = id => (document.getElementById(id) || {}).value || '';
+  if (!t) return;
+  const d = v('rpData'), busId = v('rpBus'), f = S.fleet.find(x => x.id === busId);
+  if (!isoOk(d)) return toast('Scegli la nuova data.', true);
+  if (d < today()) return toast('La data è già passata.', true);
+  const rows = S.stops.filter(s => s.viaggio_id === t.id && s.attiva !== false).sort((a, b) => num(a.ordine) - num(b.ordine));
+  const stops = rows.length ? rows.map(s => ({ nome: String(s.nome).trim(), orario: s.orario, punto: s.punto_incontro })) : splitStops(t.luogo_partenza).map(n => ({ nome: n }));
+  if (!stops.length) return toast('La gita di partenza non ha fermate: usa «Nuovo viaggio».', true);
+  const posti = f && num(f.posti) ? Math.min(num(t.posti_totali) || num(f.posti), num(f.posti)) : num(t.posti_totali) || 50;
+  const body = { titolo: v('rpTitolo').trim() || retitle(t.titolo || '', d), destinazione: t.destinazione, data_partenza: d, ora_partenza: v('rpOra') || null, prezzo: r2(num(v('rpPrezzo'))), posti_totali: posti, autobus_id: busId || null, autobus: f ? fleetName(f) : null, descrizione: t.descrizione || null, pubblicato: (document.getElementById('rpPub') || {}).checked ? 'SI' : 'NO', stato: 'Programmato', minimo_partecipanti: num(t.minimo_partecipanti) || null };
+  if (t.locandina) body.locandina = t.locandina;
+  const id = uuid(), tl = S.tripLayouts.find(x => x.viaggio_id === t.id && x.layout_id);
+  await busy(el, 'Creo…', async () => {
+    await rpc('dg_save_trip_v14', { p_id: id, p_data: body, p_stops: stops.map(s => s.nome) });
+    const warn = [];
+    for (const s of stops) {
+      if (!s.orario && !s.punto) continue;
+      try { await patch('viaggi_fermate', { viaggio_id: 'eq.' + id, nome: 'eq.' + s.nome }, { orario: s.orario || null, punto_incontro: s.punto || null }); } catch { warn.push('orari'); }
+    }
+    if (tl && busId && busId === t.autobus_id) {
+      try { const r = await rpc('dg28_publish_trip_layout_v1', { p_viaggio_id: id, p_layout_id: tl.layout_id }); if (!r || r.success !== true) warn.push('piantina'); } catch { warn.push('piantina'); }
+    }
+    closeSheet();
+    toast(warn.length ? `Gita creata, ma ${warn.includes('piantina') ? 'la piantina va pubblicata da «Crea / Modifica piantine»' : 'alcuni orari delle fermate vanno riscritti'}.` : `Gita creata per ${dateShort(d)}${body.pubblicato === 'SI' ? ' e messa sul sito' : ': è nascosta, mettila sul sito quando è pronta'}.`, !!warn.length);
+    await ctx.refresh(); ctx.go('#/viaggio/' + id + '?tab=info');
   });
 }
 
@@ -198,6 +259,8 @@ export function tripActions(getTrip) {
   const T = () => getTrip();
   return {
     gvEdit() { tripForm(T().id); },
+    gvRep() { repeatSheet(T()); },
+    gvRepOk(el, ctx) { repeatSave(el, ctx); },
     seAdd() { F.stops.push({ nome: '', orario: '', punto: '' }); keepForm(); },
     seDel(el) { F.stops.splice(+el.dataset.i, 1); keepForm(); },
     seUp(el) { const i = +el.dataset.i; if (i > 0) { [F.stops[i - 1], F.stops[i]] = [F.stops[i], F.stops[i - 1]]; keepForm(); } },
