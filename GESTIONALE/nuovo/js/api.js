@@ -14,6 +14,17 @@ export const auth = { me: null, operators: [], onExpired: () => {} };
 function save(s) {
   session = { ...s, expires_at: s.expires_at || Math.floor(Date.now() / 1000) + num(s.expires_in || 3600) };
   try { localStorage.setItem(STORE, JSON.stringify(session)); } catch {}
+  mirrorToWeb();
+}
+/* passaggio alla versione web senza rifare l'accesso: la versione web tiene l'accesso in sessionStorage 'dg_auth'.
+   Quando questo gestionale rinnova l'accesso aggiorna anche quello della versione web (stesso utente, stessa finestra). */
+const WEB_KEY = 'dg_auth';
+function mirrorToWeb() {
+  try { const w = JSON.parse(sessionStorage.getItem(WEB_KEY) || 'null'); if (session && w && w.user && session.user && w.user.id === session.user.id) sessionStorage.setItem(WEB_KEY, JSON.stringify(session)); } catch {}
+}
+export function toWeb() {
+  try { if (session && session.access_token && session.refresh_token && session.user && session.user.id) { sessionStorage.setItem(WEB_KEY, JSON.stringify(session)); sessionStorage.setItem('dg_login', '1'); } } catch {}
+  location.href = new URL('../index.html', location.href).href;
 }
 export function logout() {
   session = null; auth.me = null;

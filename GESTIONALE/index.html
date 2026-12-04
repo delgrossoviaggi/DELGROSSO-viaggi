@@ -1,6 +1,8 @@
 <!doctype html>
 <html lang="it">
 <head>
+<script>/* DELGROSSO: l'indirizzo /GESTIONALE/ apre il gestionale nuovo; la versione web resta su /GESTIONALE/index.html */(function(){var p=location.pathname;if(/\/GESTIONALE\/?$/i.test(p)&&!/[?&]web\b/.test(location.search))location.replace(p.replace(/\/?$/,"/")+"nuovo/"+location.hash)})()</script>
+
 <!-- DG40: V2 loads only confirmed absolute module and logo paths; no global base override -->
 <meta name="dg-build" content="DELGROSSO-GITHUB-V60-MOBILE-SINGLE-HEADER">
 <meta name="dg-mobile-fix" content="DIRECT-HTML-SAFE-STORAGE-NO-BASE64-BOOTLOADER">
@@ -1052,7 +1054,7 @@ body{background:#f3f7fc!important;color:#102f58!important}
 .dg57-confirm{display:grid;gap:9px;margin-top:15px}.dg57-confirm input{width:100%;font-size:16px;padding:11px;border-radius:9px;border:1px solid #a9b9c9}
 @media(max-width:700px){.dg57-actions{min-width:0}.dg57-actions .btn{flex:1 1 auto}.dg57-archive-toggle{width:100%}}
 </style>
-<link rel="manifest" href="./manifest.webmanifest?v=58"/>
+<link rel="manifest" href="./manifest.webmanifest?v=59"/>
 <style id="dg61-quotes-wa-styles">
 .dg61-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.dg61-kpis>div{border:1px solid #dce7f4;background:#f7fbff;border-radius:12px;padding:14px}.dg61-kpis small{display:block;color:#576b85;font-size:12px}.dg61-kpis strong{font-size:24px;color:#074b93}.dg61-history{display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid #e7edf5;padding:9px 0}.dg61-history small{display:block;color:#6e7c90;font-size:11px}.dg61-amount{border:1px solid #bfcee1;border-radius:8px;padding:12px;color:#1264bc;font-weight:800;background:#f6faff}.dg61-wa-entry{padding:13px;border-bottom:1px solid #dce7f4}.dg61-wa-entry small{display:block;color:#66788c;font-size:11px}.dg61-wa-entry p{margin:9px 0;line-height:1.45;overflow-wrap:anywhere}#page-whatsapp .card-body{min-width:0}#page-whatsapp textarea,#page-whatsapp input,#page-whatsapp select{max-width:100%;width:100%;box-sizing:border-box}#page-whatsapp .quick-actions{flex-wrap:wrap}#page-whatsapp .dg61-wa-grid{grid-template-columns:1fr 1fr}@media(max-width:900px){#page-whatsapp .dg61-wa-grid{grid-template-columns:1fr}.dg61-kpis{grid-template-columns:1fr 1fr}}@media(max-width:480px){.dg61-kpis{grid-template-columns:1fr}}
 </style><style id="dg63-whatsapp-gratis-css">
@@ -8151,7 +8153,7 @@ html body.dg44-ready.dg44-authenticated #app.app.on > main.main #page-dashboard.
 <link rel="stylesheet" href="./dg90-riepilogo-viaggio.css?v=20261127-dg91">
 <script defer src="./dg90-riepilogo-viaggio.js?v=20261127-dg90"></script>
 <script defer src="./dg91-modifica-incassatore.js?v=20261127-dg91"></script>
-<script defer src="./dg92-passa-semplice.js?v=20261128-dg94"></script>
+<script defer src="./dg92-passa-semplice.js?v=20261204-nuovo"></script>
 <script defer src="./dg93-aggiornamento.js?v=20261127-dg93"></script>
 <script defer src="./dg94-sessione.js?v=20261128-dg94"></script>
 <script defer src="./dg98-ricerca-pagamenti.js?v=20261130-dg98"></script>

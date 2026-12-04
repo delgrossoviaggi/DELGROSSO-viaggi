@@ -1,5 +1,5 @@
 /* Avvio del nuovo gestionale DELGROSSO: accesso, menu, indirizzi delle pagine, aggiornamento dati. */
-import { restore, authorize, login, logout, auth } from './api.js';
+import { restore, authorize, login, logout, auth, toWeb } from './api.js';
 import { S, loadAll, myName } from './data.js';
 import { esc } from './util.js';
 import { ic, toast, closeSheet } from './ui.js';
@@ -58,6 +58,7 @@ function loginView() {
       <label class="field"><span>Password</span><input name="password" type="password" autocomplete="current-password" required></label>
       ${loginError ? `<p class="err" role="alert">${esc(loginError)}</p>` : ''}
       <button class="btn primary" type="submit" ${busy ? 'disabled' : ''}>${busy ? 'Accesso in corso' : 'Entra'}</button>
+      <a class="login-alt" href="../index.html">Usa la versione web</a>
     </form>
   </main>`;
 }
@@ -77,7 +78,7 @@ function shell(inner) {
             <div class="usermenu-box">
               <p class="um-title">Aspetto</p>
               <div class="um-temi">${TEMI.map(([k, l]) => `<button class="${tema() === k ? 'on' : ''}" aria-pressed="${tema() === k}" data-act="tema" data-v="${k}"><i class="sw sw-${k}"></i>${l}</button>`).join('')}</div>
-              <a href="../semplice/index.html">${ic('old')} Gestionale attuale</a><button data-act="logout">${ic('out')} Esci</button></div>
+              <button data-act="toWeb">${ic('old')} Versione web</button><button data-act="logout">${ic('out')} Esci</button></div>
           </details>
         </div>
       </div>
@@ -144,6 +145,7 @@ document.addEventListener('click', e => {
   if (act === 'cerca') { openSearch(); return; }
   if (act === 'tema') { setTema(a.dataset.v); draw(); toast('Aspetto: ' + a.textContent.trim()); return; }
   if (act === 'logout') { logout(); state = 'login'; loginError = ''; draw(); return; }
+  if (act === 'toWeb') { toWeb(); return; }
   const fn = ROUTES[ctx.route].actions && ROUTES[ctx.route].actions[act];
   if (fn) { e.preventDefault(); fn(a, ctx, e); }
 });

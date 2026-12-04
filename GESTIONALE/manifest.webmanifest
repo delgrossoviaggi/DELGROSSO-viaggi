@@ -1,8 +1,8 @@
 {
-  "name": "DELGROSSO VIAGGI · Business Suite Unificata",
+  "name": "DELGROSSO · Gestionale",
   "short_name": "DELGROSSO",
   "description": "Gestione operativa DELGROSSO Viaggi & Limousine BUS",
-  "start_url": "./index.html#dashboard",
+  "start_url": "./nuovo/",
   "scope": "./",
   "display": "standalone",
   "display_override": [
