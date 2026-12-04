@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0B1B3F">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
-<title>Lista passeggeri · DELGROSSO</title>
+<title>Foglio di viaggio · DELGROSSO</title>
 <link rel="icon" href="../delgrosso-app-icon-152.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -14,18 +14,20 @@
 <style>
 :root{--blu:#1747A6;--notte:#0B1B3F;--notte-2:#132A5C;--ambra:#F5A623;--ambra-t:#9A5B00;--ambra-bg:#FFF3DC;--carta:#F4F6FA;--asfalto:#172033;--grigio:#5D6879;--linea:#E0E5EE;--verde:#0E7F57;--verde-bg:#E1F3EB;--rosso:#C2362B;--rosso-bg:#FCE9E6}
 *{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
 body{margin:0;font-family:Archivo,system-ui,sans-serif;background:var(--carta);color:var(--asfalto);font-size:17px;line-height:1.35}
 button{font:inherit;color:inherit}
-.top{background:var(--notte);color:#fff;padding:calc(14px + env(safe-area-inset-top)) 18px 50px;position:relative;overflow:hidden}
+.top{background:var(--notte);color:#fff;padding:calc(14px + env(safe-area-inset-top)) 18px 54px;position:relative;overflow:hidden}
 .top::after{content:"";position:absolute;left:-10%;right:-10%;bottom:-150px;height:178px;border-top:5px solid var(--ambra);border-radius:50%;transform:rotate(-3deg);pointer-events:none}
 .top img{height:30px;display:block;margin-bottom:12px}
 .top small{display:block;color:#A9BBDD;font-size:14px;font-weight:600}
-.top h1{margin:2px 0 6px;font-size:28px;font-weight:850;font-stretch:112%;font-style:italic;letter-spacing:-.01em;line-height:1.05}
-.top p{margin:0;color:#D9E3F5;font-size:15.5px;position:relative;z-index:1}
+.top h1{margin:2px 0 8px;font-size:30px;font-weight:850;font-stretch:112%;font-style:italic;letter-spacing:-.01em;line-height:1.05}
+.facts{display:flex;flex-wrap:wrap;gap:6px;position:relative;z-index:1}
+.facts span{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.16);border-radius:99px;padding:5px 11px;font-size:14.5px;font-weight:650;color:#E6EDF9}
+.facts b{color:var(--ambra)}
 .bar{position:sticky;top:0;z-index:5;background:var(--carta);padding:12px 14px 10px;border-bottom:1px solid var(--linea)}
-.seg{display:grid;grid-template-columns:1fr 1fr;background:#fff;border:1px solid var(--linea);border-radius:14px;padding:4px;gap:4px}
-.seg button{border:0;background:none;padding:11px 8px;border-radius:10px;font-weight:750;font-size:16px;cursor:pointer}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);background:#fff;border:1px solid var(--linea);border-radius:14px;padding:4px;gap:4px}
+.seg button{border:0;background:none;padding:11px 6px;border-radius:10px;font-weight:750;font-size:15.5px;cursor:pointer}
 .seg button[aria-pressed=true]{background:var(--notte);color:#fff}
 .count{display:flex;align-items:baseline;gap:8px;margin:12px 2px 8px}
 .count b{font-size:34px;font-weight:850;font-stretch:110%;line-height:1}
@@ -36,29 +38,83 @@ button{font:inherit;color:inherit}
 .find input{border:0;outline:0;font:inherit;padding:11px 0;width:100%;background:none}
 .find:focus-within{border-color:var(--blu);box-shadow:0 0 0 3px rgba(23,71,166,.15)}
 main{padding:6px 12px calc(30px + env(safe-area-inset-bottom));max-width:720px;margin:0 auto}
-.stop{margin:16px 0 0}
+.card{background:#fff;border:1px solid var(--linea);border-radius:18px;padding:16px;margin:14px 0 0}
+.card h2{margin:0 0 4px;font-size:19px;font-weight:800}
+.card>p{margin:0 0 10px;color:var(--grigio);font-size:15px}
+.preview svg{flex:0 0 22px;width:22px;height:22px;margin-top:1px}
+.preview{display:flex;gap:10px;align-items:flex-start;background:var(--ambra-bg);color:var(--ambra-t);border-radius:14px;padding:12px 14px;margin-top:14px;font-weight:650;font-size:15.5px}
+/* il percorso: come la linea di un autobus, orari a sinistra */
+.route{list-style:none;margin:6px 0 0;padding:0}
+.route li{display:grid;grid-template-columns:64px 22px 1fr;column-gap:8px;position:relative}
+.route .t{text-align:right;font-weight:850;font-size:20px;font-stretch:108%;font-variant-numeric:tabular-nums;padding-top:9px;color:var(--notte)}
+.route .t.none{color:#8A94A6;font-size:14px;font-weight:700;padding-top:12px}
+.route .t small{display:block;font-size:12.5px;font-weight:700;color:var(--grigio);font-stretch:100%}
+.route .rail{position:relative}
+.route .rail::before{content:"";position:absolute;left:50%;top:0;bottom:0;width:4px;margin-left:-2px;background:var(--blu)}
+.route li:first-child .rail::before{top:18px}
+.route li:last-child .rail::before{bottom:calc(100% - 18px)}
+.route .dot{position:absolute;left:50%;top:10px;width:18px;height:18px;margin-left:-9px;border-radius:50%;background:#fff;border:4px solid var(--blu);z-index:1}
+.route li.end .dot{background:var(--ambra);border-color:var(--ambra)}
+.route li.end .rail::before{background:repeating-linear-gradient(var(--blu) 0 6px,transparent 6px 11px)}
+.route .go{display:block;padding:6px 0 14px}
+.route a.nm{display:block;text-decoration:none;color:inherit;border-radius:10px}
+.route a.nm:active{background:#EEF3FB}
+.route .go b{display:block;font-size:18px;font-weight:800}
+.route .go small{display:block;color:var(--grigio);font-size:14.5px}
+.route .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.chip{display:inline-flex;align-items:center;gap:5px;font-size:13.5px;font-weight:750;padding:4px 10px;border-radius:99px;background:#EEF3FB;color:var(--blu);text-decoration:none}
+.chip.amb{background:var(--ambra-bg);color:var(--ambra-t)}
+.chip.red{background:var(--rosso-bg);color:var(--rosso)}
+.chip.ok{background:var(--verde-bg);color:var(--verde)}
+.chip svg{width:15px;height:15px}
+/* note da sapere */
+.alerts{list-style:none;margin:8px 0 0;padding:0}
+.alerts li{display:grid;grid-template-columns:auto 1fr;gap:10px;padding:10px 0;border-top:1px solid var(--linea)}
+.alerts li:first-child{border-top:0}
+.alerts .ic{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:var(--rosso-bg);color:var(--rosso)}
+.alerts .ic.i{background:var(--ambra-bg);color:var(--ambra-t)}
+.alerts .ic svg{width:18px;height:18px}
+.alerts b{display:block;font-size:16px}
+.alerts q{display:block;color:var(--grigio);font-size:14.5px;margin-top:2px;quotes:"«" "»"}
+.alerts em{display:block;font-style:normal;font-weight:700;color:var(--notte);font-size:14.5px;margin-top:3px}
+/* fermate e passeggeri */
+.stop{margin:18px 0 0;scroll-margin-top:200px}
 .stop header{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:0 4px 8px}
-.no{width:34px;height:34px;border-radius:50%;background:var(--notte);color:#fff;display:grid;place-items:center;font-weight:850}
-.stop h2{margin:0;font-size:19px;font-weight:800}
+.no{width:36px;height:36px;border-radius:50%;background:var(--notte);color:#fff;display:grid;place-items:center;font-weight:850}
+.stop h2{margin:0;font-size:20px;font-weight:800}
 .stop header small{display:block;color:var(--grigio);font-size:14.5px}
+.stop header small b{color:var(--notte)}
 .sc{font-weight:800;font-size:16px;color:var(--grigio);background:#fff;border:1px solid var(--linea);padding:4px 10px;border-radius:99px}
 .sc.ok{color:var(--verde);background:var(--verde-bg);border-color:transparent}
 .row{display:grid;grid-template-columns:1fr auto;background:#fff;border:1px solid var(--linea);border-radius:14px;margin-bottom:8px;overflow:hidden}
 .row.on{border-color:#9FD5BF;background:#F4FBF8}
+.row.warn{border-left:5px solid var(--rosso)}
 .tg{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center;text-align:left;border:0;background:none;padding:13px 12px;cursor:pointer;min-height:64px}
+.tg[aria-disabled=true]{cursor:default}
 .tick{width:40px;height:40px;border-radius:12px;border:2.5px solid #B9C3D3;display:grid;place-items:center;background:#fff}
+.pre .tick{border-style:dashed;opacity:.55}
 .on .tick{background:var(--verde);border-color:var(--verde);color:#fff}
 .tick svg{width:24px;height:24px}
 .who b{display:block;font-size:18px;font-weight:750}
 .who small{display:block;color:var(--grigio);font-size:14.5px;margin-top:1px}
-.who .nt{color:var(--ambra-t);font-weight:600}
+.who .nt{display:flex;gap:6px;align-items:flex-start;color:var(--ambra-t);font-weight:650;margin-top:4px;background:var(--ambra-bg);border-radius:8px;padding:5px 8px}
+.who .nt.red{color:var(--rosso);background:var(--rosso-bg)}
+.who .nt svg{flex:0 0 16px;width:16px;height:16px;margin-top:1px}
 .who .at{color:var(--verde);font-weight:650}
 .tel{display:grid;place-items:center;width:58px;border-left:1px solid var(--linea);color:var(--blu);text-decoration:none}
 .tel svg{width:24px;height:24px}
 .row.busy .tick{opacity:.5}
+.extra{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:flex-start;background:#FFFBF2;border:1px dashed #E8C98A;border-radius:14px;padding:11px 12px;margin-bottom:8px;font-size:15px}
+.extra svg{width:20px;height:20px;color:var(--ambra-t);margin-top:1px}
+.extra b{display:block}
+.extra q{display:block;color:var(--grigio);quotes:"«" "»"}
 .msg{background:#fff;border:1px solid var(--linea);border-radius:16px;padding:22px 18px;margin:24px 0;text-align:center}
 .msg b{display:block;font-size:20px;margin-bottom:6px}
 .msg p{margin:0;color:var(--grigio)}
+.office{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.office a{display:flex;flex-direction:column;gap:2px;background:var(--carta);border:1px solid var(--linea);border-radius:14px;padding:11px 12px;text-decoration:none;color:inherit}
+.office b{font-size:16px}
+.office small{color:var(--blu);font-weight:750;font-variant-numeric:tabular-nums}
 .foot{color:var(--grigio);font-size:14px;text-align:center;margin-top:22px}
 .foot button{border:1px solid var(--linea);background:#fff;border-radius:10px;padding:8px 14px;font-weight:700;margin-top:8px;cursor:pointer}
 .allok{display:flex;gap:10px;align-items:center;background:var(--verde-bg);color:var(--verde);border-radius:14px;padding:14px;margin-top:14px;font-weight:750}
@@ -66,30 +122,42 @@ main{padding:6px 12px calc(30px + env(safe-area-inset-bottom));max-width:720px;m
 #toast.show{transform:translateX(-50%) translateY(0)}
 #toast.bad{background:var(--rosso)}
 :focus-visible{outline:3px solid var(--ambra);outline-offset:2px}
-@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}html{scroll-behavior:auto}}
+@media print{.bar,.foot button,.tel{display:none!important}.top{padding-bottom:20px}.top::after{display:none}body{background:#fff}.card,.row{break-inside:avoid}}
 </style>
 </head>
 <body>
-<div id="app"><header class="top"><img src="../nuovo/img/logo-bianco.png" alt="DELGROSSO Viaggi"><small>Lista passeggeri per l'autista</small><h1>Carico…</h1></header></div>
+<div id="app"><header class="top"><img src="../nuovo/img/logo-bianco.png" alt="DELGROSSO Viaggi"><small>Foglio di viaggio per l'autista</small><h1>Carico…</h1></header></div>
 <div id="toast" role="status"></div>
 <script type="module">
-/* LISTA PASSEGGERI PER L'AUTISTA: si apre dal link mandato dall'ufficio, senza password.
-   Il link vale solo per un bus, il giorno della gita e quello dopo. Tocca un nome per segnare chi è salito. */
+/* FOGLIO DI VIAGGIO PER L'AUTISTA: si apre dal link mandato dall'ufficio, senza password, al posto del foglio di carta.
+   Il percorso con fermate, orari e punti d'incontro; chi sale a ogni fermata; le indicazioni scritte dai clienti nelle note
+   (solo quelle sulle fermate: soldi e cose d'ufficio non si vedono). Regola: si sale solo alle fermate previste.
+   Si guarda da 2 giorni prima; il giorno della gita si tocca il nome di chi sale, e al rientro di chi risale. */
 const API = 'https://chkuayhbmitdmzmmvona.supabase.co', KEY = 'sb_publishable_H29K1BV5ZE1rT8xo0PIzVA_wF6zC7je';
 const TOKEN = decodeURIComponent(location.hash.replace(/^#/, '')).trim();
+const OFFICE = [['Raffaele', '320 573 0466'], ['Nicola', '366 212 7916']];
 const S = { data: null, leg: '', q: '', err: '', why: '', busy: new Set(), at: null };
 const app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fold = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const title = s => String(s || '').toLowerCase().replace(/(^|[\s'(-])([a-zà-ù])/g, (m, a, b) => a + b.toUpperCase()).replace(/\bG\.co\b/i, 'G.co');
 const hhmm = v => { const s = String(v || '').slice(0, 5); return s && s !== '00:00' ? s.replace(/^0(?=\d)/, '') : ''; };
-const day = iso => { const d = new Date(String(iso).slice(0, 10) + 'T12:00:00Z'); const s = d.toLocaleDateString('it-IT', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' }); return s; };
+/* orario della fermata, anche come fascia («5:25-5:30») quando è scritto così */
+const when = s => hhmm(s && s.orario) ? hhmm(s.orario) + (hhmm(s.fino) ? '-' + hhmm(s.fino) : '') : '';
+const day = iso => new Date(String(iso).slice(0, 10) + 'T12:00:00Z').toLocaleDateString('it-IT', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' });
 const clock = ts => new Date(ts).toLocaleTimeString('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit' });
 const tel = p => { const d = String(p || '').replace(/\D/g, ''); return d.length >= 9 ? 'tel:+' + (d.length === 10 ? '39' + d : d.replace(/^00/, '')) : ''; };
-const ICK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
-const ITEL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h3l1.6 4.2-2 1.3a12 12 0 0 0 6 6l1.3-2L20 14v3a2 2 0 0 1-2 2A16 16 0 0 1 4 5a2 2 0 0 1 2-2z"/></svg>';
+const maps = (punto, nome) => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent([punto, nome].filter(Boolean).join(', '));
+const pp = n => n === 1 ? '1 persona' : n + ' persone';
+const SV = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ICK = SV('<path d="M5 12.5l4.5 4.5L19 7.5" stroke-width="3"/>');
+const ITEL = SV('<path d="M6 3h3l1.6 4.2-2 1.3a12 12 0 0 0 6 6l1.3-2L20 14v3a2 2 0 0 1-2 2A16 16 0 0 1 4 5a2 2 0 0 1 2-2z"/>');
+const IPIN = SV('<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>');
+const IWARN = SV('<path d="M12 3.5 2.5 20h19L12 3.5z"/><path d="M12 10v4.5M12 17.4v.1"/>');
+const IMAP = SV('<path d="M9 4 3.5 6v14L9 18l6 2 5.5-2V4L15 6 9 4z"/><path d="M9 4v14M15 6v14"/>');
 let tt = 0;
-function toast(m, bad) { const el = document.getElementById('toast'); el.textContent = m; el.className = 'show' + (bad ? ' bad' : ''); clearTimeout(tt); tt = setTimeout(() => el.className = '', bad ? 5000 : 2200); }
+function toast(m, bad) { const el = document.getElementById('toast'); el.textContent = m; el.className = 'show' + (bad ? ' bad' : ''); clearTimeout(tt); tt = setTimeout(() => el.className = '', bad ? 5000 : 2400); }
 
 async function call(body) {
   const r = await fetch(API + '/functions/v1/dg105-autista', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: KEY }, body: JSON.stringify({ token: TOKEN, ...body }), cache: 'no-store' });
@@ -98,55 +166,102 @@ async function call(body) {
   return j;
 }
 
-/* fermate: spesso scritte in una riga («San Severo - Apricena - Foggia») */
+/* fermate: il server le manda già in ordine (route); per sicurezza si ricavano anche da qui */
 const split = n => /\s-|-\s|\|/.test(String(n || '')) ? String(n).split(/\s*\|\s*|\s*-\s*/).map(x => x.trim()).filter(Boolean) : [String(n || '').trim()].filter(Boolean);
 const norm = s => fold(s).replace(/\bg\.?\s*co\b/g, 'garganico').replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
-function stops() {
-  const d = S.data, st = d.stops.length ? d.stops.flatMap(s => split(s.nome).map((n, k) => ({ nome: title(n), orario: k ? '' : s.orario, punto: k ? '' : s.punto }))) : split(d.trip.luogo_partenza).map(n => ({ nome: title(n), orario: '', punto: '' }));
-  return st;
+function route() {
+  const d = S.data;
+  if (Array.isArray(d.route) && d.route.length) return d.route;
+  return d.stops.length ? d.stops.flatMap(s => split(s.nome).map((n, k) => ({ nome: title(n), orario: k ? '' : s.orario, punto: k ? '' : s.punto }))) : split(d.trip.luogo_partenza).map(n => ({ nome: title(n), orario: '', punto: '' }));
 }
 function stopOf(p, ss) {
+  if (typeof p.i === 'number') return p.i;
   const f = norm(p.fermata); if (!f) return -1; let best = -1, at = 1e9;
   ss.forEach((x, i) => { const s = norm(x.nome); if (!s) return; const q = f.indexOf(s) >= 0 ? f.indexOf(s) : s.includes(f) ? 0 : -1; if (q >= 0 && q < at) { at = q; best = i; } });
   return best;
+}
+/* quello che il cliente ha aggiunto alla fermata: «San Severo - Penny Via Apricena» -> «Penny Via Apricena» */
+function extraOf(fermata, stop) {
+  const f = String(fermata || '').trim(); if (!stop) return '';
+  const k = norm(stop.nome), rest = f.split(/\s*[-–—,:|]\s*/).filter(x => { const n = norm(x); return n && !k.includes(n) && !n.includes(k); });
+  return title(rest.join(' - '));
+}
+const tripTitle = t => title(t.titolo || t.destinazione).replace(/\s*[-–—]?\s*\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}.*$/, '').replace(/\s*[—-]\s*Bis.*$/i, '');
+const destOf = t => title(String(t.destinazione || '').replace(/\s*\(\s*[A-Z]{2}\s*\)\s*$/i, '').trim());
+
+function noteLine(p, ss) {
+  const n = p.nota; if (!n) return p.note ? `<small class="nt">${IPIN}<span>${esc(p.note)}</span></small>` : '';
+  const own = ss[p.i];
+  if (n.level === 'alert' && (n.ask || n.towns.length)) return `<small class="nt red">${IWARN}<span>«${esc(n.text)}»: fermata non prevista, sale ${own ? 'a ' + esc(own.nome) + (when(own) ? ' alle ' + esc(when(own)) : '') : 'alla sua fermata prevista'}.</span></small>`;
+  if (n.level === 'alert') return `<small class="nt red">${IWARN}<span>«${esc(n.text)}»: qualcuno del gruppo sale anche a ${esc(n.stops.map(i => ss[i] && ss[i].nome).filter(Boolean).join(', '))}.</span></small>`;
+  return `<small class="nt">${IPIN}<span>${esc(n.text)}</span></small>`;
+}
+function alertItems(pax, ss) {
+  return pax.filter(p => p.nota && p.nota.level === 'alert').map(p => {
+    const n = p.nota, own = ss[p.i], where = own ? own.nome + (when(own) ? ' alle ' + when(own) : '') : (title(p.fermata) || 'la sua fermata prevista');
+    const what = n.ask || n.towns.length ? `Fermata non prevista${n.towns.length ? ' (' + n.towns.join(', ') + ')' : ''}: non si fa. Sale a ${where}, come da programma.`
+      : `Prenotato a ${where}: qualcuno del gruppo sale a ${n.stops.map(i => ss[i] && ss[i].nome).filter(Boolean).join(', ')}. Conta anche lì.`;
+    return `<li><span class="ic">${IWARN}</span><div><b>${esc(title(p.nome))}, ${pp(p.posti)}</b><q>${esc(n.text)}</q><em>${esc(what)}</em></div></li>`;
+  }).join('');
 }
 
 function draw() {
   if (!TOKEN) return show('Link incompleto', 'Apri il link intero che ti ha mandato l’ufficio.');
   if (S.err && !S.data) return show(S.why === 'presto' ? 'Non ancora' : S.why === 'scaduto' ? 'Link scaduto' : 'Link non valido', S.err, !['scaduto', 'non_valido', 'cambiata'].includes(S.why));
   if (!S.data) return;
-  const d = S.data, t = d.trip, leg = S.leg, ss = stops();
+  const d = S.data, t = d.trip, ss = route(), pre = !!d.preview;
+  if (pre && S.leg !== 'percorso') S.leg = S.leg || 'percorso';
+  const leg = S.leg;
   const pax = d.pax.map(p => ({ ...p, i: stopOf(p, ss) })).sort((a, b) => a.nome.localeCompare(b.nome, 'it'));
   const isOn = p => leg === 'rientro' ? p.back : p.on;
   const tot = pax.reduce((a, p) => a + p.posti, 0), on = pax.filter(isOn).reduce((a, p) => a + p.posti, 0);
   const q = fold(S.q).trim(), shown = q ? pax.filter(p => fold(p.nome).includes(q) || p.seats.includes(q)) : pax;
-  const row = p => `<div class="row${isOn(p) ? ' on' : ''}${S.busy.has(p.id) ? ' busy' : ''}">
-      <button class="tg" data-id="${p.id}" aria-pressed="${isOn(p)}"><span class="tick">${isOn(p) ? ICK : ''}</span>
-      <span class="who"><b>${esc(title(p.nome))}</b><small>${p.posti === 1 ? '1 persona' : p.posti + ' persone'}${p.seats.length ? ', posti ' + esc(p.seats.join(' ')) : ''}${leg === 'rientro' ? '' : p.i < 0 && p.fermata ? ', ' + esc(title(p.fermata)) : ''}</small>${p.note ? `<small class="nt">${esc(p.note)}</small>` : ''}${isOn(p) && (leg === 'rientro' ? p.back_at : p.at) ? `<small class="at">${leg === 'rientro' ? 'risalito' : 'salito'} alle ${esc(clock(leg === 'rientro' ? p.back_at : p.at))}</small>` : ''}</span></button>
-      ${tel(p.tel) ? `<a class="tel" href="${tel(p.tel)}" aria-label="Chiama ${esc(title(p.nome))}">${ITEL}</a>` : '<span></span>'}</div>`;
-  let body;
+  const first = ss.find(s => hhmm(s.orario)), dep = hhmm(first && first.orario) || hhmm(t.ora), noTimes = ss.length && !ss.some(s => hhmm(s.orario));
+  const row = p => { const ex = leg === 'rientro' ? '' : extraOf(p.fermata, ss[p.i]);
+    return `<div class="row${isOn(p) ? ' on' : ''}${S.busy.has(p.id) ? ' busy' : ''}${pre ? ' pre' : ''}${p.nota && p.nota.level === 'alert' && leg !== 'rientro' ? ' warn' : ''}">
+      <button class="tg" data-id="${p.id}" aria-pressed="${isOn(p)}"${pre ? ' aria-disabled="true"' : ''}><span class="tick">${isOn(p) ? ICK : ''}</span>
+      <span class="who"><b>${esc(title(p.nome))}</b><small>${pp(p.posti)}${p.seats.length ? ', posti ' + esc(p.seats.join(' ')) : ''}${leg === 'rientro' ? '' : p.i < 0 && p.fermata ? ', ' + esc(title(p.fermata)) : ex ? ', ' + esc(ex) : ''}</small>${leg === 'rientro' ? '' : noteLine(p, ss)}${isOn(p) && (leg === 'rientro' ? p.back_at : p.at) ? `<small class="at">${leg === 'rientro' ? 'risalito' : 'salito'} alle ${esc(clock(leg === 'rientro' ? p.back_at : p.at))}</small>` : ''}</span></button>
+      ${tel(p.tel) ? `<a class="tel" href="${tel(p.tel)}" aria-label="Chiama ${esc(title(p.nome))}">${ITEL}</a>` : '<span></span>'}</div>`; };
+  const extras = i => pax.filter(p => p.nota && p.nota.stops && p.nota.stops.includes(i) && p.i !== i).map(p => `<div class="extra">${IPIN}<div><b>Dalla nota di ${esc(title(p.nome))} (prenotato a ${esc(ss[p.i] ? ss[p.i].nome : title(p.fermata) || '?')}, ${pp(p.posti)} in tutto)</b><q>${esc(p.nota.text)}</q></div></div>`).join('');
+  let body = '';
+  if (leg === 'percorso') {
+    const cnt = i => pax.filter(p => p.i === i).reduce((a, p) => a + p.posti, 0), other = pax.filter(p => p.i < 0);
+    const al = alertItems(pax, ss), infos = pax.filter(p => p.nota && p.nota.level !== 'alert').length;
+    body = `${pre ? `<div class="preview">${IWARN}<span>Anteprima: il giorno della gita (${esc(day(t.data))}) qui segni chi sale. Fino ad allora guarda il percorso e le fermate.</span></div>` : ''}
+      <section class="card"><h2>Il percorso</h2><p>${ss.length ? `${ss.length === 1 ? '1 fermata' : ss.length + ' fermate'}, ${pp(tot)} da caricare. Si sale solo alle fermate previste.` : 'Fermate non indicate: chiedi all’ufficio.'}</p>
+        <ol class="route">${ss.map((s, i) => { const n = cnt(i), al2 = pax.filter(p => p.nota && p.nota.stops && p.nota.stops.includes(i) && p.i !== i).length, nn = pax.filter(p => p.i === i && p.nota).length;
+          return `<li><span class="t${hhmm(s.orario) ? '' : ' none'}">${hhmm(s.orario) ? esc(hhmm(s.orario)) + (hhmm(s.fino) ? `<small>fino ${esc(hhmm(s.fino))}</small>` : '') : 'ora ?'}</span><span class="rail"><i class="dot"></i></span>
+          <div class="go"><a class="nm" href="#stop-${i}" data-stop="${i}"><b>${esc(s.nome)}</b>${s.punto ? `<small>${esc(title(s.punto))}</small>` : ''}</a>
+          <span class="chips"><span class="chip ${n ? '' : 'amb'}">${n ? pp(n) : 'nessuno'}</span>${nn ? `<span class="chip amb">${nn === 1 ? '1 nota' : nn + ' note'}</span>` : ''}${al2 ? `<span class="chip red">+ dalla nota</span>` : ''}<a class="chip" href="${esc(maps(s.punto, s.nome))}" target="_blank" rel="noopener">${IMAP} Mappa</a></span></div></li>`; }).join('')}
+          ${t.destinazione ? `<li class="end"><span class="t none">arrivo</span><span class="rail"><i class="dot"></i></span><div class="go"><b>${esc(destOf(t))}</b><small>Destinazione</small></div></li>` : ''}</ol>
+        ${noTimes ? `<p style="margin:10px 0 0;color:var(--ambra-t);font-weight:650">Gli orari delle fermate non sono ancora scritti: partenza alle ${esc(dep || '?')}, per gli altri orari chiedi all’ufficio.</p>` : ''}
+        ${other.length ? `<p style="margin:10px 0 0;color:var(--rosso);font-weight:650">${pp(other.reduce((a, p) => a + p.posti, 0))} con una fermata non in elenco: le trovi in fondo, in «Altre fermate».</p>` : ''}</section>
+      ${al ? `<section class="card"><h2>Da sapere sulle fermate</h2><p>Scritto dai clienti nelle prenotazioni.</p><ul class="alerts">${al}</ul></section>` : ''}
+      ${infos ? `<p style="color:var(--grigio);font-size:15px;margin:12px 4px 0">${IPIN.replace('<svg', '<svg style="width:16px;height:16px;vertical-align:-3px;color:var(--ambra-t)"')} Le indicazioni dei clienti sul punto dove salgono (${infos}) sono sotto il loro nome, fermata per fermata.</p>` : ''}`;
+  }
   if (leg === 'rientro') {
     const todo = shown.filter(p => !p.back), done = shown.filter(p => p.back);
     body = `${todo.length ? `<section class="stop"><header><span class="no">${todo.reduce((a, p) => a + p.posti, 0)}</span><div><h2>Da far risalire</h2><small>Tocca il nome quando la persona è sul bus</small></div></header>${todo.map(row).join('')}</section>` : on >= tot && tot ? `<div class="allok"><span class="tick" style="background:var(--verde);border-color:var(--verde);color:#fff">${ICK}</span> Ci sono tutti: si può ripartire.</div>` : ''}
       ${done.length ? `<section class="stop"><header><span class="no" style="background:var(--verde)">✓</span><div><h2>Risaliti</h2></div></header>${done.map(row).join('')}</section>` : ''}`;
-  } else {
-    const groups = ss.map((s, i) => ({ s, i, ps: shown.filter(p => p.i === i) })).filter(g => g.ps.length);
-    const other = shown.filter(p => p.i < 0); if (other.length) groups.push({ s: { nome: 'Altre fermate', orario: '', punto: '' }, i: -1, ps: other });
-    body = groups.map(g => { const n = g.ps.reduce((a, p) => a + p.posti, 0), k = g.ps.filter(isOn).reduce((a, p) => a + p.posti, 0);
-      return `<section class="stop"><header><span class="no">${g.i >= 0 ? g.i + 1 : '?'}</span><div><h2>${esc(g.s.nome)}</h2><small>${[hhmm(g.s.orario) && 'ore ' + hhmm(g.s.orario), g.s.punto].filter(Boolean).map(esc).join(', ')}</small></div><span class="sc${k >= n ? ' ok' : ''}">${k}/${n}</span></header>${g.ps.map(row).join('')}</section>`; }).join('');
+  } else if (leg === 'andata') {
+    const groups = ss.map((s, i) => ({ s, i, ps: shown.filter(p => p.i === i), ex: q ? '' : extras(i) })).filter(g => g.ps.length || g.ex);
+    const other = shown.filter(p => p.i < 0); if (other.length) groups.push({ s: { nome: 'Altre fermate', orario: '', punto: '' }, i: -1, ps: other, ex: '' });
+    body += groups.map(g => { const n = g.ps.reduce((a, p) => a + p.posti, 0), k = g.ps.filter(isOn).reduce((a, p) => a + p.posti, 0);
+      return `<section class="stop" id="stop-${g.i}"><header><span class="no">${g.i >= 0 ? g.i + 1 : '?'}</span><div><h2>${esc(g.s.nome)}</h2><small>${when(g.s) ? '<b>ore ' + esc(when(g.s)) + '</b>' : ''}${when(g.s) && g.s.punto ? ', ' : ''}${g.s.punto ? esc(title(g.s.punto)) : ''}</small></div><span class="sc${k >= n && n ? ' ok' : ''}">${pre ? pp(n) : k + '/' + n}</span></header>${g.ps.map(row).join('')}${g.ex}</section>`; }).join('');
   }
-  app.innerHTML = `<header class="top"><img src="../nuovo/img/logo-bianco.png" alt="DELGROSSO Viaggi"><small>Lista passeggeri per l'autista</small>
-      <h1>${esc(title(t.titolo || t.destinazione).replace(/\s*[-–—]?\s*\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}.*$/, '').replace(/\s*[—-]\s*Bis.*$/i, ''))}</h1>
-      <p>${esc(day(t.data))}${hhmm(t.ora) ? ', partenza ore ' + esc(hhmm(t.ora)) : ''}<br>${t.bus_tot > 1 ? 'Bus ' + t.bus_no + ' di ' + t.bus_tot + ': ' : ''}${esc(title(t.bus || 'bus'))}${t.targa ? ', targa ' + esc(t.targa) : ''}</p></header>
-    <div class="bar"><div class="seg" role="group" aria-label="Andata o rientro"><button data-leg="andata" aria-pressed="${leg !== 'rientro'}">Andata</button><button data-leg="rientro" aria-pressed="${leg === 'rientro'}">Rientro</button></div>
-      <div class="count"><b>${on}</b><span>su ${tot} ${leg === 'rientro' ? 'risaliti' : 'a bordo'}</span></div><div class="meter"><i style="--w:${tot ? Math.round(on / tot * 100) : 0}%"></i></div>
-      <label class="find"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/></svg><input id="q" type="search" value="${esc(S.q)}" placeholder="Cerca nome o posto" aria-label="Cerca passeggero" autocomplete="off"></label></div>
+  app.innerHTML = `<header class="top"><img src="../nuovo/img/logo-bianco.png" alt="DELGROSSO Viaggi"><small>Foglio di viaggio per l'autista</small>
+      <h1>${esc(tripTitle(t))}</h1>
+      <div class="facts"><span>${esc(day(t.data).replace(/^./, c => c.toUpperCase()))}</span>${dep ? `<span>partenza <b>${esc(dep)}</b></span>` : ''}<span>${pp(tot)}</span><span>${t.bus_tot > 1 ? 'Bus ' + t.bus_no + ' di ' + t.bus_tot + ': ' : ''}${esc(title(t.bus || 'bus'))}${t.targa ? ' · ' + esc(t.targa) : ''}</span></div></header>
+    <div class="bar"><div class="seg" role="group" aria-label="Cosa vedere"><button data-leg="percorso" aria-pressed="${leg === 'percorso'}">Percorso</button><button data-leg="andata" aria-pressed="${leg === 'andata'}">Andata</button><button data-leg="rientro" aria-pressed="${leg === 'rientro'}">Rientro</button></div>
+      ${leg === 'percorso' ? '' : `<div class="count"><b>${pre ? tot : on}</b><span>${pre ? 'persone da caricare' : 'su ' + tot + ' ' + (leg === 'rientro' ? 'risaliti' : 'a bordo')}</span></div><div class="meter"><i style="--w:${tot && !pre ? Math.round(on / tot * 100) : 0}%"></i></div>
+      <label class="find"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/></svg><input id="q" type="search" value="${esc(S.q)}" placeholder="Cerca nome o posto" aria-label="Cerca passeggero" autocomplete="off"></label>`}</div>
     <main>${body.trim() || `<div class="msg"><b>${q ? 'Nessuno con questo nome' : 'Nessun passeggero'}</b><p>${q ? 'Controlla come è scritto.' : 'Su questo bus non ci sono ancora prenotazioni.'}</p></div>`}
-      <p class="foot">Il link vale fino a ${esc(day(d.valid_to))}.${S.at ? ' Aggiornato alle ' + esc(clock(S.at)) + '.' : ''}<br><button data-reload>Aggiorna</button></p></main>`;
+      <section class="card"><h2>Ufficio</h2><p>Per un problema, un ritardo o un cliente che non si trova.</p><div class="office">${OFFICE.map(([n, p]) => `<a href="${tel(p)}"><b>${esc(n)}</b><small>${esc(p)}</small></a>`).join('')}</div></section>
+      <p class="foot">${pre ? 'Le spunte si fanno dal giorno della gita.' : ''} Il link vale fino a ${esc(day(d.valid_to))}.${S.at ? ' Aggiornato alle ' + esc(clock(S.at)) + '.' : ''}<br><button data-reload>Aggiorna</button></p></main>`;
   const qi = document.getElementById('q');
-  qi.addEventListener('input', () => { S.q = qi.value; const pos = qi.selectionStart; draw(); const n = document.getElementById('q'); n.focus(); try { n.setSelectionRange(pos, pos); } catch {} });
+  if (qi) qi.addEventListener('input', () => { S.q = qi.value; const pos = qi.selectionStart; draw(); const n = document.getElementById('q'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch {} } });
 }
-function show(h, p, retry) { app.innerHTML = `<header class="top"><img src="../nuovo/img/logo-bianco.png" alt="DELGROSSO Viaggi"><small>Lista passeggeri per l'autista</small><h1>${esc(h)}</h1></header><main><div class="msg"><b>${esc(h)}</b><p>${esc(p)}</p>${retry ? '<p class="foot"><button data-reload>Riprova</button></p>' : ''}</div></main>`; }
+function show(h, p, retry) { app.innerHTML = `<header class="top"><img src="../nuovo/img/logo-bianco.png" alt="DELGROSSO Viaggi"><small>Foglio di viaggio per l'autista</small><h1>${esc(h)}</h1></header><main><div class="msg"><b>${esc(h)}</b><p>${esc(p)}</p>${retry ? '<p class="foot"><button data-reload>Riprova</button></p>' : ''}</div></main>`; }
 
 async function load(quiet) {
   if (!TOKEN) return draw();
@@ -155,14 +270,15 @@ async function load(quiet) {
     /* le spunte in corso restano come le ha toccate l'autista */
     if (S.data) for (const id of S.busy) { const o = S.data.pax.find(p => p.id === id), n = d.pax.find(p => p.id === id); if (o && n) Object.assign(n, { on: o.on, back: o.back, at: o.at, back_at: o.back_at }); }
     S.data = d; S.err = ''; S.at = new Date().toISOString();
-    /* si apre sull'andata; sul rientro solo il giorno dopo o quando sono saliti quasi tutti da almeno 3 ore */
+    /* si apre sul percorso; il giorno della gita sull'andata quando qualcuno è già salito; al rientro il giorno dopo o quando sono saliti quasi tutti da almeno 3 ore */
     if (!S.leg) { const tot = d.pax.reduce((a, p) => a + p.posti, 0), on = d.pax.filter(p => p.on).reduce((a, p) => a + p.posti, 0), last = d.pax.map(p => p.at).filter(Boolean).sort().pop();
       const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Rome' }).format(new Date());
-      S.leg = today > d.trip.data || (tot && on >= tot * 0.9 && last && Date.now() - new Date(last) > 3 * 3600e3) ? 'rientro' : 'andata'; }
+      S.leg = d.preview ? 'percorso' : today > d.trip.data || (tot && on >= tot * 0.9 && last && Date.now() - new Date(last) > 3 * 3600e3) ? 'rientro' : on > 0 ? 'andata' : 'percorso'; }
   } catch (e) { S.err = e.message; S.why = e.why; if (!quiet || !S.data) draw(); if (S.data && !quiet) toast(e.message, true); return; }
   if (!document.activeElement || document.activeElement.id !== 'q') draw();
 }
 async function toggle(id) {
+  if (S.data && S.data.preview) { toast('Le spunte si fanno dal giorno della gita.'); return; }
   const p = S.data && S.data.pax.find(x => x.id === id); if (!p || S.busy.has(id)) return;
   const leg = S.leg === 'rientro' ? 'rientro' : 'checkin', was = leg === 'rientro' ? p.back : p.on, now = new Date().toISOString();
   if (leg === 'rientro') Object.assign(p, { back: !was, back_at: !was ? now : null }); else Object.assign(p, { on: !was, at: !was ? now : null });
@@ -173,7 +289,8 @@ async function toggle(id) {
 }
 app.addEventListener('click', e => {
   const b = e.target.closest('[data-id]'); if (b) { toggle(b.dataset.id); return; }
-  const l = e.target.closest('[data-leg]'); if (l) { S.leg = l.dataset.leg; draw(); window.scrollTo(0, 0); return; }
+  const l = e.target.closest('[data-leg]'); if (l) { S.leg = l.dataset.leg; S.q = ''; draw(); window.scrollTo(0, 0); return; }
+  const s = e.target.closest('[data-stop]'); if (s) { e.preventDefault(); S.leg = 'andata'; S.q = ''; draw(); const el = document.getElementById('stop-' + s.dataset.stop); if (el) el.scrollIntoView({ block: 'start' }); return; }
   if (e.target.closest('[data-reload]')) { toast('Aggiorno…'); load(false); }
 });
 load(false);

@@ -261,13 +261,15 @@ async function autistaSheet(t, el) {
     const r = await fn('dg105-autista', { action: 'link', tripId: t.id });
     if (!r || !r.success || !r.token) throw new Error((r && r.error) || 'Link non pronto: riprova.');
     const link = new URL('../autista/', location.href).href + '#' + r.token, bus = busGroup(t).length > 1 ? ' (bus ' + busNo(t) + ')' : '';
-    const text = `Ciao! Ecco la lista passeggeri per la gita «${tripName(t)}» di ${dayWords(t.data_partenza)}${bus}.\nTocca il nome di chi sale: in ufficio lo vediamo subito. Al rientro c'è la lista per l'appello.\n${link}`;
-    const open = today() >= r.valid_from;
-    sheet(`<p>L'autista apre la lista dei passeggeri di questo bus <b>senza password</b>: nomi, telefoni, posti e fermate. Tocca chi sale e chi risale al rientro, e qui nell'Imbarco lo vedi subito. Non vede soldi e non può cambiare le prenotazioni.</p>
-      <p class="note">Il link funziona solo ${esc(dayWords(r.valid_from))} e il giorno dopo. Mandalo solo all'autista di questo bus.</p>
+    const text = `Ciao! Ecco il foglio di viaggio per la gita «${tripName(t)}» di ${dayWords(t.data_partenza)}${bus}: percorso con fermate e orari, chi sale a ogni fermata e le note dei clienti.\nIl giorno della gita tocca il nome di chi sale: in ufficio lo vediamo subito. Al rientro c'è la lista per l'appello.\n${link}`;
+    const open = today() >= (r.preview_from || r.valid_from);
+    const noTimes = !stopsOf(t).some(s => hhmm(s.orario)) && !/\d{1,2}[:.]\d{2}/.test(String(t.descrizione || ''));
+    sheet(`<p>L'autista apre il <b>foglio di viaggio</b> di questo bus senza password, al posto del cartaceo: il percorso con fermate, orari e punti d'incontro (con la mappa), chi sale a ogni fermata, i telefoni e le indicazioni che i clienti hanno scritto nelle note sulle fermate. Tocca chi sale e chi risale al rientro, e qui nell'Imbarco lo vedi subito. Non vede soldi né note d'ufficio e non può cambiare le prenotazioni.</p>
+      <p class="note">Si apre da ${esc(dayWords(r.preview_from || r.valid_from))} per guardare percorso e fermate; le spunte si fanno ${esc(dayWords(r.valid_from))} e il giorno dopo. Mandalo solo all'autista di questo bus.</p>
+      ${noTimes ? `<p class="note warn-n">Le fermate di questa gita non hanno gli orari: aggiungili in «Modifica viaggio e fermate» e l'autista li vede subito.</p>` : ''}
       <label class="field">Link<input id="autLink" readonly value="${esc(link)}" onfocus="this.select()"></label>
       <div class="row2"><a class="btn wa" href="https://wa.me/?text=${encodeURIComponent(text)}" target="_blank" rel="noopener">${ic('chat')} WhatsApp</a><button class="btn ghost" data-act="autCopy">Copia il link</button></div>
-      ${open ? `<a class="btn ghost" href="${esc(link)}" target="_blank" rel="noopener">Apri la pagina dell'autista</a>` : `<p class="muted small">Prima del giorno della gita la pagina dice «Non ancora»: è normale.</p>`}`, { title: "Link per l'autista" + bus });
+      ${open ? `<a class="btn ghost" href="${esc(link)}" target="_blank" rel="noopener">Apri la pagina dell'autista</a>` : `<p class="muted small">Prima di ${esc(dayWords(r.preview_from || r.valid_from))} la pagina dice «Non ancora»: è normale.</p>`}`, { title: "Link per l'autista" + bus });
   } catch (e) { toast(e.message, true); }
   el.disabled = false; el.innerHTML = label;
 }
