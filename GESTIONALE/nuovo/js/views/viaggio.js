@@ -6,7 +6,7 @@ import { esc, eur, num, fold, dateLong, hhmm, plural, waNumber, telHref, whenIt,
 import { ic, empty, sheet } from '../ui.js';
 import { swoosh, routeLine, firstTime, stateOf, busTabs, scene, photoUrl, photoTag } from '../components.js';
 import { reminderText, waHref, needsReminder, promemoriaText, arrivoText, logSent, sentFor } from '../messaggi.js';
-import { stopIndex, onBoard, backOf, myName, isRefund, signed } from '../data.js';
+import { stopIndex, onBoard, backOf, myName, isRefund, signed, extraOf } from '../data.js';
 import { titleCase, dateShort, today } from '../util.js';
 import { patch, post, del, get, auth, fn } from '../api.js';
 import { openReceipt, openConfirmation } from '../pdf.js';
@@ -209,21 +209,26 @@ function imbarco(t) {
       </section>`; }).join('') || empty('Ancora nessun passeggero.')}`;
 }
 /* LINK PER L'AUTISTA: la lista di questo bus su una pagina senza password, valida il giorno della gita e quello dopo */
-/* BIGLIETTO SUL TELEFONO: un link per il cliente con gita, fermata, orario, posti e quanto resta da pagare (sempre aggiornati) */
-async function bigliettoSheet(b, el) {
-  const label = el.innerHTML; el.disabled = true; el.textContent = 'Preparo il biglietto…';
-  try {
-    const r = await fn('dg106-biglietto', { action: 'link', bookingId: b.id });
-    if (!r || !r.success || !r.token) throw new Error((r && r.error) || 'Biglietto non pronto: riprova.');
-    const t = tripById(b.viaggio_id), link = new URL('../../biglietto/', location.href).href + '#' + r.token;
-    const text = `Ciao ${firstName(b)}! Ecco il tuo biglietto per «${tripName(t)}» di ${dayWords(t.data_partenza)} 🚌\nDentro trovi fermata, orario, posti${residuo(b) > 0 ? ' e quanto resta da pagare' : ''}:\n${link}\n${myName() ? myName() + ', ' : ''}DELGROSSO Viaggi`;
-    const wa = waHref(b.telefono, text);
-    sheet(`<p>Il cliente apre il suo biglietto dal telefono, senza password: gita, data, fermata con orario e punto d'incontro, posti${residuo(b) > 0 ? ' e quanto resta da pagare' : ''}. Se cambi qualcosa nella prenotazione, il biglietto si aggiorna da solo.</p>
-      <label class="field">Link<input id="autLink" readonly value="${esc(link)}" onfocus="this.select()"></label>
-      <div class="row2">${wa ? `<a class="btn wa" href="${esc(wa)}" target="_blank" rel="noopener">${ic('chat')} Manda a ${esc(firstName(b))}</a>` : ''}<button class="btn ghost" data-act="autCopy">Copia il link</button></div>
-      <a class="btn ghost" href="${esc(link)}" target="_blank" rel="noopener">Guarda il biglietto</a>`, { title: 'Biglietto di ' + nameOf(b) });
-  } catch (e) { toast(e.message, true); }
-  el.disabled = false; el.innerHTML = label;
+/* BIGLIETTO: lo vedi solo tu, qui nel gestionale. Gita, fermata con orario e punto preciso, posti, bus e pagamento */
+function bigliettoSheet(b) {
+  const t = tripById(b.viaggio_id); if (!t) return;
+  const st = stopsOf(t), i = stopIndex(b, t), s = i >= 0 ? st[i] : null, f = fleetOf(t), seats = seatsOf(b);
+  const ora = s && hhmm(s.orario) ? hhmm(s.orario) : i === 0 ? hhmm(t.ora_partenza) : '';
+  const punto = s ? (s.luogo || extraOf(b.fermata_partenza, s.nome, st.map(x => x.nome))) : '';
+  const nice = x => x === x.toUpperCase() ? titleCase(x) : x;
+  const res = residuo(b);
+  sheet(`<article class="tk">
+      <div class="tk-head"><small>${esc(nameOf(b))}</small><h3>${esc(tripName(t))}</h3><p>${esc(dateLong(t.data_partenza))}</p></div>
+      <div class="tk-cut" aria-hidden="true"><i></i><i></i></div>
+      <div class="tk-grid">
+        <div class="tk-f wide"><small>Sale a</small><b>${esc(s ? s.nome : (b.fermata_partenza || 'Fermata non indicata'))}</b>${punto ? `<span>${esc(nice(punto))}</span>` : ''}</div>
+        <div class="tk-f"><small>Orario</small>${ora ? `<b class="tk-big">${esc(ora)}</b>` : `<b>Da decidere</b><span>${hhmm(t.ora_partenza) ? 'partenza da ' + esc(st[0] ? st[0].nome : 'la prima fermata') + ' alle ' + esc(hhmm(t.ora_partenza)) : ''}</span>`}</div>
+        <div class="tk-f"><small>${num(b.posti) === 1 ? 'Posto' : 'Posti'}</small>${seats.length ? `<b class="tk-seats">${esc(seats.join(' · '))}</b>` : '<b>Da assegnare</b>'}<span>${plural(num(b.posti), 'persona', 'persone')}</span></div>
+        <div class="tk-f wide"><small>Bus</small><b>${busGroup(t).length > 1 ? 'Bus ' + busNo(t) + ', ' : ''}${esc(f ? titleCase(f.titolo || [f.marca, f.modello].filter(Boolean).join(' ')) : busName(t) || 'da assegnare')}</b>${f && f.targa ? `<span>Targa ${esc(f.targa)}</span>` : ''}</div>
+      </div>
+      <div class="tk-pay ${res > 0 ? 'due' : 'ok'}"><div><small>${res > 0 ? 'Resta da pagare' : 'Pagamento'}</small><b>${res > 0 ? eur(res) : 'Tutto pagato'}</b></div><div><small>totale ${eur(b.totale)}</small><small>pagati ${eur(b.pagato)}</small></div></div>
+    </article>
+    <p class="muted small tk-note">Lo vedi solo tu, qui nel gestionale: non c'è nessun link per il cliente.</p>`, { title: 'Biglietto' });
 }
 async function autistaSheet(t, el) {
   if (!t) return;
@@ -308,7 +313,7 @@ function bookingSheet(id) {
     <details class="wa-preview"><summary>Vedi il messaggio</summary><p>${esc(reminderText(b)).replace(/\n/g, '<br>')}</p></details>` : ''}
     ${residuo(b) > 0 && !b.riserva_aziendale ? `<button class="btn primary wide-btn" data-act="incassa" data-id="${b.id}">${ic('money')} Registra un pagamento (deve ${eur(residuo(b))})</button>` : ''}
     <section class="bk-pays"><h3>Pagamenti e ricevute</h3><div id="bkPays"><p class="muted">Carico i pagamenti</p></div></section>
-    <div class="row2 tight"><button class="btn ghost" data-act="biglietto" data-id="${b.id}">${ic('phone')} Biglietto sul telefono</button><button class="btn ghost" data-act="conferma" data-id="${b.id}">${ic('doc')} Conferma in PDF</button></div>
+    <div class="row2 tight"><button class="btn ghost" data-act="biglietto" data-id="${b.id}">${ic('seat')} Biglietto</button><button class="btn ghost" data-act="conferma" data-id="${b.id}">${ic('doc')} Conferma in PDF</button></div>
     ${t && !isClosed(t) && !b.riserva_aziendale ? manageButtons(b) : ''}
   </div>`, { title: nameOf(b) });
   loadPays(b);
@@ -403,7 +408,7 @@ export const actions = {
   daMsg() { messageSheet(V.id); },
   listaPdf() { const t = tripById(V.id); sharePdf('Lista passeggeri', async () => { const r = await fn('dg67-booking-pdf', { action: 'passengers', tripId: t.id }); if (!r || !r.success || !r.signedUrl) throw new Error((r && r.error) || 'Lista non pronta: riprova.'); return { url: r.signedUrl, name: r.filename || 'Lista_passeggeri', who: '', tel: '', text: `Lista passeggeri «${tripName(t)}» ${dateShort(t.data_partenza)}${busGroup(t).length > 1 ? ', bus ' + busNo(t) : ''}.` }; }); },
   autista(el) { autistaSheet(tripById(V.id), el); },
-  biglietto(el) { const b = S.bookings.find(x => x.id === el.dataset.id); if (b) bigliettoSheet(b, el); },
+  biglietto(el) { const b = S.bookings.find(x => x.id === el.dataset.id); if (b) bigliettoSheet(b); },
   autCopy() { const i = document.getElementById('autLink'); if (!i) return; i.select(); (navigator.clipboard ? navigator.clipboard.writeText(i.value) : Promise.reject()).then(() => toast('Link copiato'), () => { try { document.execCommand('copy'); toast('Link copiato'); } catch { toast('Tieni premuto sul link per copiarlo', true); } }); },
   checkin(el, ctx) { toggleCheckin(el.dataset.id, ctx); },
   rientro(el, ctx) { toggleBack(el.dataset.id, ctx); },

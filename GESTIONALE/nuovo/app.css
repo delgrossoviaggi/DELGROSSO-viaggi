@@ -1066,3 +1066,28 @@ button.cell{border:0;padding:0}
 .link-btn{border:0;background:none;padding:0;color:var(--blu);font:inherit;font-weight:700;cursor:pointer;text-decoration:underline;text-underline-offset:2px;margin-right:6px}
 .avvisa .avvisa-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}
 .avvisa .avvisa-row select{flex:1 1 200px}
+
+/* ---------- biglietto (solo nel gestionale) ---------- */
+.tk{background:var(--bianco);border:1px solid var(--linea);border-radius:20px;overflow:hidden;box-shadow:0 8px 24px rgba(11,27,63,.08)}
+.tk-head{padding:18px 20px 12px;background:var(--blu-notte);color:#fff}
+.tk-head small{color:#B9C8E4;font-weight:650;font-size:13.5px}
+.tk-head h3{margin:2px 0;font-size:26px;font-weight:850;font-style:italic;font-variation-settings:"wdth" 112;line-height:1.08;color:#fff}
+.tk-head p{margin:0;color:var(--ambra);font-weight:700}
+.tk-cut{position:relative;height:20px}
+.tk-cut::before{content:"";position:absolute;left:20px;right:20px;top:50%;border-top:2px dashed var(--linea)}
+.tk-cut i{position:absolute;top:0;width:20px;height:20px;border-radius:50%;background:var(--carta);border:1px solid var(--linea)}
+.tk-cut i:first-child{left:-11px}.tk-cut i:last-child{right:-11px}
+.tk-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px 12px;padding:10px 20px 16px}
+.tk-f small{display:block;color:var(--grigio);font-weight:650;font-size:12.5px}
+.tk-f b{display:block;font-size:18px;font-weight:800;line-height:1.2}
+.tk-f span{display:block;color:var(--grigio);font-size:13.5px;margin-top:2px}
+.tk-f.wide{grid-column:1/-1}
+.tk-big{font-size:36px!important;font-style:italic;font-variation-settings:"wdth" 115;color:var(--blu)}
+.tk-seats{font-size:22px!important;font-style:italic;color:var(--blu)}
+.tk-pay{margin:0 20px 18px;border-radius:12px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.tk-pay.due{background:var(--ambra-bg);color:var(--ambra-testo)}
+.tk-pay.ok{background:var(--verde-bg);color:var(--verde)}
+.tk-pay b{font-size:20px;font-weight:850;font-style:italic}
+.tk-pay small{display:block;font-size:13px;font-weight:600}
+.tk-pay div:last-child{text-align:right}
+.tk-note{text-align:center;margin-top:10px}
