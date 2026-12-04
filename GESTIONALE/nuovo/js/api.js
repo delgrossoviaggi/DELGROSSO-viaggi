@@ -9,7 +9,7 @@ const STORE = 'dg-nuovo-session';
 
 let session = null;
 let refreshing = null;
-export const auth = { me: null, operators: [], onExpired: () => {} };
+export const auth = { me: null, operators: [], all: [], onExpired: () => {} };
 
 function save(s) {
   session = { ...s, expires_at: s.expires_at || Math.floor(Date.now() / 1000) + num(s.expires_in || 3600) };
@@ -121,5 +121,6 @@ export async function authorize() {
   const uid = session.user && session.user.id;
   auth.me = (rows || []).find(o => o.user_id === uid && o.attivo === true) || null;
   if (!auth.me) throw new Error('Operatore non attivo.');
+  auth.all = rows || [];
   auth.operators = (rows || []).filter(o => o.attivo === true);
 }

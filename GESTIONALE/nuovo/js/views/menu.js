@@ -38,26 +38,26 @@ const GROUPS = [
     ['Preventivi', 'doc', '#/altro?tab=preventivi', 'Preventivi']
   ]],
   ['soldi', 'Soldi e contabilità', [
-    ['Contabilità Nicola', 'money', 'web:dg34-nicola', ''],
+    ['Contabilità Nicola', 'money', '#/contabilita?chi=nicola', 'Movimenti, saldo, PDF e CSV'],
     ['Il mio credito · Compenso Nicola', 'money', '#/soldi?tab=compensi', 'Soldi, Compensi'],
-    ['Contabilità Raffaele', 'money', 'web:dg34-raffaele', ''],
+    ['Contabilità Raffaele', 'money', '#/contabilita?chi=raffaele', 'Movimenti, saldo, PDF e CSV'],
     ['Registra pagamento', 'plus', '#/prenotazioni?f=dapagare', 'Prenotazioni da incassare, poi Incassa'],
     ['Economia', 'money', '#/soldi?tab=anno', 'Soldi, Contabilità'],
     ['Quote Nicola / Raffaele', 'swap', '#/soldi?tab=quote', 'Soldi, Quote']
   ]],
   ['messaggi', 'Messaggi e notifiche', [
     ['Notifiche prenotazioni', 'clock', '#/prenotazioni?f=nuove', 'Prenotazioni, le ultime arrivate'],
-    ['Numeri WhatsApp gruppi', 'chat', 'web:rubrica-wa', ''],
-    ['WhatsApp Business', 'chat', 'web:whatsapp', ''],
-    ['Notifiche', 'alert', 'web:suite:notifiche', ''],
+    ['Numeri WhatsApp gruppi', 'chat', '#/whatsapp?sez=numeri', 'Scegli la gita: copia i numeri o scarica i contatti'],
+    ['WhatsApp Business', 'chat', '#/whatsapp', 'Numero ufficiale, gruppi e link d’invito'],
+    ['Notifiche', 'alert', '#/notifiche', 'Nuove prenotazioni, preventivi e avvisi'],
     ['Assistente AI', 'chat', 'web:assistente', '']
   ]],
   ['documenti', 'Documenti, agenda e report', [
-    ['Agenda completa', 'today', 'web:suite:agenda', ''],
+    ['Agenda completa', 'today', '#/agenda?tutto=1', 'Tutto, anche le cose già fatte'],
     ['Ricevute e documenti', 'doc', '#/pagamenti', 'Pagamenti, tocca Ricevuta'],
     ['Documenti', 'doc', 'web:documenti', ''],
     ['Controllo', 'check', 'web:statistiche', ''],
-    ['Agenda', 'today', 'web:agenda', ''],
+    ['Agenda', 'today', '#/agenda', 'Viaggi, noleggi, scadenze e attività'],
     ['Backup e esportazione', 'down', 'web:backup', '']
   ]],
   ['mezzi', 'Mezzi', [
