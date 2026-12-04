@@ -84,7 +84,7 @@ const KW=/\b(sal(e|go|gono|iamo|ite|ira|iranno|ire)|part(o|ono|iamo|ite|ira|iran
 const norm=(x)=>T(x).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\bg\.?\s*co\b/g,"garganico").replace(/[^a-z ]/g," ").replace(/\s+/g," ").trim();
 export function noteFlagsFrom(bookings,stopNames,given){
  const out=new Map(),ids=new Set(bookings.map(b=>b.id));
- if(Array.isArray(given)){for(const f of given.slice(0,400)){if(!f||!ids.has(T(f.id)))continue;const note=T(f.note).slice(0,400);if(!note)continue;out.set(T(f.id),{level:T(f.level)==="alert"?"alert":"info",title:T(f.title).replace(/[\u2018\u2019]/g,"'").slice(0,220),note:note.replace(/[\u2018\u2019]/g,"'")})}return out}
+ if(Array.isArray(given)){for(const f of given.slice(0,400)){if(!f||!ids.has(T(f.id)))continue;const note=T(f.note).slice(0,400);if(!note)continue;const split=Array.isArray(f.split)?f.split.slice(0,6).map((x)=>({stop:T(x&&x.stop).slice(0,60),n:N(x&&x.n)>0&&N(x&&x.n)<100?Math.round(N(x.n)):0})).filter((x)=>x.stop):[];out.set(T(f.id),{level:T(f.level)==="alert"?"alert":"info",title:T(f.title).replace(/[\u2018\u2019]/g,"'").slice(0,220),note:note.replace(/[\u2018\u2019]/g,"'"),split,qui:split.length&&N(f.qui)>=0&&f.qui!==null&&f.qui!==undefined?Math.round(N(f.qui)):null})}return out}
  const parts=[...new Set(stopNames.flatMap(n=>T(n).split(/\s*(?:&|\/|,|\+|\||-|\be\b)\s*/i)).map(norm).filter(p=>p.length>=4))];
  for(const b of bookings){const note=T(b.note);if(!note||b.riserva_aziendale||/^\[/.test(note))continue;const n=" "+norm(note)+" ";
   const hit=parts.some(p=>n.includes(" "+p+" "));if(!KW.test(note)&&!(KW_WEAK.test(note)&&(hit||BUSW.test(note)))&&!(hit&&note.length<=60))continue;
@@ -98,6 +98,10 @@ export async function passengersPdf(v,bookings,seats,bus,flags=new Map()){
  const byB={};for(const s of seats||[])(byB[s.prenotazione_id]=byB[s.prenotazione_id]||[]).push(s);
  // stessa fermata scritta in modi diversi («San Nicandro G.co» e «SAN NICANDRO GARGANICO») = un gruppo solo
  const groups={},label={};for(const b of bookings.slice().sort((a,c)=>clean(a.cliente_nome||a.cliente).localeCompare(clean(c.cliente_nome||c.cliente),"it"))){const k=norm(b.fermata_partenza)||"~";if(!label[k])label[k]=clean(b.fermata_partenza).toUpperCase().replace(/\bG\.?\s*CO\b/,"GARGANICO")||"Fermata non indicata";const f=label[k];(groups[f]=groups[f]||[]).push(b)}
+ // chi si divide tra piu' fermate («2 salgono a San Severo»): lo stesso nome compare anche alla fermata scritta nella nota, con quante persone salgono li'
+ for(const b of bookings){const fl=flags.get(b.id);if(!fl||!fl.split||!fl.split.length)continue;
+  for(const x of fl.split){const k=norm(x.stop);let f=Object.keys(label).find(q=>q!=="~"&&(q.includes(k)||k.includes(q)));const lab=f?label[f]:clean(x.stop).toUpperCase().replace(/\bG\.?\s*CO\b/,"GARGANICO");if(!f){label[k]=lab}
+   (groups[lab]=groups[lab]||[]).push({...b,_extra:{n:x.n,from:clean(b.fermata_partenza)||"?",tot:N(b.posti)}})}}
  const pax=bookings.reduce((a,b)=>a+N(b.posti),0),due=bookings.reduce((a,b)=>a+Math.max(0,N(b.totale)-N(b.pagato)),0);
  const cols=[["Nome",42,165],["Telefono",210,92],["Pers.",305,34],["Posti",342,120],["Da incassare",0,0],["Salito",0,0]];
  let page=doc.addPage([595.28,841.89]),W=page.getWidth();
@@ -119,18 +123,21 @@ export async function passengersPdf(v,bookings,seats,bus,flags=new Map()){
  head();
  for(const [stop,list] of Object.entries(groups)){
   if(y<130)await newPage();
-  const n=list.reduce((a,b)=>a+N(b.posti),0);
+  const quanti=b=>{if(b._extra)return b._extra.n||0;const fl=flags.get(b.id);return fl&&fl.split&&fl.split.length&&fl.qui!==null?fl.qui:N(b.posti)};
+  const n=list.reduce((a,b)=>a+quanti(b),0);
   page.drawText(stop.toUpperCase()+"  ("+n+")",{x:42,y,size:9,font:bold,color:NAVY});y-=6;page.drawRectangle({x:42,y,width:40,height:2,color:GOLD});y-=14;
   for(const b of list){
-   const fl=flags.get(b.id),ftxt=fl?wrap(fl.level==="alert"?bold:reg,7.8,(fl.level==="alert"?"DA CONTROLLARE - nota: ":"Nota fermata: ")+fl.note,W-140).slice(0,3):[];
-   const s=seatList(byB[b.id],b),sl=wrap(reg,8.6,(s||"-").replace(/,\s*/g,", "),68),nl=wrap(bold,8.8,b.cliente_nome||b.cliente||"Cliente",160),h0=Math.max(sl.length,nl.length)*11,h=h0+8+ftxt.length*10+(ftxt.length?2:0);
+   const fl=flags.get(b.id),ex=b._extra,sp=!ex&&fl&&fl.split&&fl.split.length?fl.split:null;
+   const pre=ex?"DALLA NOTA: "+(ex.n?(ex.n===1?"1 persona sale qui":ex.n+" persone salgono qui"):"una parte del gruppo sale qui")+" (prenotato a "+ex.from+", "+ex.tot+" in tutto) - ":sp?"Qui ne salgono "+(fl.qui??"?")+", "+sp.map((x)=>(x.n||"altri")+" a "+clean(x.stop)).join(", ")+" - ":"";
+   const ftxt=fl?wrap(fl.level==="alert"||ex?bold:reg,7.8,pre+(ex?"nota: ":fl.level==="alert"?"DA CONTROLLARE - nota: ":"Nota fermata: ")+fl.note,W-140).slice(0,4):[];
+   const s=seatList(byB[b.id],b),sl=wrap(reg,8.6,(s||"-").replace(/,\s*/g,", "),68),nl=wrap(bold,8.8,b.cliente_nome||b.cliente||"Cliente",160),h0=Math.max(ex?1:sl.length,nl.length)*11,h=h0+8+ftxt.length*10+(ftxt.length?2:0);
    if(y-h<80)await newPage();
-   ftxt.forEach((l,i)=>page.drawText(l,{x:58,y:y-h0-1-i*10,size:7.8,font:fl.level==="alert"?bold:reg,color:fl.level==="alert"?ORANGE:AMBER}));
+   ftxt.forEach((l,i)=>page.drawText(l,{x:58,y:y-h0-1-i*10,size:7.8,font:fl.level==="alert"||ex?bold:reg,color:fl.level==="alert"||ex?ORANGE:AMBER}));
    nl.forEach((l,i)=>page.drawText(l,{x:46,y:y-i*11,size:8.8,font:bold,color:INK}));
    page.drawText(clean(b.telefono)||"-",{x:214,y,size:8.6,font:reg,color:INK});
-   page.drawText(String(N(b.posti)),{x:309,y,size:8.6,font:reg,color:INK});
-   sl.forEach((l,i)=>page.drawText(l,{x:346,y:y-i*11,size:8.6,font:reg,color:INK}));
-   const r=Math.max(0,N(b.totale)-N(b.pagato)),t=r>0?euro(r):"Saldato";page.drawText(t,{x:W-128-bold.widthOfTextAtSize(t,8.6),y,size:8.6,font:bold,color:r>0?ORANGE:GREEN});
+   page.drawText(ex?(ex.n?String(ex.n):"?"):sp?(fl.qui??"?")+" di "+N(b.posti):String(N(b.posti)),{x:309,y,size:8.6,font:ex||sp?bold:reg,color:ex?ORANGE:INK});
+   if(!ex)sl.forEach((l,i)=>page.drawText(l,{x:346,y:y-i*11,size:8.6,font:reg,color:INK}));
+   if(!ex){const r=Math.max(0,N(b.totale)-N(b.pagato)),t=r>0?euro(r):"Saldato";page.drawText(t,{x:W-128-bold.widthOfTextAtSize(t,8.6),y,size:8.6,font:bold,color:r>0?ORANGE:GREEN})}
    page.drawRectangle({x:W-74,y:y-3,width:11,height:11,borderColor:MUTED,borderWidth:.8});
    y-=h;page.drawLine({start:{x:42,y:y+10},end:{x:W-42,y:y+10},thickness:.4,color:LINE});
   }

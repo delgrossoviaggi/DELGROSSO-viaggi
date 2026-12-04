@@ -101,6 +101,10 @@ main{padding:6px 12px calc(30px + env(safe-area-inset-bottom));max-width:720px;m
 .who .nt.red{color:var(--rosso);background:var(--rosso-bg)}
 .who .nt svg{flex:0 0 16px;width:16px;height:16px;margin-top:1px}
 .who .at{color:var(--verde);font-weight:650}
+.who .split{color:var(--notte);font-weight:650;background:#EEF3FB;border-radius:8px;padding:4px 8px;margin-top:4px;display:inline-block}
+.who .split b{display:inline;font-size:inherit;color:var(--blu)}
+.row.x{border-style:dashed;border-color:#C9A65B;background:#FFFCF5}
+.row.x.on{border-style:solid;border-color:#9FD5BF;background:#F4FBF8}
 .tel{display:grid;place-items:center;width:58px;border-left:1px solid var(--linea);color:var(--blu);text-decoration:none}
 .tel svg{width:24px;height:24px}
 .row.busy .tick{opacity:.5}
@@ -180,6 +184,17 @@ function stopOf(p, ss) {
   ss.forEach((x, i) => { const s = norm(x.nome); if (!s) return; const q = f.indexOf(s) >= 0 ? f.indexOf(s) : s.includes(f) ? 0 : -1; if (q >= 0 && q < at) { at = q; best = i; } });
   return best;
 }
+/* chi si divide tra più fermate («2 salgono a San Severo»): quanti alla fermata prenotata e quanti alle altre */
+function splitP(p) {
+  const n = p.nota; if (!n || n.level !== 'alert' || !n.stops || !n.stops.length) return { qui: p.posti, away: [] };
+  const c = n.counts || {}, away = n.stops.map(i => ({ i, n: +c[i] || 0 })), known = away.reduce((a, y) => a + y.n, 0);
+  return { qui: p.i >= 0 && c[p.i] ? +c[p.i] : Math.max(0, p.posti - known), away };
+}
+const awayText = (sp, ss) => sp.away.map(y => (y.n ? y.n + ' a ' : 'altri a ') + (ss[y.i] ? ss[y.i].nome : '?')).join(', ');
+/* le spunte di chi sale a una fermata diversa da quella prenotata restano su questo telefono */
+const LK = 'dg-autista:' + TOKEN.slice(0, 47);
+const LOC = (() => { try { return new Set(JSON.parse(localStorage.getItem(LK) || '[]')); } catch { return new Set(); } })();
+const locSave = () => { try { localStorage.setItem(LK, JSON.stringify([...LOC])); } catch {} };
 /* quello che il cliente ha aggiunto alla fermata: «San Severo - Penny Via Apricena» -> «Penny Via Apricena» */
 function extraOf(fermata, stop) {
   const f = String(fermata || '').trim(); if (!stop) return '';
@@ -193,14 +208,14 @@ function noteLine(p, ss) {
   const n = p.nota; if (!n) return p.note ? `<small class="nt">${IPIN}<span>${esc(p.note)}</span></small>` : '';
   const own = ss[p.i];
   if (n.level === 'alert' && (n.ask || n.towns.length)) return `<small class="nt red">${IWARN}<span>«${esc(n.text)}»: fermata non prevista, sale ${own ? 'a ' + esc(own.nome) + (when(own) ? ' alle ' + esc(when(own)) : '') : 'alla sua fermata prevista'}.</span></small>`;
-  if (n.level === 'alert') return `<small class="nt red">${IWARN}<span>«${esc(n.text)}»: qualcuno del gruppo sale anche a ${esc(n.stops.map(i => ss[i] && ss[i].nome).filter(Boolean).join(', '))}.</span></small>`;
+  if (n.level === 'alert') return `<small class="nt red">${IWARN}<span>«${esc(n.text)}»</span></small>`;
   return `<small class="nt">${IPIN}<span>${esc(n.text)}</span></small>`;
 }
 function alertItems(pax, ss) {
   return pax.filter(p => p.nota && p.nota.level === 'alert').map(p => {
     const n = p.nota, own = ss[p.i], where = own ? own.nome + (when(own) ? ' alle ' + when(own) : '') : (title(p.fermata) || 'la sua fermata prevista');
     const what = n.ask || n.towns.length ? `Fermata non prevista${n.towns.length ? ' (' + n.towns.join(', ') + ')' : ''}: non si fa. Sale a ${where}, come da programma.`
-      : `Prenotato a ${where}: qualcuno del gruppo sale a ${n.stops.map(i => ss[i] && ss[i].nome).filter(Boolean).join(', ')}. Conta anche lì.`;
+      : (() => { const sp = splitP(p); return `Prenotato a ${where}: ne salgono ${sp.qui} lì e ${awayText(sp, ss)}. Il nome è anche in quella fermata.`; })();
     return `<li><span class="ic">${IWARN}</span><div><b>${esc(title(p.nome))}, ${pp(p.posti)}</b><q>${esc(n.text)}</q><em>${esc(what)}</em></div></li>`;
   }).join('');
 }
@@ -212,20 +227,29 @@ function draw() {
   const d = S.data, t = d.trip, ss = route(), pre = !!d.preview;
   if (pre && S.leg !== 'percorso') S.leg = S.leg || 'percorso';
   const leg = S.leg;
-  const pax = d.pax.map(p => ({ ...p, i: stopOf(p, ss) })).sort((a, b) => a.nome.localeCompare(b.nome, 'it'));
+  const pax = d.pax.map(p => ({ ...p, i: stopOf(p, ss) })).map(p => ({ ...p, sp: splitP(p) })).sort((a, b) => a.nome.localeCompare(b.nome, 'it'));
   const isOn = p => leg === 'rientro' ? p.back : p.on;
-  const tot = pax.reduce((a, p) => a + p.posti, 0), on = pax.filter(isOn).reduce((a, p) => a + p.posti, 0);
+  const xk = (p, i) => p.id + ':' + i;
+  /* andata: chi sale a più fermate conta per la parte che sale a ogni fermata */
+  const tot = pax.reduce((a, p) => a + p.posti, 0), on = leg === 'rientro' ? pax.filter(isOn).reduce((a, p) => a + p.posti, 0)
+    : pax.reduce((a, p) => a + (p.on ? (p.sp.away.length ? p.sp.qui : p.posti) : 0) + p.sp.away.reduce((b, y) => b + (LOC.has(xk(p, y.i)) ? y.n : 0), 0), 0);
   const q = fold(S.q).trim(), shown = q ? pax.filter(p => fold(p.nome).includes(q) || p.seats.includes(q)) : pax;
   const first = ss.find(s => hhmm(s.orario)), dep = hhmm(first && first.orario) || hhmm(t.ora), noTimes = ss.length && !ss.some(s => hhmm(s.orario));
   const row = p => { const ex = leg === 'rientro' ? '' : extraOf(p.fermata, ss[p.i]);
     return `<div class="row${isOn(p) ? ' on' : ''}${S.busy.has(p.id) ? ' busy' : ''}${pre ? ' pre' : ''}${p.nota && p.nota.level === 'alert' && leg !== 'rientro' ? ' warn' : ''}">
       <button class="tg" data-id="${p.id}" aria-pressed="${isOn(p)}"${pre ? ' aria-disabled="true"' : ''}><span class="tick">${isOn(p) ? ICK : ''}</span>
-      <span class="who"><b>${esc(title(p.nome))}</b><small>${pp(p.posti)}${p.seats.length ? ', posti ' + esc(p.seats.join(' ')) : ''}${leg === 'rientro' ? '' : p.i < 0 && p.fermata ? ', ' + esc(title(p.fermata)) : ex ? ', ' + esc(ex) : ''}</small>${leg === 'rientro' ? '' : noteLine(p, ss)}${isOn(p) && (leg === 'rientro' ? p.back_at : p.at) ? `<small class="at">${leg === 'rientro' ? 'risalito' : 'salito'} alle ${esc(clock(leg === 'rientro' ? p.back_at : p.at))}</small>` : ''}</span></button>
+      <span class="who"><b>${esc(title(p.nome))}</b><small>${pp(p.posti)}${p.seats.length ? ', posti ' + esc(p.seats.join(' ')) : ''}${leg === 'rientro' ? '' : p.i < 0 && p.fermata ? ', ' + esc(title(p.fermata)) : ex ? ', ' + esc(ex) : ''}</small>${leg !== 'rientro' && p.sp.away.length ? `<small class="split">Qui salgono <b>${p.sp.qui}</b> · ${esc(awayText(p.sp, ss))}</small>` : ''}${leg === 'rientro' ? '' : noteLine(p, ss)}${isOn(p) && (leg === 'rientro' ? p.back_at : p.at) ? `<small class="at">${leg === 'rientro' ? 'risalito' : 'salito'} alle ${esc(clock(leg === 'rientro' ? p.back_at : p.at))}</small>` : ''}</span></button>
       ${tel(p.tel) ? `<a class="tel" href="${tel(p.tel)}" aria-label="Chiama ${esc(title(p.nome))}">${ITEL}</a>` : '<span></span>'}</div>`; };
-  const extras = i => pax.filter(p => p.nota && p.nota.stops && p.nota.stops.includes(i) && p.i !== i).map(p => `<div class="extra">${IPIN}<div><b>Dalla nota di ${esc(title(p.nome))} (prenotato a ${esc(ss[p.i] ? ss[p.i].nome : title(p.fermata) || '?')}, ${pp(p.posti)} in tutto)</b><q>${esc(p.nota.text)}</q></div></div>`).join('');
+  /* lo stesso nome anche alla fermata scritta nella nota, con quante persone salgono lì (spunta solo su questo telefono) */
+  const extraOn = i => pax.filter(p => p.sp.away.some(y => y.i === i));
+  const xrow = (p, i) => { const y = p.sp.away.find(z => z.i === i), k = xk(p, i), ok = LOC.has(k);
+    return `<div class="row x${ok ? ' on' : ''}${pre ? ' pre' : ''}"><button class="tg" data-x="${esc(k)}" aria-pressed="${ok}"${pre ? ' aria-disabled="true"' : ''}><span class="tick">${ok ? ICK : ''}</span>
+      <span class="who"><b>${esc(title(p.nome))}</b><small class="split">${y && y.n ? `Qui salgono <b>${y.n}</b>` : 'Qui sale <b>una parte</b>'} del gruppo</small><small>Prenotato a ${esc(ss[p.i] ? ss[p.i].nome : title(p.fermata) || '?')}, ${pp(p.posti)} in tutto${p.seats.length ? ', posti ' + esc(p.seats.join(' ')) : ''}</small><small class="nt">${IPIN}<span>Dalla nota: ${esc(p.nota.text)}</span></small></span></button>
+      ${tel(p.tel) ? `<a class="tel" href="${tel(p.tel)}" aria-label="Chiama ${esc(title(p.nome))}">${ITEL}</a>` : '<span></span>'}</div>`; };
+  const here = (p, i) => p.i === i ? (p.sp.away.length ? p.sp.qui : p.posti) : ((p.sp.away.find(y => y.i === i) || {}).n || 0);
   let body = '';
   if (leg === 'percorso') {
-    const cnt = i => pax.filter(p => p.i === i).reduce((a, p) => a + p.posti, 0), other = pax.filter(p => p.i < 0);
+    const cnt = i => pax.filter(p => p.i === i).reduce((a, p) => a + here(p, i), 0) + extraOn(i).reduce((a, p) => a + here(p, i), 0), other = pax.filter(p => p.i < 0);
     const al = alertItems(pax, ss), infos = pax.filter(p => p.nota && p.nota.level !== 'alert').length;
     body = `${pre ? `<div class="preview">${IWARN}<span>Anteprima: il giorno della gita (${esc(day(t.data))}) qui segni chi sale. Fino ad allora guarda il percorso e le fermate.</span></div>` : ''}
       <section class="card"><h2>Il percorso</h2><p>${ss.length ? `${ss.length === 1 ? '1 fermata' : ss.length + ' fermate'}, ${pp(tot)} da caricare. Si sale solo alle fermate previste.` : 'Fermate non indicate: chiedi all’ufficio.'}</p>
@@ -244,9 +268,11 @@ function draw() {
     body = `${todo.length ? `<section class="stop"><header><span class="no">${todo.reduce((a, p) => a + p.posti, 0)}</span><div><h2>Da far risalire</h2><small>Tocca il nome quando la persona è sul bus</small></div></header>${todo.map(row).join('')}</section>` : on >= tot && tot ? `<div class="allok"><span class="tick" style="background:var(--verde);border-color:var(--verde);color:#fff">${ICK}</span> Ci sono tutti: si può ripartire.</div>` : ''}
       ${done.length ? `<section class="stop"><header><span class="no" style="background:var(--verde)">✓</span><div><h2>Risaliti</h2></div></header>${done.map(row).join('')}</section>` : ''}`;
   } else if (leg === 'andata') {
-    const groups = ss.map((s, i) => ({ s, i, ps: shown.filter(p => p.i === i), ex: q ? '' : extras(i) })).filter(g => g.ps.length || g.ex);
-    const other = shown.filter(p => p.i < 0); if (other.length) groups.push({ s: { nome: 'Altre fermate', orario: '', punto: '' }, i: -1, ps: other, ex: '' });
-    body += groups.map(g => { const n = g.ps.reduce((a, p) => a + p.posti, 0), k = g.ps.filter(isOn).reduce((a, p) => a + p.posti, 0);
+    const groups = ss.map((s, i) => ({ s, i, ps: shown.filter(p => p.i === i), xs: shown.filter(p => p.sp.away.some(y => y.i === i)) })).filter(g => g.ps.length || g.xs.length);
+    const other = shown.filter(p => p.i < 0); if (other.length) groups.push({ s: { nome: 'Altre fermate', orario: '', punto: '' }, i: -1, ps: other, xs: [] });
+    body += groups.map(g => { const n = g.ps.reduce((a, p) => a + here(p, g.i), 0) + g.xs.reduce((a, p) => a + here(p, g.i), 0);
+      const k = g.ps.filter(isOn).reduce((a, p) => a + here(p, g.i), 0) + g.xs.filter(p => LOC.has(xk(p, g.i))).reduce((a, p) => a + here(p, g.i), 0);
+      g.ex = g.xs.map(p => xrow(p, g.i)).join('');
       return `<section class="stop" id="stop-${g.i}"><header><span class="no">${g.i >= 0 ? g.i + 1 : '?'}</span><div><h2>${esc(g.s.nome)}</h2><small>${when(g.s) ? '<b>ore ' + esc(when(g.s)) + '</b>' : ''}${when(g.s) && g.s.punto ? ', ' : ''}${g.s.punto ? esc(title(g.s.punto)) : ''}</small></div><span class="sc${k >= n && n ? ' ok' : ''}">${pre ? pp(n) : k + '/' + n}</span></header>${g.ps.map(row).join('')}${g.ex}</section>`; }).join('');
   }
   app.innerHTML = `<header class="top"><img src="../nuovo/img/logo-bianco.png" alt="DELGROSSO Viaggi"><small>Foglio di viaggio per l'autista</small>
@@ -289,6 +315,7 @@ async function toggle(id) {
 }
 app.addEventListener('click', e => {
   const b = e.target.closest('[data-id]'); if (b) { toggle(b.dataset.id); return; }
+  const x = e.target.closest('[data-x]'); if (x) { if (S.data && S.data.preview) { toast('Le spunte si fanno dal giorno della gita.'); return; } const k = x.dataset.x; if (LOC.has(k)) LOC.delete(k); else LOC.add(k); locSave(); draw(); return; }
   const l = e.target.closest('[data-leg]'); if (l) { S.leg = l.dataset.leg; S.q = ''; draw(); window.scrollTo(0, 0); return; }
   const s = e.target.closest('[data-stop]'); if (s) { e.preventDefault(); S.leg = 'andata'; S.q = ''; draw(); const el = document.getElementById('stop-' + s.dataset.stop); if (el) el.scrollIntoView({ block: 'start' }); return; }
   if (e.target.closest('[data-reload]')) { toast('Aggiorno…'); load(false); }

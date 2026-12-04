@@ -82,8 +82,25 @@ const MONEY = /€|\beur[oi]?\b|\bacconto|\bsald[oia]|\bquot[ae]\b|\bpag(a|at|he
 /* frasi d'ufficio («spostata da Larino», «accorpata», «riferimento Michela») non parlano di dove sale */
 const ADMIN = /\b(spostat|accorpat|trasferit|annullat|prenotazion|riferiment|mercatin|gita|viaggio|codice|DG-P)\w*/i;
 const parts = (name: string) => T(name).split(/\s*(?:&|\/|,|\+|\be\b)\s*/i).map(norm).filter(p => p.length >= 4).flatMap(p => { const w = p.split(" "); return w.length >= 3 ? [p, w.slice(0, 2).join(" ")] : [p]; });
-export type Nota = { text: string; level: "alert" | "info"; stops: number[]; towns: string[]; ask: boolean };
-export function stopNote(note: unknown, own: number, route: { nome: string }[], dest: unknown): Nota | null {
+/* quante persone salgono a ogni fermata scritta nella nota: «2 salgono a San Severo e 2 ad Apricena».
+   Per ogni fermata citata si guarda il numero scritto subito prima (in cifre o in lettere); gli orari non contano. */
+const NUMW: Record<string, number> = { uno: 1, una: 1, due: 2, tre: 3, quattro: 4, cinque: 5, sei: 6, sette: 7, otto: 8, nove: 9, dieci: 10, undici: 11, dodici: 12 };
+const normD = (x: unknown) => fold(x).replace(/\bg\.?\s*co\b/g, "garganico").replace(/(\d)[:.](\d)/g, "$1h$2").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+export function stopCounts(note: unknown, route: { nome: string }[], max: number) {
+  const n = " " + normD(note) + " ", ms: { i: number; a: number; z: number }[] = [];
+  route.forEach((s, i) => { for (const p of parts(s.nome)) { let at = n.indexOf(" " + p + " "); while (at >= 0) { ms.push({ i, a: at + 1, z: at + 1 + p.length }); at = n.indexOf(" " + p + " ", at + 1); } } });
+  ms.sort((x, y) => x.a - y.a || (y.z - y.a) - (x.z - x.a));
+  const out: Record<number, number> = {}; let prev = 0;
+  for (const m of ms) {
+    if (m.a < prev) continue;
+    const tk = [...n.slice(Math.max(prev, m.a - 70), m.a).matchAll(/\b(\d{1,2}|uno|una|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|undici|dodici)\b/g)].pop();
+    if (tk) { const v = /\d/.test(tk[1]) ? +tk[1] : NUMW[tk[1]]; if (v > 0 && v <= max && out[m.i] == null) out[m.i] = v; }
+    prev = m.z;
+  }
+  return out;
+}
+export type Nota = { text: string; level: "alert" | "info"; stops: number[]; towns: string[]; ask: boolean; counts?: Record<number, number> };
+export function stopNote(note: unknown, own: number, route: { nome: string }[], dest: unknown, max = 99): Nota | null {
   const raw = T(note); if (!raw) return null;
   const onRoute = (k: string) => route.some(s => norm(s.nome).includes(k)), d = norm(dest);
   const keep: string[] = [], hits = new Set<number>(), towns = new Set<string>(); let strong = false, ask = false;
@@ -102,7 +119,7 @@ export function stopNote(note: unknown, own: number, route: { nome: string }[], 
   }
   if (!keep.length) return null;
   const away = [...hits].filter(i => i !== own), fuori = strong && towns.size > 0;
-  return { text: keep.join(" · ").slice(0, 300), level: fuori || ask || (strong && away.length > 0) ? "alert" : "info", stops: strong ? away : [], towns: [...towns], ask };
+  return { text: keep.join(" · ").slice(0, 300), level: fuori || ask || (strong && away.length > 0) ? "alert" : "info", stops: strong ? away : [], towns: [...towns], ask, counts: hits.size ? stopCounts(keep.join(". "), route, max) : {} };
 }
 const live = (b: R) => !/annull|cancel|eliminat/i.test(T(b.stato)) && !b.riserva_aziendale;
 const onBoard = (b: R) => b.checkin_effettuato === true || T(b.checkin_stato).toUpperCase() === "PRESENTE";
@@ -164,7 +181,7 @@ Deno.serve(async req => {
       const bm = new Map(((back.data || []) as R[]).map(x => [x.prenotazione_id, x.risalito_at]));
       const st = ((stops.data || []) as R[]).filter(s => s.attiva !== false), mine = st.some(x => x.viaggio_id === t.id) ? t.id : root;
       const route = routeOf(st.filter(s => s.viaggio_id === mine), t.luogo_partenza, [t.descrizione, root !== t.id ? (parent.data as R | null)?.descrizione : ""].filter(Boolean).join(" "));
-      const pax = ((bk.data || []) as R[]).filter(live).map(b => ({ i: stopIndex(b.fermata_partenza, route), nota: stopNote(b.note, stopIndex(b.fermata_partenza, route), route, t.destinazione),
+      const pax = ((bk.data || []) as R[]).filter(live).map(b => ({ i: stopIndex(b.fermata_partenza, route), nota: stopNote(b.note, stopIndex(b.fermata_partenza, route), route, t.destinazione, N(b.posti)),
         id: b.id, nome: T(b.cliente_nome || b.cliente) || "Passeggero", tel: T(b.telefono), posti: N(b.posti),
         seats: (sm.get(b.id) || T(b.posti_selezionati).split(/[,;\s]+/).filter(x => /^\d{1,4}$/.test(x))).sort((a, c) => N(a) - N(c)),
         fermata: T(b.fermata_partenza), on: onBoard(b), at: b.checked_in_at || null, back: bm.has(b.id), back_at: bm.get(b.id) || null

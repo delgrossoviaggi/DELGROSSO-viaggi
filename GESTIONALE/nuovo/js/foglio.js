@@ -5,7 +5,7 @@
    Il PDF lo fa lo stesso generatore della versione web (logo ufficiale DELGROSSO, piantina pubblicata). */
 import { S, busGroup, stopsOf, stopIndex, normStop, nameOf, seatsOf, active, busNo, busName, tripName, myName } from './data.js';
 import { townIndex } from './paesi.js';
-import { hhmm, dateShort, dayWords } from './util.js';
+import { hhmm, dateShort, dayWords, num } from './util.js';
 import { script, pdfLib } from './legacy.js';
 import { sharePdf } from './pdf.js';
 import { normalise } from './views/piantine.js';
@@ -20,6 +20,32 @@ const parts = name => String(name || '').split(/\s*(?:&|\/|,|\+|\be\b)\s*/i).map
 let IDX = null, IDXN = -1;
 const towns = () => { if (!IDX || IDXN !== S.trips.length) { IDX = townIndex(S.trips.flatMap(t => stopsOf(t).map(s => s.nome))); IDXN = S.trips.length; } return IDX; };
 
+/* quante persone salgono a ogni fermata scritta nella nota: «2 salgono a San Severo e 2 ad Apricena» -> {San Severo: 2, Apricena: 2}.
+   Per ogni fermata citata si guarda il numero scritto subito prima (in cifre o in lettere). Gli orari («5:25») non contano. */
+const NUMW = { uno: 1, una: 1, due: 2, tre: 3, quattro: 4, cinque: 5, sei: 6, sette: 7, otto: 8, nove: 9, dieci: 10, undici: 11, dodici: 12 };
+const normD = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\bg\.?\s*co\b/g, 'garganico').replace(/(\d)[:.](\d)/g, '$1h$2').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+export function stopCounts(note, stops, max) {
+  const n = ' ' + normD(note) + ' ', ms = [];
+  stops.forEach((s, i) => { for (const p of parts(s.nome)) { let at = n.indexOf(' ' + p + ' '); while (at >= 0) { ms.push({ i, a: at + 1, z: at + 1 + p.length }); at = n.indexOf(' ' + p + ' ', at + 1); } } });
+  ms.sort((x, y) => x.a - y.a || (y.z - y.a) - (x.z - x.a));
+  const out = {}; let prev = 0;
+  for (const m of ms) {
+    if (m.a < prev) continue;
+    const toks = [...n.slice(Math.max(prev, m.a - 70), m.a).matchAll(/\b(\d{1,2}|uno|una|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|undici|dodici)\b/g)], tk = toks.pop();
+    if (tk) { const v = /\d/.test(tk[1]) ? +tk[1] : NUMW[tk[1]]; if (v > 0 && v <= max && out[m.i] == null) out[m.i] = v; }
+    prev = m.z;
+  }
+  return out;
+}
+/* come si divide il gruppo tra le fermate: quanti salgono alla fermata prenotata e quanti alle altre scritte nella nota */
+export function splitOf(b, t, x = noteInfo(b, t)) {
+  const own = stopIndex(b, t), tot = num(b.posti);
+  if (!x || x.level !== 'alert' || !x.stops.length) return { own, qui: tot, away: [] };
+  const c = x.counts || {}, away = x.stops.map(i => ({ i, n: c[i] || null })), known = away.reduce((a, y) => a + (y.n || 0), 0);
+  const qui = own >= 0 && c[own] ? c[own] : Math.max(0, tot - known);
+  return { own, qui, away };
+}
+
 /* cosa dice la nota sulla fermata. level: 'alert' = sale (anche) da un'altra parte o chiede una fermata; 'info' = indicazioni sulla sua fermata */
 export function noteInfo(b, t) {
   const note = String(b.note || '').trim(); if (!note || b.riserva_aziendale) return null;
@@ -30,8 +56,9 @@ export function noteInfo(b, t) {
   const kw = KW.test(note) || (KW_WEAK.test(note) && (hits.length > 0 || others.length > 0 || BUSW.test(note))), short = note.length <= 30 && !/\d/.test(note);
   const away = hits.filter(i => i !== own);
   /* regola DELGROSSO: si sale solo alle fermate previste. Una fermata non prevista non si fa: il cliente sale alla sua fermata prevista */
-  if ((kw || short) && others.length) return { level: 'alert', fuori: true, stops: away, towns: [...new Set(others)], note };
-  if ((kw || short) && away.length) return { level: 'alert', stops: away, towns: [], note };
+  const counts = hits.length ? stopCounts(note, stops, num(b.posti)) : {};
+  if ((kw || short) && others.length) return { level: 'alert', fuori: true, stops: away, towns: [...new Set(others)], note, counts };
+  if ((kw || short) && away.length) return { level: 'alert', stops: away, towns: [], note, counts };
   if (kw && /fermat/i.test(note) && !hits.length) return { level: 'alert', fuori: true, stops: [], towns: [], note, ask: true };
   if (hits.length || kw) return { level: 'info', stops: hits, towns: [], note };
   return null;
@@ -81,7 +108,7 @@ export async function foglioPdf(t) {
         bookings: rows, reservedBookings: res, layout, official: !!layout, layoutSource: tl || ext ? 'viaggio' : bl ? 'autobus' : null, layoutVersion: null,
         seatRows: S.seats.filter(x => x.viaggio_id === bus.id), warnings,
         stopGroups: groups.map(g => ({ name: g.s.nome, time: hhmm(g.s.orario), bookings: g.bs.map(b => byId.get(b.id)).filter(Boolean),
-          fromNotes: g.fromNotes.map(({ b }) => ({ who: `${nameOf(b)}, prenotato a ${b.fermata_partenza || '?'} (${b.posti} persone in tutto)`, note: b._nota.note })) })),
+          fromNotes: g.fromNotes.map(({ b }) => { const y = splitOf(b, bus, b._nota).away.find(z => z.i === g.i); return { who: `${nameOf(b)}: ${y && y.n ? (y.n === 1 ? '1 persona sale qui' : y.n + ' persone salgono qui') : 'una parte del gruppo sale qui'} (prenotato a ${b.fermata_partenza || '?'}, ${b.posti} persone in tutto)`, note: b._nota.note }; }) })),
         noteAlerts: alerts.map(({ b, x }) => ({ title: alertText(b, bus, x), note: x.note }))
       };
     });
