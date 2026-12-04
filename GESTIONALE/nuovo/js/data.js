@@ -175,6 +175,17 @@ export function seatOwner(t, seat) {
 
 /* fermata di una prenotazione tra quelle del viaggio («SAN NICANDRO G.co» = «San Nicandro Garganico») */
 export const normStop = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\bg\.?\s*co\b/g, 'garganico').replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
+/* quello che il cliente ha aggiunto alla fermata: «San Severo - FERMATA BAR FIAT» -> «FERMATA BAR FIAT» */
+export function extraOf(raw, stop, others = []) {
+  const k = normStop(stop); if (!k) return '';
+  const known = others.map(normStop).filter(Boolean), out = [];
+  for (const part of String(raw || '').split(/\s*[-–(),]\s*|\s+-|-\s+/).map(x => x.trim()).filter(Boolean)) {
+    const n = normStop(part);
+    if (!n || n === k || k.includes(n) || known.some(o => o === n || o.includes(n) || (n.includes(o) && n.length - o.length < 4))) continue;
+    out.push(n.startsWith(k + ' ') ? part.split(/\s+/).slice(k.split(' ').length).join(' ') : part);
+  }
+  return out.join(', ').replace(/[()]/g, '').trim();
+}
 /* a quale fermata sale il cliente: vince la fermata scritta per prima («San Severo Penny via Apricena» è San Severo) */
 export function stopIndex(b, t) {
   const f = normStop(b.fermata_partenza); if (!f) return -1;
