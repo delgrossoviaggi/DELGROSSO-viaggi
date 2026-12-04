@@ -32,26 +32,30 @@ export function skylineKey(dest) {
   return 'generico';
 }
 
-/* il bus di lato: 11 finestrini, tre assi come gli Irizar da 63 posti */
-export function coach({ pax = 0, cap = 0, w = 320, label = true } = {}) {
+/* assi del bus: i GT da 63/64 posti (Irizar FW e GS) hanno tre assi, una ruota davanti e due dietro;
+   i GT da 53/54 posti e i bus più piccoli ne hanno due */
+export const axlesFor = seats => Number(seats) >= 60 ? 3 : 2;
+
+/* il bus di lato, muso a destra: 11 finestrini, la porta davanti all'asse anteriore */
+export function coach({ pax = 0, cap = 0, w = 320, label = true, axles = axlesFor(cap) } = {}) {
   const n = 11, pct = cap ? Math.min(1, pax / cap) : 0;
   const lit = pct >= 1 ? n : pax > 0 ? Math.max(1, Math.round(pct * n)) : 0;
   const wins = Array.from({ length: n }, (_, i) => `<rect class="win${i < lit ? ' on' : ''}" x="${20 + i * 21.5}" y="19" width="17" height="23" rx="3"/>`).join('');
+  const wheels = [...(axles === 3 ? [78, 104] : [92]), 240]
+    .map(x => `<circle class="wheel" cx="${x}" cy="80" r="10"/><circle class="hub" cx="${x}" cy="80" r="4"/>`).join('');
   return `<svg class="coach" viewBox="0 0 320 96" width="${w}" role="img" aria-label="${pax} posti venduti su ${cap}">
     <path class="body" d="M8 24 Q8 10 24 10 H270 Q298 10 309 32 L314 68 Q315 80 303 80 H16 Q8 80 8 72 Z"/>
     <path class="glass" d="M275 15 Q296 15 304 34 L307 50 H281 Z"/>
     ${wins}
     <rect class="door" x="258" y="46" width="15" height="30" rx="2"/>
-    <path class="riccio" d="M84 78 C 146 72, 206 58, 256 30"/>
+    <path class="riccio" d="M120 78 C 166 72, 212 58, 256 30"/>
     ${label ? '<text class="brand" x="22" y="64">DEL GROSSO</text>' : ''}
-    <circle class="wheel" cx="58" cy="80" r="10"/><circle class="hub" cx="58" cy="80" r="4"/>
-    <circle class="wheel" cx="214" cy="80" r="10"/><circle class="hub" cx="214" cy="80" r="4"/>
-    <circle class="wheel" cx="240" cy="80" r="10"/><circle class="hub" cx="240" cy="80" r="4"/>
+    ${wheels}
   </svg>`;
 }
 
 /* la scena intera: cielo dell'ora, sole o luna, la meta, la strada, il bus */
-export function scene({ dest = '', time = '', pax = 0, cap = 0, cls = '' } = {}) {
+export function scene({ dest = '', time = '', pax = 0, cap = 0, cls = '', axles } = {}) {
   const sky = skyOf(time), key = skylineKey(dest);
   const astro = sky === 'sera' ? '<circle class="luna" cx="300" cy="30" r="11"/><circle class="luna-ombra" cx="306" cy="26" r="10"/>'
     : sky === 'alba' ? '<circle class="sole" cx="64" cy="98" r="22"/>' : '<circle class="sole" cx="306" cy="28" r="13"/>';
@@ -61,7 +65,7 @@ export function scene({ dest = '', time = '', pax = 0, cap = 0, cls = '' } = {})
       <g class="skyline" transform="translate(0 22)">${SKY[key]}</g>
       <rect class="road" x="0" y="122" width="360" height="28"/><path class="lane" d="M0 138 H360"/>
     </svg>
-    <div class="scene-bus">${coach({ pax, cap, w: 300 })}</div>
+    <div class="scene-bus">${coach({ pax, cap, w: 300, axles: axles || axlesFor(cap) })}</div>
   </div>`;
 }
 
