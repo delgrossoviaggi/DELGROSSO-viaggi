@@ -74,6 +74,13 @@ export function accontoScaduto(b) {
   return d > num(b.giorni_acconto || 2) ? d : 0;
 }
 
+/* acconto che scade oggi (0) o domani (1), con la stessa regola dei 2 giorni; -1 se non è in scadenza */
+export function accontoInScadenza(b) {
+  if (!active(b) || b.riserva_aziendale || num(b.pagato) > 0 || num(b.totale) <= 0) return -1;
+  const left = num(b.giorni_acconto || 2) - daysBetween(String(b.created_at).slice(0, 10), today());
+  return left === 0 || left === 1 ? left : -1;
+}
+
 /* ---- viaggi ---- */
 export const tripById = id => S.trips.find(t => t.id === id);
 export const bookingsOf = id => S.bookings.filter(b => b.viaggio_id === id && active(b));

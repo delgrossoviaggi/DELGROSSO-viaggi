@@ -113,14 +113,27 @@ async function evening() {
     const ok = new Set((r.data || []).filter((t) => T(t.data_partenza) >= day).map((t) => t.id));
     expired = dueRows.filter((b) => ok.has(b.viaggio_id)).length;
   }
+  /* acconti che scadono domani (stessa regola del gestionale: giorni_acconto dal giorno della prenotazione) */
+  let soon = [];
+  const sr = await sb.from("prenotazioni").select("cliente,cliente_nome,viaggio_id,stato,pagato,totale,riserva_aziendale,giorni_acconto,created_at").lte("pagato", 0).gte("created_at", new Date(Date.now() - 6 * 864e5).toISOString()).limit(1000);
+  if (sr.error) throw sr.error;
+  const daysBetween = (a, b) => Math.round((new Date(b + "T12:00:00Z").getTime() - new Date(a + "T12:00:00Z").getTime()) / 864e5);
+  const cand = (sr.data || []).filter((b) => live(b) && !b.riserva_aziendale && (Number(b.totale) || 0) > 0 && (Number(b.giorni_acconto) || 2) - daysBetween(T(b.created_at).slice(0, 10), day) === 1);
+  if (cand.length) {
+    const r = await sb.from("viaggi").select("id,data_partenza").in("id", [...new Set(cand.map((b) => b.viaggio_id))]);
+    if (r.error) throw r.error;
+    const ok = new Set((r.data || []).filter((t) => T(t.data_partenza) >= day).map((t) => t.id));
+    soon = cand.filter((b) => ok.has(b.viaggio_id)).map((b) => nice(b.cliente_nome || b.cliente || "Cliente"));
+  }
   const total = pays.reduce((a, p) => a + p.v, 0);
-  if (!books.length && !pays.length && !trips.length && !expired) return null;
+  if (!books.length && !pays.length && !trips.length && !expired && !soon.length) return null;
   return (userId) => {
     const mine = pays.filter((p) => p.u === userId).reduce((a, p) => a + p.v, 0), site = books.filter((b) => b.request_id).length;
     const lines = [
       books.length ? `Oggi ${books.length === 1 ? "1 prenotazione" : books.length + " prenotazioni"} (${books.reduce((a, b) => a + (Number(b.posti) || 0), 0)} posti)${site ? `, ${site} dal sito` : ""}.` : "Oggi nessuna prenotazione nuova.",
       pays.length ? `Incassati ${eur(total)}${Math.abs(mine) >= 0.01 ? `: tu ${eur(mine)}` : ""}.` : "",
       trips.length ? `Domani ${trips.map((t) => `${tripLabel(t)}${hh(t.ora_partenza) ? " alle " + hh(t.ora_partenza) : ""} con ${pax[t.id] || 0} persone`).join(", ")}.` : "",
+      soon.length ? `Acconto in scadenza domani: ${soon.slice(0, 3).join(", ")}${soon.length > 3 ? ` e altri ${soon.length - 3}` : ""}.` : "",
       expired ? `${expired === 1 ? "1 prenotazione" : expired + " prenotazioni"} senza acconto da più di 2 giorni.` : "",
     ].filter(Boolean);
     return JSON.stringify({ title: "Riepilogo di oggi", body: lines.join("\n"), tag: "sera-" + day, url: "/GESTIONALE/nuovo/#/oggi" });

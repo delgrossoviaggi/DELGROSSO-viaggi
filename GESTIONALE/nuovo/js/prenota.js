@@ -2,7 +2,7 @@
    dg_save_booking_v13 (prenotazione e posti), dg_generate_confirmation (codice di conferma),
    dg_register_payment (acconti e saldi, con la ricevuta), dg_whatsapp_consenso (sì alle gite su WhatsApp).
    La regola dell'acconto resta: dopo 2 giorni senza acconto i posti si svincolano. */
-import { S, tripById, tripName, stopsOf, layoutFor, seatId, seatUsable, seatOwner, tripStats, nameOf, residuo, myName, contactLine, phoneKey, busGroup, active, seatsOf } from './data.js';
+import { S, tripById, tripName, stopsOf, layoutFor, seatId, seatUsable, seatOwner, tripStats, nameOf, residuo, myName, contactLine, phoneKey, busGroup, active, seatsOf, seatsOfText } from './data.js';
 import { get, rpc } from './api.js';
 import { esc, eur, num, r2, today, uuid, phoneDigits, plural, titleCase, dayWords, fold } from './util.js';
 import { ic, sheet, closeSheet, toast } from './ui.js';
@@ -62,7 +62,32 @@ function dupHint() {
   if (!same.length) return '';
   return `<div class="nb-dup" role="status"><b>Questo numero ha già prenotato questa gita</b>${same.map(b => esc(nameOf(b)) + ', ' + plural(num(b.posti), 'posto', 'posti') + (seatsOf(b).length ? ' (n. ' + esc(seatsOf(b).join(', ')) + ')' : '')).join('<br>')}<br><small>Se vuole aggiungere persone va bene; controlla solo di non salvarla due volte.</small></div>`;
 }
-const suggestions = () => dupHint() + clientSugg();
+/* POSTI PREFERITI: dove si siede di solito un cliente abituale (dalle sue prenotazioni passate, per numero di telefono) */
+const FAV = new Map();
+function favLoad(k) {
+  FAV.set(k, { loading: true });
+  get('prenotazioni', { select: 'posti_selezionati,viaggio_id,stato', telefono: 'match.' + k.split('').join('\\D*'), order: 'created_at.desc', limit: '40' })
+    .then(rows => {
+      const c = new Map(); let n = 0;
+      for (const r of rows || []) { if (!active(r)) continue; const ss = seatsOfText(r); if (!ss.length) continue; n++; for (const x of ss) c.set(x, (c.get(x) || 0) + 1); }
+      FAV.set(k, { n, seats: [...c].filter(x => x[1] >= 2 || n === 1).sort((a, b) => b[1] - a[1] || num(a[0]) - num(b[0])).map(x => x[0]) });
+    }).catch(() => FAV.set(k, { n: 0, seats: [] }))
+    .finally(() => { const el = document.getElementById('nbSugg'); if (el && B) el.innerHTML = suggestions(); });
+}
+export function favPick() {
+  const k = phoneKey(B.tel); if (!k) return null;
+  if (!FAV.has(k)) { favLoad(k); return null; }
+  const f = FAV.get(k); if (!f || f.loading || f.n < 2 || !f.seats.length) return null;
+  const t = tripById(B.tid), free = new Set(freeSeats(t)), want = f.seats.slice(0, B.pax);
+  return { n: f.n, want, ok: want.filter(x => free.has(x)), taken: want.filter(x => !free.has(x)) };
+}
+function favHint() {
+  if (!B || !layoutFor(tripById(B.tid)).length) return '';
+  const p = favPick(); if (!p) return '';
+  const same = p.ok.length === B.pax && p.ok.every(x => B.seats.includes(x));
+  return `<div class="nb-fav">${ic('seat')}<span>Di solito si siede ${p.want.length === 1 ? 'al posto' : 'ai posti'} <b>${esc(p.want.join(', '))}</b> (${p.n} gite)${p.taken.length ? `: oggi ${p.taken.length === 1 ? 'il ' + esc(p.taken[0]) + ' è già preso' : 'i posti ' + esc(p.taken.join(', ')) + ' sono già presi'}` : ''}.</span>${same ? '<small>Scelti</small>' : p.ok.length ? `<button class="btn ghost small" data-act="nbFav">${p.ok.length === B.pax ? 'Usa questi' : 'Usa i liberi'}</button>` : ''}</div>`;
+}
+const suggestions = () => dupHint() + favHint() + clientSugg();
 function clientSugg() {
   if (!CLIENTI) return '';
   const q = fold(B.nome).trim(), d = phoneDigits(B.tel);
@@ -106,6 +131,7 @@ function drawBooking(keep) {
 }
 export const nb = {
   pick(el) { B.nome = el.dataset.n; B.tel = el.dataset.t; drawBooking(true); },
+  fav() { const p = favPick(); if (!p || !p.ok.length) return; const rest = B.seats.filter(x => !p.ok.includes(x)); B.seats = p.ok.concat(rest).slice(0, B.pax).sort((a, b) => num(a) - num(b)); drawBooking(true); },
   pax(el) { const t = tripById(B.tid), n = Math.max(1, Math.min(tripStats(t).free, B.pax + Number(el.dataset.v))); if (n === B.pax) return; B.pax = n; B.seats = autoSeats(t, n); drawBooking(true); },
   seat(el) {
     const s = el.dataset.v, i = B.seats.indexOf(s);
@@ -194,7 +220,7 @@ export const pay = {
 export { openReceipt, openConfirmation };
 /* azioni dei pannelli di prenotazione e incasso: valgono in ogni pagina */
 export const sharedActions = {
-  nbPick(el) { nb.pick(el); }, nbPax(el) { nb.pax(el); }, nbSeat(el) { nb.seat(el); }, nbAcc(el) { nb.acc(el); }, nbMet(el) { nb.met(el); },
+  nbPick(el) { nb.pick(el); }, nbFav() { nb.fav(); }, nbPax(el) { nb.pax(el); }, nbSeat(el) { nb.seat(el); }, nbAcc(el) { nb.acc(el); }, nbMet(el) { nb.met(el); },
   nbSave(el, ctx) { nb.save(el, ctx); },
   incassa(el) { paySheet(el.dataset.id); }, payAmt(el) { pay.amt(el); }, payMet(el) { pay.met(el); }, payOk(el, ctx) { pay.ok(el, ctx); },
   ricevuta(el) { openReceipt(el.dataset.id); }, conferma(el) { openConfirmation(el.dataset.id); }

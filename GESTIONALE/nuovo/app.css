@@ -1398,3 +1398,7 @@ a.ag-t:hover b{color:var(--blu)}
 .wk-src button .go{grid-row:1/3;grid-column:2;align-self:center}
 a.mg{text-decoration:none;color:inherit}
 .av-seg{margin:4px 0 2px}
+.nb-fav{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--cielo);border-radius:10px;padding:9px 12px;margin:6px 0;font-size:14.5px}
+.nb-fav>.ic{width:18px;height:18px;flex:0 0 18px;color:var(--blu)}
+.nb-fav>span{flex:1 1 200px}
+.nb-fav small{color:var(--verde);font-weight:700}

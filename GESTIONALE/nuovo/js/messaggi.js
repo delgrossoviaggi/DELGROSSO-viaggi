@@ -34,6 +34,15 @@ export function reminderText(b) {
   const st = stopTime(b, t);
   return `${head}\nTi ricordo il saldo per ${trip}: restano ${eur(res)} (totale ${eur(b.totale)}, hai già versato ${eur(paid)}).${st ? `\nPartenza da ${st}.` : ''}\nGrazie e a presto!`;
 }
+/* acconto in scadenza (oggi o domani): promemoria gentile prima che i posti si liberino */
+export function scadenzaText(b, left) {
+  const t = tripById(b.viaggio_id); if (!t) return '';
+  const who = myName() || 'DELGROSSO Viaggi', seats = seatsOf(b);
+  const d = Number(String(t.data_partenza).slice(8, 10)), mese = dateLong(t.data_partenza).toLowerCase().split(' ').slice(-1)[0];
+  const trip = `la gita «${tripName(t)}» ${d === 8 || d === 11 ? 'dell’' : 'del '}${d} ${mese}`;
+  const posti = `${num(b.posti)} ${num(b.posti) === 1 ? 'posto' : 'posti'}${seats.length ? ' (n. ' + seats.join(', ') + ')' : ''}`;
+  return `Ciao ${firstName(b)}! Sono ${who} di DELGROSSO Viaggi 🚌\nTi ricordo l'acconto per ${trip}: ${posti}, totale ${eur(b.totale)}.\nPer tenere i posti l'acconto va dato entro ${left === 0 ? 'oggi' : 'domani'}: dopo, i posti vengono liberati per chi è in attesa.\n${accontoA(b)} Grazie!`;
+}
 export function waHref(phone, text) {
   const n = waNumber(phone);
   if (!/^\d{11,15}$/.test(n)) return '';
