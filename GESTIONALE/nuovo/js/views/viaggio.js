@@ -24,7 +24,7 @@ import { rpc } from '../api.js';
 import { dayWords } from '../util.js';
 import { firstName } from '../messaggi.js';
 import { toast, closeSheet } from '../ui.js';
-import { noteInfo, alertText, foglioPdf, fuoriText } from '../foglio.js';
+import { noteInfo, alertText, foglioPdf, fuoriText, splitOf } from '../foglio.js';
 
 const V = { id: '', q: '', f: 'tutti', tab: 'passeggeri', min: 10, leg: 'andata', names: true };
 const FILTERS = [['tutti', 'Tutti'], ['dapagare', 'Devono pagare'], ['acconto', 'Con acconto'], ['pagati', 'Pagati'], ['scaduti', 'Acconto scaduto'], ['doppie', 'Stesso numero']];
@@ -199,7 +199,9 @@ function rientro(t, all) {
 }
 /* le note dei passeggeri che parlano di fermate, per la Lista in PDF: il server le stampa sotto il nome e in un riquadro «da controllare» */
 function noteFlags(t) {
-  return bookingsOf(t.id).filter(b => !b.riserva_aziendale).map(b => { const x = noteInfo(b, t); return x ? { id: b.id, level: x.level, title: x.level === 'alert' ? alertText(b, t, x) : '', note: String(x.note).slice(0, 400) } : null; }).filter(Boolean).slice(0, 300);
+  const st = stopsOf(t);
+  return bookingsOf(t.id).filter(b => !b.riserva_aziendale).map(b => { const x = noteInfo(b, t); if (!x) return null; const sp = splitOf(b, t, x);
+    return { id: b.id, level: x.level, title: x.level === 'alert' ? alertText(b, t, x) : '', note: String(x.note).slice(0, 400), qui: sp.away.length ? sp.qui : null, split: sp.away.filter(y => st[y.i]).map(y => ({ stop: st[y.i].nome, n: y.n })) }; }).filter(Boolean).slice(0, 300);
 }
 /* CSV dei passeggeri fermata per fermata, nell'ordine del percorso (come l'esportazione della versione web) */
 function imbarcoCsv(t) {
@@ -213,23 +215,28 @@ function imbarcoCsv(t) {
 function imbarco(t) {
   if (V.leg === 'rientro') return rientro(t, bookingsOf(t.id).filter(b => !b.riserva_aziendale));
   const all = bookingsOf(t.id).filter(b => !b.riserva_aziendale), stops = stopsOf(t);
-  const groups = stops.map((s, i) => ({ s, i, bs: all.filter(b => stopIndex(b, t) === i) })).filter(g => g.bs.length);
+  /* chi si divide tra più fermate («2 salgono a San Severo»): il nome compare a ogni fermata, con quante persone salgono lì */
+  const SP = new Map(all.map(b => [b.id, splitOf(b, t)]));
+  const fromNotes = i => all.filter(b => SP.get(b.id).away.some(y => y.i === i));
+  const groups = stops.map((s, i) => ({ s, i, bs: all.filter(b => stopIndex(b, t) === i) })).filter(g => g.bs.length || fromNotes(g.i).length);
   const other = all.filter(b => stopIndex(b, t) < 0);
   if (other.length) groups.push({ s: { nome: 'Altre fermate', orario: null, luogo: '' }, i: -1, bs: other });
   const tot = all.reduce((a, b) => a + num(b.posti), 0), on = all.filter(onBoard).reduce((a, b) => a + num(b.posti), 0);
-  const row = b => { const ok = onBoard(b), seats = seatsOf(b);
+  const qui = b => SP.get(b.id).away.length ? SP.get(b.id).qui : num(b.posti);
+  const row = b => { const ok = onBoard(b), seats = seatsOf(b), sp = SP.get(b.id);
     return `<button class="board-row${ok ? ' on' : ''}" data-act="checkin" data-id="${b.id}" aria-pressed="${ok}">
       <span class="tick" aria-hidden="true">${ok ? ic('check') : ''}</span>
-      <span class="br-who"><b>${esc(nameOf(b))}</b><small>${plural(num(b.posti), 'persona', 'persone')}${seats.length ? ', posti ' + esc(seats.join(' ')) : ''}</small>${ok && b.checked_in_at ? `<small class="ok">salito ${esc(whenIt(b.checked_in_at))}</small>` : ''}${(() => { const x = noteInfo(b, t); return x ? `<small class="br-note ${x.level}">${ic(x.level === 'alert' ? 'alert' : 'pin')} ${esc(x.note.length > 140 ? x.note.slice(0, 140) + '…' : x.note)}</small>` : ''; })()}</span>
+      <span class="br-who"><b>${esc(nameOf(b))}</b><small>${plural(num(b.posti), 'persona', 'persone')}${seats.length ? ', posti ' + esc(seats.join(' ')) : ''}${sp.away.length ? `: qui ne salgono ${sp.qui}, ${esc(sp.away.map(y => (y.n || 'altri') + ' a ' + (stops[y.i] ? stops[y.i].nome : '?')).join(', '))}` : ''}</small>${ok && b.checked_in_at ? `<small class="ok">salito ${esc(whenIt(b.checked_in_at))}</small>` : ''}${(() => { const x = noteInfo(b, t); return x ? `<small class="br-note ${x.level}">${ic(x.level === 'alert' ? 'alert' : 'pin')} ${esc(x.note.length > 140 ? x.note.slice(0, 140) + '…' : x.note)}</small>` : ''; })()}</span>
       ${residuo(b) > 0 ? `<span class="chip none">deve ${eur(residuo(b))}</span>` : ''}
     </button>`; };
   return `<div class="driver-acts"><button class="btn primary" data-act="autista">${ic('phone')} Link per l'autista</button><button class="btn ghost" data-act="listaPdf">${ic('doc')} Lista in PDF</button><button class="btn ghost" data-act="foglio">${ic('seat')} Piantina e fermate PDF</button><button class="btn ghost" data-act="imbCsv">${ic('down')} CSV per fermata</button></div>${(() => { const al = all.map(b => ({ b, x: noteInfo(b, t) })).filter(y => y.x && y.x.level === 'alert'); return al.length ? `<section class="banner warn-b note-alerts">${ic('alert')}<div><b>${al.length === 1 ? 'Una nota parla di fermate' : al.length + ' note parlano di fermate'}: controlla</b><ul>${al.map(y => `<li><b>${esc(alertText(y.b, t, y.x))}</b><span>«${esc(y.x.note.length > 160 ? y.x.note.slice(0, 160) + '…' : y.x.note)}»</span>${y.x.fuori && waNumber(y.b.telefono) ? `<a class="btn wa small" href="${esc(waHref(y.b.telefono, fuoriText(y.b, t)))}" target="_blank" rel="noopener">${ic('chat')} Scrivigli: sale alla fermata prevista</a>` : ''}</li>`).join('')}</ul></div></section>` : ''; })()}${legSwitch(on, tot, S.backReady ? pp(all.filter(backOf)) : null)}<div class="board-sum"><div><b>${on}</b><span>/${tot} saliti</span></div><span class="meter"><i style="--w:${tot ? Math.round(on / tot * 100) : 0}%"></i></span></div>
-    ${groups.map(g => { const n = g.bs.reduce((a, b) => a + num(b.posti), 0), k = g.bs.filter(onBoard).reduce((a, b) => a + num(b.posti), 0);
+    ${groups.map(g => { const fn = g.i >= 0 ? fromNotes(g.i) : [], nOf = b => (SP.get(b.id).away.find(y => y.i === g.i) || {}).n || 0;
+      const n = g.bs.reduce((a, b) => a + qui(b), 0) + fn.reduce((a, b) => a + nOf(b), 0), k = g.bs.filter(onBoard).reduce((a, b) => a + qui(b), 0) + fn.filter(onBoard).reduce((a, b) => a + nOf(b), 0);
       return `<section class="board-stop">
         <header><span class="stop-no">${g.i >= 0 ? g.i + 1 : '?'}</span><div><h3>${esc(g.s.nome)}</h3><small>${hhmm(g.s.orario) ? 'ore ' + esc(hhmm(g.s.orario)) : ''}${g.s.luogo ? (hhmm(g.s.orario) ? ', ' : '') + esc(g.s.luogo) : ''}</small></div><span class="stop-count ${k >= n ? 'ok' : ''}">${k}/${n}</span></header>
         ${g.i >= 0 ? `<button class="btn arrivo" data-act="arrivo" data-v="${g.i}">${ic('chat')} Siamo in arrivo a ${esc(g.s.nome)}</button>` : ''}
         ${g.bs.sort((a, b) => nameOf(a).localeCompare(nameOf(b), 'it')).map(row).join('')}
-        ${g.i >= 0 ? all.filter(b => { const x = noteInfo(b, t); return x && x.level === 'alert' && x.stops.includes(g.i); }).map(b => `<button class="board-row from-note" data-act="booking" data-id="${b.id}"><span class="tick" aria-hidden="true">${ic('alert')}</span><span class="br-who"><b>${esc(nameOf(b))}</b><small>dalla nota: prenotato a ${esc(b.fermata_partenza || '?')}, ${plural(num(b.posti), 'persona', 'persone')} in tutto</small></span></button>`).join('') : ''}
+        ${fn.map(b => { const m = nOf(b); return `<button class="board-row from-note" data-act="booking" data-id="${b.id}"><span class="tick" aria-hidden="true">${ic('alert')}</span><span class="br-who"><b>${esc(nameOf(b))}</b><small>${m ? plural(m, 'persona sale', 'persone salgono') + ' qui' : 'una parte del gruppo sale qui'} (dalla nota), prenotato a ${esc(b.fermata_partenza || '?')}, ${plural(num(b.posti), 'persona', 'persone')} in tutto</small></span></button>`; }).join('')}
       </section>`; }).join('') || empty('Ancora nessun passeggero.')}`;
 }
 /* LINK PER L'AUTISTA: la lista di questo bus su una pagina senza password, valida il giorno della gita e quello dopo */
@@ -261,13 +268,15 @@ async function autistaSheet(t, el) {
     const r = await fn('dg105-autista', { action: 'link', tripId: t.id });
     if (!r || !r.success || !r.token) throw new Error((r && r.error) || 'Link non pronto: riprova.');
     const link = new URL('../autista/', location.href).href + '#' + r.token, bus = busGroup(t).length > 1 ? ' (bus ' + busNo(t) + ')' : '';
-    const text = `Ciao! Ecco la lista passeggeri per la gita «${tripName(t)}» di ${dayWords(t.data_partenza)}${bus}.\nTocca il nome di chi sale: in ufficio lo vediamo subito. Al rientro c'è la lista per l'appello.\n${link}`;
-    const open = today() >= r.valid_from;
-    sheet(`<p>L'autista apre la lista dei passeggeri di questo bus <b>senza password</b>: nomi, telefoni, posti e fermate. Tocca chi sale e chi risale al rientro, e qui nell'Imbarco lo vedi subito. Non vede soldi e non può cambiare le prenotazioni.</p>
-      <p class="note">Il link funziona solo ${esc(dayWords(r.valid_from))} e il giorno dopo. Mandalo solo all'autista di questo bus.</p>
+    const text = `Ciao! Ecco il foglio di viaggio per la gita «${tripName(t)}» di ${dayWords(t.data_partenza)}${bus}: percorso con fermate e orari, chi sale a ogni fermata e le note dei clienti.\nIl giorno della gita tocca il nome di chi sale: in ufficio lo vediamo subito. Al rientro c'è la lista per l'appello.\n${link}`;
+    const open = today() >= (r.preview_from || r.valid_from);
+    const noTimes = !stopsOf(t).some(s => hhmm(s.orario)) && !/\d{1,2}[:.]\d{2}/.test(String(t.descrizione || ''));
+    sheet(`<p>L'autista apre il <b>foglio di viaggio</b> di questo bus senza password, al posto del cartaceo: il percorso con fermate, orari e punti d'incontro (con la mappa), chi sale a ogni fermata, i telefoni e le indicazioni che i clienti hanno scritto nelle note sulle fermate. Tocca chi sale e chi risale al rientro, e qui nell'Imbarco lo vedi subito. Non vede soldi né note d'ufficio e non può cambiare le prenotazioni.</p>
+      <p class="note">Si apre da ${esc(dayWords(r.preview_from || r.valid_from))} per guardare percorso e fermate; le spunte si fanno ${esc(dayWords(r.valid_from))} e il giorno dopo. Mandalo solo all'autista di questo bus.</p>
+      ${noTimes ? `<p class="note warn-n">Le fermate di questa gita non hanno gli orari: aggiungili in «Modifica viaggio e fermate» e l'autista li vede subito.</p>` : ''}
       <label class="field">Link<input id="autLink" readonly value="${esc(link)}" onfocus="this.select()"></label>
       <div class="row2"><a class="btn wa" href="https://wa.me/?text=${encodeURIComponent(text)}" target="_blank" rel="noopener">${ic('chat')} WhatsApp</a><button class="btn ghost" data-act="autCopy">Copia il link</button></div>
-      ${open ? `<a class="btn ghost" href="${esc(link)}" target="_blank" rel="noopener">Apri la pagina dell'autista</a>` : `<p class="muted small">Prima del giorno della gita la pagina dice «Non ancora»: è normale.</p>`}`, { title: "Link per l'autista" + bus });
+      ${open ? `<a class="btn ghost" href="${esc(link)}" target="_blank" rel="noopener">Apri la pagina dell'autista</a>` : `<p class="muted small">Prima di ${esc(dayWords(r.preview_from || r.valid_from))} la pagina dice «Non ancora»: è normale.</p>`}`, { title: "Link per l'autista" + bus });
   } catch (e) { toast(e.message, true); }
   el.disabled = false; el.innerHTML = label;
 }
