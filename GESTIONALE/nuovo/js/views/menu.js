@@ -68,6 +68,7 @@ const GROUPS = [
     ['Centro Pro', 'grid', '#/centropro', 'Incassi, redditività, clienti migliori e bus']
   ]],
   ['nuovo', 'In più nel gestionale nuovo', [
+    ['Volantino del mese', 'doc', '#/volantino', 'Le gite del mese in un’immagine per i gruppi e lo stato WhatsApp'],
     ['Prenota da un messaggio WhatsApp', 'chat', 'fn:daMsg', 'Incolli il messaggio del cliente'],
     ['Libera i posti senza acconto', 'seat', '#/prenotazioni?f=scaduti', 'Senza acconto da più di 2 giorni'],
     ['Piantina con i nomi e fermate', 'seat', 'trip:piantina', 'Nomi sui posti, chi sale a ogni fermata e le note, in PDF'],

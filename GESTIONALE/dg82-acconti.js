@@ -16,7 +16,7 @@ const bookingPaid=b=>{
 };
 const canceled=b=>/annull|cancel|eliminat|rimbors/i.test(String(b.stato||''));
 // Referente per fermata: San Severo, Apricena, Lesina -> Raffaele; San Nicandro Garganico -> Nicola.
-function reference(b){const txt=String(b.fermata_partenza||'').toLowerCase(),n=/nicandr/i.test(txt),r=/severo|apricena|lesina/i.test(txt);return n&&!r?{name:'Nicola',phone:'3662127916'}:r&&!n?{name:'Raffaele',phone:'3205730466'}:{name:'Da assegnare',phone:'',unknown:true};}
+function reference(b){const txt=String(b.fermata_partenza||'').toLowerCase(),n=/nicandr/i.test(txt),r=/severo|foggia|apricena|lesina/i.test(txt);return n&&!r?{name:'Nicola',phone:'3662127916'}:r&&!n?{name:'Raffaele',phone:'3205730466'}:{name:'Da assegnare',phone:'',unknown:true};}
 function template(b,v,kind,hold){const ref=reference(b),seats=String(b.posti_selezionati||b.posti||'—');let msg='';
  if(kind==='reminder') msg=`Gentile ${b.cliente||'cliente'}, ti ricordiamo che la prenotazione DELGROSSO VIAGGI per ${v} (posti: ${seats}) è in attesa dell’acconto in contanti. Contatta subito ${ref.name} al ${ref.phone} per concordare il versamento: trascorsi 2 giorni dalla prenotazione, se i posti non sono stati bloccati con un acconto, verranno svincolati immediatamente. Grazie!`;
  else if(kind==='release')msg=`Gentile ${b.cliente||'cliente'}, non avendo ricevuto e registrato l’acconto entro il termine comunicato, la prenotazione per ${v} è stata annullata e i posti precedentemente riservati sono stati liberati. Per una nuova disponibilità contatta DELGROSSO VIAGGI: ${ref.name}, ${ref.phone}.`;

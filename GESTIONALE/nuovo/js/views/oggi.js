@@ -1,5 +1,5 @@
 /* OGGI: la prossima partenza come un biglietto, le corse in programma, le cose da fare. */
-import { S, tripGroups, groupStats, tripName, isOnline, isSoldOut, hasBus, accontoScaduto, tripById, nameOf, myName, residuo, busNo, needsBus, paceWords } from '../data.js';
+import { S, tripGroups, groupStats, tripName, isOnline, isSoldOut, hasBus, accontoScaduto, tripById, nameOf, myName, residuo, busNo, needsBus, paceWords, allDoubles, doubleOk } from '../data.js';
 import { esc, eur, num, today, addDays, dateShort, plural, cap } from '../util.js';
 import { ic, empty } from '../ui.js';
 import { swoosh, rideRow, nextTicket } from '../components.js';
@@ -13,6 +13,7 @@ import { messageSheet } from '../messaggio.js';
 import { sharedActions } from '../prenota.js';
 import { svincolaActions } from '../svincola.js';
 
+const dm = x => { const m = String(x || '').match(/^\d{4}-(\d{2})-(\d{2})/); return m ? m[2] + '/' + m[1] : '?'; };
 export function render() {
   const t0 = today(), hour = Number(new Date().toLocaleTimeString('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit' }));
   const hello = hour < 13 ? 'Buongiorno' : hour < 18 ? 'Buon pomeriggio' : 'Buonasera';
@@ -61,6 +62,12 @@ export function render() {
   if (low.length) todo.push(`<section class="todo warn">
     <header><span class="badge">${ic('people')}</span><div><h3>Gite sotto il numero minimo</h3><p>Mancano iscritti nelle prossime 3 settimane: valuta un annuncio ai clienti.</p></div></header>
     <ul>${low.map(({ g, pax, min }) => item(`#/viaggio/${g.main.id}?tab=passeggeri`, tripName(g.main) + ' ' + dateShort(g.main.data_partenza), [pax + ' iscritti su un minimo di ' + min])).join('')}</ul></section>`);
+  /* stesso numero, stessa gita: può essere un doppione */
+  const dup = allDoubles(groups);
+  if (dup.length) todo.push(`<section class="todo warn">
+    <header><span class="badge">${ic('people')}</span><div><h3>${dup.length === 1 ? 'Una prenotazione doppia?' : dup.length + ' prenotazioni doppie?'}</h3><p>Stesso numero di telefono, stessa gita: se è un doppione annullane una, se ha solo aggiunto persone tocca «Va bene».</p></div></header>
+    <ul>${dup.slice(0, 6).map(d => `<li class="with-ok"><a href="#/viaggio/${d.g.main.id}?tab=passeggeri&f=doppie"><b>${esc(tripName(d.g.main) + ' ' + dateShort(d.g.main.data_partenza))}</b><span class="li-sub">${d.list.map(b => `<span>${esc(nameOf(b))}, ${plural(num(b.posti), 'posto', 'posti')}, prenotata il ${esc(dm(b.created_at))}</span>`).join('')}</span>${ic('next', 'go')}</a><button class="li-ok" data-act="dupOk" data-k="${esc(d.key)}">${ic('check')}<span>Va bene</span></button></li>`).join('')}</ul>
+    ${dup.length > 6 ? `<p class="more">e altre ${dup.length - 6}: le trovi in Menu, Controllo</p>` : ''}</section>`);
   const scad = dueSoon();
   if (scad.length) todo.push(`<section class="todo warn">
     <header><span class="badge">${ic('bus')}</span><div><h3>Scadenze dei bus</h3><p>Assicurazioni, revisioni e bolli da rinnovare entro 30 giorni.</p></div></header>
@@ -115,6 +122,7 @@ export const actions = {
   ...sharedActions,
   ...svincolaActions,
   daMsg() { messageSheet(); },
+  dupOk(el, ctx) { doubleOk(el.dataset.k); ctx.render(); },
   vista(el, ctx) { V.view = el.dataset.v; try { localStorage.setItem('dg-nuovo-vista', V.view); } catch {} ctx.render(); }
 };
 export function log(el, ctx) {

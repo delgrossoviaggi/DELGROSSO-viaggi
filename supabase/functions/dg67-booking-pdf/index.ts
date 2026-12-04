@@ -25,9 +25,9 @@ function wrap(font,size,x,max){
  }if(line)out.push(line);return out.length?out:["-"];
 }
 const seatList=(rows,b)=>{const xs=(rows||[]).map(r=>Number(r.posto)).filter(n=>n>0).sort((a,c)=>a-c);if(xs.length)return xs.join(", ");return T(b.posti_selezionati).split(/[;,\s]+/).filter(s=>/^\d+$/.test(s)).map(Number).sort((a,c)=>a-c).join(", ")};
-// Referente per fermata: San Severo, Apricena, Lesina -> Raffaele; San Nicandro Garganico -> Nicola. Altre o miste: entrambi.
+// Referente per fermata: San Severo, Foggia, Apricena, Lesina -> Raffaele; San Nicandro Garganico -> Nicola. Altre o miste: entrambi.
 const RAFFAELE={nome:"Raffaele DELGROSSO",tel:"320 573 0466"},NICOLA={nome:"Nicola",tel:"366 212 7916"};
-export function stopContacts(f){const s=T(f).toLowerCase(),n=/nicandro/.test(s),r=/severo|apricena|lesina/.test(s);return n&&!r?[NICOLA]:r&&!n?[RAFFAELE]:[RAFFAELE,NICOLA]}
+export function stopContacts(f){const s=T(f).toLowerCase(),n=/nicandro/.test(s),r=/severo|foggia|apricena|lesina/.test(s);return n&&!r?[NICOLA]:r&&!n?[RAFFAELE]:[RAFFAELE,NICOLA]}
 const tripName=v=>clean(v.titolo||v.destinazione||"Viaggio DELGROSSO");
 function footer(page,reg,bold,text){
  page.drawLine({start:{x:42,y:66},end:{x:page.getWidth()-42,y:66},thickness:.8,color:LINE});

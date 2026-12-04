@@ -2,7 +2,7 @@
    dg_save_booking_v13 (prenotazione e posti), dg_generate_confirmation (codice di conferma),
    dg_register_payment (acconti e saldi, con la ricevuta), dg_whatsapp_consenso (sì alle gite su WhatsApp).
    La regola dell'acconto resta: dopo 2 giorni senza acconto i posti si svincolano. */
-import { S, tripById, tripName, stopsOf, layoutFor, seatId, seatUsable, seatOwner, tripStats, nameOf, residuo, myName } from './data.js';
+import { S, tripById, tripName, stopsOf, layoutFor, seatId, seatUsable, seatOwner, tripStats, nameOf, residuo, myName, contactLine, phoneKey, busGroup, active, seatsOf } from './data.js';
 import { get, rpc } from './api.js';
 import { esc, eur, num, r2, today, uuid, phoneDigits, plural, titleCase, dayWords, fold } from './util.js';
 import { ic, sheet, closeSheet, toast } from './ui.js';
@@ -54,7 +54,16 @@ function seatMapPick(t) {
     return `<button class="cell seat ${sel.has(s) ? 'sel' : 'free'}" data-act="nbSeat" data-v="${esc(s)}" aria-pressed="${sel.has(s)}" aria-label="Posto ${esc(s)}">${esc(s)}</button>`;
   }).join('')}</div>`).join('')}</div></div>`;
 }
-function suggestions() {
+/* lo stesso numero ha già una prenotazione su questa gita (anche su un altro bus)? */
+function dupHint() {
+  const k = phoneKey(B.tel), t = tripById(B.tid); if (!k || !t) return '';
+  const ids = new Set(busGroup(t).map(x => x.id));
+  const same = S.bookings.filter(b => ids.has(b.viaggio_id) && active(b) && !b.riserva_aziendale && phoneKey(b.telefono) === k);
+  if (!same.length) return '';
+  return `<div class="nb-dup" role="status"><b>Questo numero ha già prenotato questa gita</b>${same.map(b => esc(nameOf(b)) + ', ' + plural(num(b.posti), 'posto', 'posti') + (seatsOf(b).length ? ' (n. ' + esc(seatsOf(b).join(', ')) + ')' : '')).join('<br>')}<br><small>Se vuole aggiungere persone va bene; controlla solo di non salvarla due volte.</small></div>`;
+}
+const suggestions = () => dupHint() + clientSugg();
+function clientSugg() {
   if (!CLIENTI) return '';
   const q = fold(B.nome).trim(), d = phoneDigits(B.tel);
   if (q.length < 3 && d.length < 4) return '';
@@ -131,10 +140,11 @@ export const nb = {
     }
     if (B.wa && phoneDigits(B.tel).length >= 9) { try { await rpc('dg_whatsapp_consenso', { p_telefono: B.tel.trim(), p_nome: nome, p_consenso: 'si' }); } catch {} }
     const first = nome.split(' ')[0], st = B.stop;
-    const text = `Ciao ${first}! Ti confermo la prenotazione per «${tripName(t)}» di ${dayWords(t.data_partenza)}: ${plural(B.pax, 'persona', 'persone')}${seats.length ? ', posti n. ' + seats.join(', ') : ''}, partenza da ${st}.\nTotale ${eur(tot)}${acc > 0 && !warn.includes('acconto') ? `, ricevuto ${eur(acc)}${tot - acc > 0.004 ? ', resta ' + eur(r2(tot - acc)) : ''}` : '. Per tenere i posti serve l’acconto entro 2 giorni'}.\n${myName() ? myName() + ', ' : ''}DELGROSSO Viaggi`;
+    const text = `Ciao ${first}! Ti confermo la prenotazione per «${tripName(t)}» di ${dayWords(t.data_partenza)}: ${plural(B.pax, 'persona', 'persone')}${seats.length ? ', posti n. ' + seats.join(', ') : ''}, partenza da ${st}.\nTotale ${eur(tot)}${acc > 0 && !warn.includes('acconto') ? `, ricevuto ${eur(acc)}${tot - acc > 0.004 ? ', resta ' + eur(r2(tot - acc)) : ''}` : '. Per tenere i posti serve l’acconto entro 2 giorni'}.\n${acc >= tot - 0.004 && acc > 0 ? 'Per informazioni' : 'Per l’acconto e per informazioni'}: ${contactLine(st)}.\n${myName() ? myName() + ', ' : ''}DELGROSSO Viaggi`;
     const wa = waHref(B.tel, text);
     sheet(`<div class="closed-ok">${ic('check')}<div><b>Prenotazione salvata</b><small>${esc(nome)}, ${plural(B.pax, 'persona', 'persone')}${seats.length ? ', posti ' + esc(seats.join(', ')) : ''}${acc > 0 && !warn.includes('acconto') ? ', acconto ' + eur(acc) : ''}</small></div></div>
       ${warn ? `<p class="err">${esc(warn)}</p>` : ''}
+      <p class="contact-line">${ic('phone')}<span>Per ${esc(st)} il cliente contatta <b>${esc(contactLine(st))}</b>: è scritto anche nella conferma.</span></p>
       ${wa ? `<a class="btn wa" href="${esc(wa)}" target="_blank" rel="noopener">${ic('chat')} Manda la conferma su WhatsApp</a>` : ''}
       <button class="btn ghost" data-act="conferma" data-id="${id}">${ic('doc')} Conferma in PDF</button>
       ${pid ? `<button class="btn ghost" data-act="ricevuta" data-id="${pid}">${ic('doc')} Ricevuta dell’acconto in PDF</button>` : ''}

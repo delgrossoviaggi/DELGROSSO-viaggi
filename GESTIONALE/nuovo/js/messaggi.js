@@ -2,7 +2,7 @@
    Nessun invio automatico. */
 import { tripById, tripName, nameOf, seatsOf, residuo, accontoScaduto, myName, stopsOf } from './data.js';
 import { eur, num, dateLong, hhmm, waNumber, fold } from './util.js';
-import { stopIndex, S, sentFor } from './data.js';
+import { stopIndex, S, sentFor, stopContacts } from './data.js';
 import { rpc, auth } from './api.js';
 import { today, daysBetween, dateParts } from './util.js';
 
@@ -15,6 +15,12 @@ function stopTime(b, t) {
 }
 
 /* sollecito: acconto se non ha pagato niente, saldo se ha già versato qualcosa */
+/* a chi si passa l'acconto: il referente della fermata (Raffaele o Nicola) */
+function accontoA(b) {
+  const cs = stopContacts(b.fermata_partenza), me = String(myName() || '').toLowerCase();
+  if (cs.length === 1 && me && cs[0].nome.toLowerCase() === me.split(' ')[0]) return 'Fammi sapere quando puoi passarlo.';
+  return 'Puoi passarlo a ' + cs.map(c => c.nome + ' (' + c.tel + ')').join(' o a ') + '.';
+}
 export function reminderText(b) {
   const t = tripById(b.viaggio_id); if (!t) return '';
   const who = myName() || 'DELGROSSO Viaggi', seats = seatsOf(b), paid = num(b.pagato), res = residuo(b);
@@ -23,7 +29,7 @@ export function reminderText(b) {
   const trip = `la gita «${tripName(t)}» ${d === 8 || d === 11 ? 'dell’' : 'del '}${d} ${mese}`;
   const posti = `${num(b.posti)} ${num(b.posti) === 1 ? 'posto' : 'posti'}${seats.length ? ' (n. ' + seats.join(', ') + ')' : ''}`;
   if (paid <= 0) {
-    return `${head}\nTi scrivo per la prenotazione per ${trip}: ${posti}, totale ${eur(b.totale)}.\nManca ancora l'acconto: senza acconto, dopo 2 giorni dalla prenotazione i posti vengono svincolati.\nFammi sapere quando puoi passarlo. Grazie!`;
+    return `${head}\nTi scrivo per la prenotazione per ${trip}: ${posti}, totale ${eur(b.totale)}.\nManca ancora l'acconto: senza acconto, dopo 2 giorni dalla prenotazione i posti vengono svincolati.\n${accontoA(b)} Grazie!`;
   }
   const st = stopTime(b, t);
   return `${head}\nTi ricordo il saldo per ${trip}: restano ${eur(res)} (totale ${eur(b.totale)}, hai già versato ${eur(paid)}).${st ? `\nPartenza da ${st}.` : ''}\nGrazie e a presto!`;

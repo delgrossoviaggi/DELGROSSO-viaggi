@@ -202,4 +202,26 @@ export const waitName = w => titleCase([w.nome, w.cognome].filter(Boolean).join(
 export const isRefund = p => /rimborso/i.test(String(p.tipo || ''));
 export const isCash = p => /contant/i.test(String((p.metodo && String(p.metodo).trim()) || p.metodo_pagamento || ''));
 export const signed = p => isRefund(p) ? -Math.abs(num(p.importo)) : Math.abs(num(p.importo));
+/* DOPPIE PRENOTAZIONI: lo stesso numero con più prenotazioni attive sulla stessa gita (anche su bus diversi).
+   «Va bene così» (es. ha aggiunto persone dopo) si ricorda su questo dispositivo; se arriva un'altra prenotazione l'avviso torna. */
+export const phoneKey = x => { const d = String(x || '').replace(/\D/g, '').replace(/^(00)?39(?=\d{9,10}$)/, ''); return d.length >= 9 ? d : ''; };
+const OKD = 'dg-nuovo-doppie-ok';
+const okDoubles = () => { try { return new Set(JSON.parse(localStorage.getItem(OKD) || '[]')); } catch { return new Set(); } };
+export function doublesOf(buses) {
+  const by = new Map(), ok = okDoubles(), ids = new Set(buses.map(t => t.id));
+  for (const b of S.bookings) {
+    if (!ids.has(b.viaggio_id) || !active(b) || b.riserva_aziendale) continue;
+    const k = phoneKey(b.telefono); if (!k) continue;
+    if (!by.has(k)) by.set(k, []); by.get(k).push(b);
+  }
+  return [...by].filter(([, l]) => l.length > 1).map(([tel, list]) => ({ tel, list: list.sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || ''))), key: list.map(b => b.id).sort().join(',') })).filter(d => !ok.has(d.key));
+}
+export function doubleOk(key) { const s = okDoubles(); s.add(key); try { localStorage.setItem(OKD, JSON.stringify([...s].slice(-300))); } catch {} }
+/* le doppie di tutte le gite in programma */
+export const allDoubles = groups => groups.flatMap(g => doublesOf(g.buses).map(d => ({ ...d, g })));
+/* referente per fermata, come sul sito e nella conferma PDF: San Severo, Foggia, Apricena, Lesina → Raffaele;
+   San Nicandro Garganico → Nicola; altre fermate o miste: tutti e due. Numeri del sito. */
+export const RAFFAELE = { nome: 'Raffaele', tel: '320 573 0466' }, NICOLA = { nome: 'Nicola', tel: '366 212 7916' };
+export function stopContacts(f) { const s = String(f || '').toLowerCase(), n = /nicandro/.test(s), r = /severo|foggia|apricena|lesina/.test(s); return n && !r ? [NICOLA] : r && !n ? [RAFFAELE] : [RAFFAELE, NICOLA]; }
+export const contactLine = f => stopContacts(f).map(c => c.nome + ' ' + c.tel).join(' o ');
 export const myName = () => (auth.me && (auth.me.nome || auth.me.username)) || '';

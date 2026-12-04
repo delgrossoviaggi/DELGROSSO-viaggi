@@ -6,7 +6,7 @@ import { esc, eur, num, fold, dateLong, hhmm, plural, waNumber, telHref, whenIt,
 import { ic, empty, sheet } from '../ui.js';
 import { swoosh, routeLine, firstTime, stateOf, busTabs, scene, photoUrl, photoTag } from '../components.js';
 import { reminderText, waHref, needsReminder, promemoriaText, arrivoText, logSent, sentFor } from '../messaggi.js';
-import { stopIndex, onBoard, backOf, myName, isRefund, signed, extraOf } from '../data.js';
+import { stopIndex, onBoard, backOf, myName, isRefund, signed, extraOf, doublesOf, doubleOk } from '../data.js';
 import { titleCase, dateShort, today } from '../util.js';
 import { patch, post, del, get, auth, fn } from '../api.js';
 import { openReceipt, openConfirmation } from '../pdf.js';
@@ -26,7 +26,8 @@ import { toast, closeSheet } from '../ui.js';
 import { noteInfo, alertText, foglioPdf, fuoriText } from '../foglio.js';
 
 const V = { id: '', q: '', f: 'tutti', tab: 'passeggeri', min: 10, leg: 'andata', names: true };
-const FILTERS = [['tutti', 'Tutti'], ['dapagare', 'Devono pagare'], ['acconto', 'Con acconto'], ['pagati', 'Pagati'], ['scaduti', 'Acconto scaduto']];
+const FILTERS = [['tutti', 'Tutti'], ['dapagare', 'Devono pagare'], ['acconto', 'Con acconto'], ['pagati', 'Pagati'], ['scaduti', 'Acconto scaduto'], ['doppie', 'Stesso numero']];
+let DUP = new Set();   /* prenotazioni con lo stesso numero di un'altra sulla stessa gita */
 
 function header(t, group) {
   const gs = groupStats(group), time = firstTime(t), s = stateOf([t]);
@@ -72,6 +73,7 @@ function matches(b) {
   if (V.f === 'acconto' && payState(b).k !== 'part') return false;
   if (V.f === 'pagati' && payState(b).k !== 'ok') return false;
   if (V.f === 'scaduti' && !accontoScaduto(b)) return false;
+  if (V.f === 'doppie' && !DUP.has(b.id)) return false;
   const q = fold(V.q).trim();
   if (!q) return true;
   const d = q.replace(/\D/g, '');
@@ -80,6 +82,8 @@ function matches(b) {
 }
 
 function passengers(t) {
+  const dups = doublesOf(busGroup(t));
+  DUP = new Set(dups.flatMap(d => d.list.map(b => b.id)));
   const all = bookingsOf(t.id);
   const list = all.filter(matches);
   const stops = stopsOf(t).map(s => s.nome);
@@ -95,11 +99,15 @@ function passengers(t) {
     const wa = needsReminder(b) ? waHref(b.telefono, reminderText(b)) : '';
     return `<div class="pax-line${wa ? ' has-wa' : ''}"><button class="pax" data-act="booking" data-id="${b.id}">
       <span class="pax-seats" aria-label="Posti ${esc(seats.join(', '))}">${seats.length ? esc(seats.slice(0, 4).join(' ')) + (seats.length > 4 ? ` <i>+${seats.length - 4}</i>` : '') : num(b.posti)}</span>
-      <span class="pax-who"><b>${esc(nameOf(b))}</b><small>${plural(num(b.posti), 'persona', 'persone')}</small>${b.note ? `<small class="pax-note">${esc(String(b.note).slice(0, 70))}</small>` : ''}</span>
+      <span class="pax-who"><b>${esc(nameOf(b))}</b><small>${plural(num(b.posti), 'persona', 'persone')}</small>${b.note ? `<small class="pax-note">${esc(String(b.note).slice(0, 70))}</small>` : ''}${DUP.has(b.id) ? '<small class="dup-chip">Stesso numero di un’altra prenotazione</small>' : ''}</span>
       <span class="pax-pay"><span class="chip ${ps.k}">${esc(late ? 'Acconto scaduto' : ps.t)}</span>${residuo(b) > 0 && !b.riserva_aziendale ? `<small>${eur(residuo(b))}</small>` : ''}</span>
     </button>${wa ? `<a class="pax-wa" href="${esc(wa)}" target="_blank" rel="noopener" data-log="sollecito" data-id="${b.id}" aria-label="Scrivi a ${esc(nameOf(b))} su WhatsApp per ${num(b.pagato) > 0 ? 'il saldo' : 'l’acconto'}">${ic('chat')}<span>${num(b.pagato) > 0 ? 'Saldo' : 'Acconto'}</span></a>` : ''}</div>`; };
   const counts = Object.fromEntries(FILTERS.map(([k]) => { const f = V.f; V.f = k; const q = V.q; V.q = ''; const n = all.filter(matches).length; V.f = f; V.q = q; return [k, n]; }));
-  return `${waitBanner(t)}<div class="toolbar">
+  const mine = dups.filter(d => d.list.some(b => b.viaggio_id === t.id));
+  const dupBanner = !mine.length ? '' : V.f === 'doppie'
+    ? `<div class="dup-box"><p><b>Stesso numero, stessa gita.</b> Se è un doppione apri la prenotazione in più e annullala; se il cliente ha solo aggiunto persone tocca «Va bene».</p>${mine.map(d => `<div class="dup-row"><span><b>${esc(nameOf(d.list[0]))}</b> ${plural(d.list.length, 'prenotazione', 'prenotazioni')}: ${esc(d.list.map(b => plural(num(b.posti), 'posto', 'posti') + (b.viaggio_id !== t.id ? ' (bus ' + busNo(tripById(b.viaggio_id)) + ')' : '')).join(' + '))}</span><button class="btn ghost small" data-act="dupOk" data-k="${esc(d.key)}">${ic('check')} Va bene</button></div>`).join('')}</div>`
+    : `<button class="wait-banner hot" data-act="filter" data-v="doppie">${ic('people')}<span><b>${mine.length === 1 ? 'Una prenotazione doppia?' : mine.length + ' prenotazioni doppie?'}</b><small>Stesso numero di telefono su questa gita: controlla che non sia un doppione</small></span>${ic('next', 'go')}</button>`;
+  return `${waitBanner(t)}${dupBanner}<div class="toolbar">
       <label class="search">${ic('search')}<input type="search" data-input="q" value="${esc(V.q)}" placeholder="Nome, telefono o numero di posto" aria-label="Cerca passeggero"></label>
       ${!isClosed(t) && tripStats(t).free > 0 ? `<button class="btn ghost new-bk" data-act="daMsg" aria-label="Prenota da un messaggio WhatsApp">${ic('chat')}<span>Da un messaggio</span></button><button class="btn primary new-bk" data-act="nuova">${ic('plus')}<span>Nuova prenotazione</span></button>` : ''}
     </div>
@@ -441,6 +449,7 @@ export const actions = {
   minuti(el) { V.min = Number(el.dataset.v); arrivoSheet(tripById(V.id), Number(el.dataset.stop)); },
   tab(el, ctx) { V.tab = el.dataset.v; if (V.tab === 'conti') loadConti(tripById(V.id), ctx, true); ctx.go('#/viaggio/' + V.id + '?tab=' + V.tab, { replace: true }); },
   filter(el, ctx) { V.f = el.dataset.v; ctx.render(); },
+  dupOk(el, ctx) { doubleOk(el.dataset.k); if (V.f === 'doppie') V.f = 'tutti'; ctx.render(); },
   booking(el) { bookingSheet(el.dataset.id); }
 };
 export const inputs = {

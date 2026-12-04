@@ -49,7 +49,7 @@
   // Referente per fermata: San Severo, Apricena, Lesina -> Raffaele; San Nicandro Garganico -> Nicola.
   // Fermate diverse o miste: entrambi.
   const RAFFAELE={nome:'Raffaele DELGROSSO',tel:'320 573 0466'},NICOLA={nome:'Nicola',tel:'366 212 7916'};
-  function stopContacts(f){const s=String(f||'').toLowerCase(),n=/nicandro/.test(s),r=/severo|apricena|lesina/.test(s);return n&&!r?[NICOLA]:r&&!n?[RAFFAELE]:[RAFFAELE,NICOLA]}
+  function stopContacts(f){const s=String(f||'').toLowerCase(),n=/nicandro/.test(s),r=/severo|foggia|apricena|lesina/.test(s);return n&&!r?[NICOLA]:r&&!n?[RAFFAELE]:[RAFFAELE,NICOLA]}
   function buildPdf(data,logo){
     const W=595,H=842, objects=[];
     function add(body){objects.push(body);return objects.length}
