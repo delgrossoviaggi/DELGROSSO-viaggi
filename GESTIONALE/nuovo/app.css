@@ -1340,3 +1340,4 @@ a.ag-t:hover b{color:var(--blu)}
 .note-alerts{align-items:flex-start}
 .note-alerts ul{margin:6px 0 0;padding-left:16px;display:flex;flex-direction:column;gap:6px}
 .note-alerts li span{display:block;font-weight:400;font-size:13.5px}
+.note-alerts li .btn{margin-top:6px;width:auto}
