@@ -1,10 +1,11 @@
 /* FOGLIO DI VIAGGIO: per ogni gita la piantina con i nomi di tutti i partecipanti e chi sale a ogni fermata,
    con le fermate scritte nelle note delle prenotazioni («5 partono da San Nicandro e 4 da San Severo»,
    «due persone prendono il pullman a San Severo», «Torremaggiore», «è possibile fare fermata alla Kendal?»).
+   Regola: si sale solo alle fermate previste. Chi chiede una fermata non prevista sale alla sua fermata prevista.
    Il PDF lo fa lo stesso generatore della versione web (logo ufficiale DELGROSSO, piantina pubblicata). */
-import { S, busGroup, stopsOf, stopIndex, normStop, nameOf, seatsOf, active, busNo, busName, tripName } from './data.js';
+import { S, busGroup, stopsOf, stopIndex, normStop, nameOf, seatsOf, active, busNo, busName, tripName, myName } from './data.js';
 import { townIndex } from './paesi.js';
-import { hhmm, dateShort } from './util.js';
+import { hhmm, dateShort, dayWords } from './util.js';
 import { script, pdfLib } from './legacy.js';
 import { sharePdf } from './pdf.js';
 import { normalise } from './views/piantine.js';
@@ -25,15 +26,25 @@ export function noteInfo(b, t) {
   const others = towns().filter(x => n.includes(' ' + x.k + ' ') && !onRoute(x.k) && !(dest && dest.includes(x.k))).map(x => x.name);
   const kw = KW.test(note), short = note.length <= 30 && !/\d/.test(note);
   const away = hits.filter(i => i !== own);
-  if ((kw || short) && (away.length || others.length)) return { level: 'alert', stops: away, towns: [...new Set(others)], note };
-  if (kw && /fermat/i.test(note) && !hits.length) return { level: 'alert', stops: [], towns: [], note, ask: true };
+  /* regola DELGROSSO: si sale solo alle fermate previste. Una fermata non prevista non si fa: il cliente sale alla sua fermata prevista */
+  if ((kw || short) && others.length) return { level: 'alert', fuori: true, stops: away, towns: [...new Set(others)], note };
+  if ((kw || short) && away.length) return { level: 'alert', stops: away, towns: [], note };
+  if (kw && /fermat/i.test(note) && !hits.length) return { level: 'alert', fuori: true, stops: [], towns: [], note, ask: true };
   if (hits.length || kw) return { level: 'info', stops: hits, towns: [], note };
   return null;
 }
+export const plannedStop = (b, t) => { const st = stopsOf(t), i = stopIndex(b, t); return i >= 0 ? st[i] : null; };
 export const alertText = (b, t, x) => {
-  const st = stopsOf(t), own = stopIndex(b, t), where = [...x.stops.map(i => st[i] && st[i].nome), ...x.towns].filter(Boolean);
-  return `${nameOf(b)} (prenotato a ${own >= 0 ? st[own].nome : b.fermata_partenza || 'fermata non indicata'}): ${x.ask ? 'chiede una fermata' : 'nella nota c’è ' + where.join(', ')}`;
+  const st = stopsOf(t), s = plannedStop(b, t), own = s ? s.nome + (hhmm(s.orario) ? ' alle ' + hhmm(s.orario) : '') : b.fermata_partenza || 'fermata da scegliere';
+  if (x.fuori) return `${nameOf(b)}: ${x.ask ? 'chiede una fermata' : 'chiede ' + x.towns.join(', ')} che non è prevista. Sale a ${own}, come da programma`;
+  return `${nameOf(b)} (prenotato a ${own}): nella nota c’è ${x.stops.map(i => st[i] && st[i].nome).filter(Boolean).join(', ')}, fermata prevista: controlla chi sale lì`;
 };
+/* messaggio pronto per il cliente: la fermata non prevista non si fa, si sale alla fermata prevista */
+export function fuoriText(b, t) {
+  const s = plannedStop(b, t), first = nameOf(b).split(' ')[0], when = dayWords(t.data_partenza);
+  const where = s ? `${s.nome}${hhmm(s.orario) ? ' alle ' + hhmm(s.orario) : ''}${s.luogo ? ', ' + s.luogo : ''}` : 'una delle fermate previste';
+  return `Ciao ${first}! Per la gita «${tripName(t)}» di ${when}: la fermata che hai chiesto non è prevista, quindi si sale a ${where}. Grazie!\n${myName() ? myName() + ', ' : ''}DELGROSSO Viaggi`;
+}
 
 /* chi sale a ogni fermata di un bus: in ordine di percorso, con le prenotazioni che nella nota citano quella fermata */
 export function stopGroups(t) {
