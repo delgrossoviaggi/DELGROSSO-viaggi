@@ -24,7 +24,7 @@ const DAILY = [
 ];
 const GROUPS = [
   ['viaggi', 'Viaggi e posti', [
-    ['Crea / Modifica piantine', 'seat', 'web:suite:piantine', ''],
+    ['Crea / Modifica piantine', 'seat', '#/piantine', 'Disegna i posti, salva e pubblica per bus o viaggio'],
     ['Sposta clienti · Scegli posti', 'swap', 'trip:passeggeri', 'Scegli il viaggio, tocca il cliente, poi Sposta'],
     ['Prenotazioni con piantina', 'seat', 'trip:piantina', 'Scegli il viaggio, poi Piantina'],
     ['Caricamento viaggi', 'plus', 'fn:nuovoViaggio', 'Viaggi, Nuovo viaggio'],

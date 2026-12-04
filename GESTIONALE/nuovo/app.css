@@ -1285,3 +1285,27 @@ a.ag-t:hover b{color:var(--blu)}
 .chk-row{display:flex;flex-wrap:wrap;gap:8px 16px;margin:10px 0}
 .chk{display:inline-flex;align-items:center;gap:6px;font-size:15px}
 .chk input{width:20px;height:20px}
+/* CREA / MODIFICA PIANTINE */
+.pt-start,.pt-tools,.pt-rowacts{display:flex;flex-wrap:wrap;gap:6px}
+.pt-count{margin:8px 0 12px;font-size:15px}
+.pt-count.bad b:first-child{color:var(--rosso)}
+.pt-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+@media (min-width:900px){.pt-layout{grid-template-columns:auto minmax(0,1fr);align-items:start}.pt-side{position:sticky;top:80px}}
+.pt-front{font-size:12.5px;font-weight:700;color:var(--grigio);text-align:center;background:var(--linea-2);border-radius:10px 10px 4px 4px;padding:5px;max-width:360px}
+.pt-front.back{border-radius:4px 4px 10px 10px;margin-top:4px}
+.pt-grid{display:flex;flex-direction:column;gap:4px;max-width:360px;margin-top:4px}
+.pt-row{display:flex;gap:4px;align-items:center}
+.pt-n{width:18px;font-size:11px;color:var(--grigio-2);text-align:right;flex:0 0 18px}
+.pt-cell{flex:1 1 0;min-width:0;height:44px;border-radius:9px;border:1.5px solid var(--linea);background:var(--bianco);font-weight:800;font-size:14px;color:var(--blu);padding:0}
+.pt-cell.seat{background:#E4ECF8;border-color:#B9CCEB}
+.pt-cell.seat.blocked{background:var(--rosso-bg);border-color:#F2B8B1;color:var(--rosso)}
+.pt-cell.aisle{background:transparent;border-style:dashed;border-color:var(--linea-2)}
+.pt-cell.empty{background:var(--carta);border-style:dotted}
+.pt-cell.door,.pt-cell.wc,.pt-cell.table,.pt-cell.driver{background:var(--ambra-bg);border-color:#F3D29A;color:var(--ambra-testo);font-size:11px;font-weight:700}
+.pt-cell.sel{outline:3px solid var(--blu);outline-offset:1px}
+.pt-panel{background:var(--carta);border:1px solid var(--linea-2);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px;margin-bottom:10px}
+.pt-seatrow{display:grid;gap:8px}
+.pt-seatrow .field{margin:0;max-width:200px}
+.pt-pub{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:12px 0}
+.pt-pub .field{margin:0;flex:1 1 260px}
+.pt-pub .btn{width:auto}
