@@ -6,7 +6,7 @@ import { auth, rpc } from '../api.js';
 import { esc, eur, num, r2, today, dateLong, dateShort, clock, titleCase, plural, cap } from '../util.js';
 import { ic, empty, sheet, closeSheet, toast } from '../ui.js';
 import { openReceipt } from '../pdf.js';
-import { ACC, loadAcc, transferSheet, transferOk, spesaGenSheet, sgPick, spesaGenOk, quoteTab, compTab, compNewSheet, compOk, compLinkSheet, compLinkOk, annoTab, Y, other, excelAnno } from '../conti.js';
+import { ACC, loadAcc, transferSheet, transferOk, spesaGenSheet, sgPick, spesaGenOk, entrataSheet, enPick, entrataOk, quoteTab, compTab, compNewSheet, compOk, compLinkSheet, compLinkOk, annoTab, Y, other, excelAnno } from '../conti.js';
 import { sharedActions } from '../prenota.js';
 
 const V = { counted: '', note: '', busy: false, tab: 'oggi' };
@@ -81,7 +81,7 @@ export function render(params, ctx) {
   const o = other();
   let body;
   if (V.tab === 'oggi') body = `<div class="soldi-grid">${cashHero()}${closing()}</div>
-    <div class="cash-acts">${o ? `<button class="btn ghost" data-act="transfer">${ic('swap')} Consegna contanti a ${esc(titleCase(o.nome || o.username))}</button>` : ''}<button class="btn ghost" data-act="spesaGen">${ic('plus')} Nuova spesa</button></div>
+    <div class="cash-acts">${o ? `<button class="btn ghost" data-act="transfer">${ic('swap')} Consegna contanti a ${esc(titleCase(o.nome || o.username))}</button>` : ''}<button class="btn ghost" data-act="spesaGen">${ic('plus')} Nuova spesa</button><button class="btn ghost" data-act="entrata">${ic('plus')} Nuova entrata</button></div>
     ${incassi()}`;
   else if (ACC.error) body = `${empty('Conti non disponibili', ACC.error)}<button class="btn ghost" data-act="accReload">${ic('refresh')} Riprova</button>`;
   else if (!ACC.data) { loadAcc(ctx); body = '<div class="boot inline"><p>Carico i conti</p></div>'; }
@@ -103,6 +103,7 @@ export const actions = {
   sTab(el, ctx) { V.tab = el.dataset.v; if (V.tab !== 'oggi') loadAcc(null, true).then(() => ctx.render()); ctx.go('#/soldi?tab=' + V.tab, { replace: true }); },
   accReload(el, ctx) { loadAcc(ctx, true); },
   transfer() { transferSheet(); }, trOk(el, ctx) { transferOk(el, ctx); },
+  entrata() { entrataSheet(); }, enCat(el) { enPick(el, 'cat'); }, enMet(el) { enPick(el, 'met'); }, enOk(el, ctx) { entrataOk(el, ctx); },
   spesaGen() { spesaGenSheet(); }, sgCat(el) { sgPick(el, 'cat'); }, sgMet(el) { sgPick(el, 'met'); }, sgOk(el, ctx) { spesaGenOk(el, ctx); },
   compNew() { compNewSheet(); }, compOk(el, ctx) { compOk(el, ctx); }, compLink(el) { compLinkSheet(el.dataset.id); }, compLinkOk(el, ctx) { compLinkOk(el, ctx); },
   annoY(el, ctx) { Y.year = el.dataset.v; ctx.render(); }, annoM(el, ctx) { Y.mode = el.dataset.v; ctx.render(); },

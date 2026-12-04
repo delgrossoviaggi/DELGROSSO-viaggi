@@ -1,6 +1,6 @@
 /* OGGI: la prossima partenza come un biglietto, le corse in programma, le cose da fare. */
 import { S, tripGroups, groupStats, tripName, isOnline, isSoldOut, hasBus, accontoScaduto, tripById, nameOf, myName, residuo, busNo, needsBus, paceWords, allDoubles, doubleOk, accontoInScadenza, isClosed, sentFor } from '../data.js';
-import { esc, eur, num, today, addDays, dateShort, plural, cap } from '../util.js';
+import { esc, eur, num, today, addDays, dateShort, plural, cap, whenIt } from '../util.js';
 import { ic, empty } from '../ui.js';
 import { swoosh, rideRow, nextTicket } from '../components.js';
 import { skyNow } from '../livrea.js';
@@ -132,6 +132,7 @@ export function render(params, ctx) {
         <div class="sec-row"><h2 class="sec">Partenze in programma</h2><div class="seg small" role="group" aria-label="Vista"><button class="${V.view === 'corse' ? 'on' : ''}" aria-pressed="${V.view === 'corse'}" data-act="vista" data-v="corse">Corse</button><button class="${V.view === 'tabellone' ? 'on' : ''}" aria-pressed="${V.view === 'tabellone'}" data-act="vista" data-v="tabellone">Tabellone</button></div></div>
         ${V.view === 'tabellone' ? flapBoard(groups.slice(0, 8)) : `<div class="rides">${groups.slice(1, 7).map(g => rideRow(g)).join('') || (groups[0] ? '' : empty('Nessuna partenza in programma.'))}</div>`}
         <a class="sec-link more-link" href="#/viaggi">Tutti i viaggi ${ic('next')}</a>
+        ${lastBookings()}
       </div>
       <aside class="col-side">
         <h2 class="sec first">Da fare</h2>
@@ -141,6 +142,15 @@ export function render(params, ctx) {
   </div>`;
 }
 export const title = 'Oggi';
+
+/* ultime prenotazioni arrivate (dal sito o dal gestionale), come «Ultime prenotazioni» della Scrivania web */
+function lastBookings() {
+  const t0 = today(), xs = S.bookings.filter(b => !/annull|cancel|eliminat/i.test(String(b.stato || '')) && !b.riserva_aziendale && b.created_at).map(b => ({ b, t: tripById(b.viaggio_id) })).filter(x => x.t && x.t.data_partenza >= t0)
+    .sort((a, b) => String(b.b.created_at).localeCompare(String(a.b.created_at))).slice(0, 6);
+  if (!xs.length) return '';
+  return `<div class="sec-row"><h2 class="sec">Ultime prenotazioni</h2><a class="link" href="#/prenotazioni?f=nuove">Tutte</a></div>
+    <ul class="last-bk">${xs.map(({ b, t }) => `<li><a href="#/viaggio/${t.id}?tab=passeggeri&b=${b.id}"><span class="lb-who"><b>${esc(nameOf(b))}</b><small>${esc(tripName(t))} ${esc(dateShort(t.data_partenza))}, ${plural(num(b.posti), 'posto', 'posti')}</small></span><span class="lb-when"><small>${esc(whenIt(b.created_at))}</small>${num(b.pagato) > 0 ? '<span class="chip ok">acconto</span>' : '<span class="chip none">senza acconto</span>'}</span></a></li>`).join('')}</ul>`;
+}
 
 /* tabellone a palette, come nelle stazioni: le lettere girano una volta all'apertura */
 const V = { view: (() => { try { return localStorage.getItem('dg-nuovo-vista') || 'corse'; } catch { return 'corse'; } })() };

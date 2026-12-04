@@ -12,6 +12,7 @@ import { newBooking, sharedActions } from '../prenota.js';
 const V = { q: '', f: 'tutti', trip: '', mesi: 3, pPeriod: 'anno', paese: '', chi: 'abituali' };
 const MESI = [[1, '1 mese'], [3, '3 mesi'], [6, '6 mesi'], [12, '1 anno']];
 const D = { list: null, loading: false, error: '', trips: [], wa: new Map(), sent: [], idx: [] };
+import { newClientSheet, nuovoClienteActions } from '../nuovocliente.js';
 const SITE = 'https://www.delgrossoviaggi.it';
 const key9 = t => { const d = phoneDigits(t); return d.length >= 9 ? d.slice(-9) : ''; };
 const live = b => !/annull|cancel|eliminat/i.test(String(b.stato || '')) && !b.riserva_aziendale;
@@ -100,7 +101,7 @@ export function render(params, ctx) {
   const counts = { tutti: all.length, abituali: ab.length, si: si.length, chiedi: all.filter(askable).length, devono: all.filter(c => c.deve > 0).length, persi: all.filter(lost).length, paesi: towns(books, D.idx, V.pPeriod).list.filter(x => x.known).length };
   const up = S.trips.filter(t => t.data_partenza >= today() && !t.bis_parent_id && tripStats(t).free > 0);
   return `<div class="page clienti">
-    <header class="page-head"><h1>Clienti</h1><p>${plural(all.length, 'cliente', 'clienti')}, ${plural(ab.length, 'abituale', 'abituali')} (almeno ${ABITUALE} gite)</p></header>
+    <header class="page-head"><div><h1>Clienti</h1><p>${plural(all.length, 'cliente', 'clienti')}, ${plural(ab.length, 'abituale', 'abituali')} (almeno ${ABITUALE} gite)</p></div><div class="head-acts"><a class="btn ghost" href="#/crm">${ic('check')} Cose da fare</a><button class="btn primary" data-act="cliNew">${ic('plus')} Nuovo cliente</button></div></header>
     <section class="card avvisa" id="avvisaCard">
       <div><h3>Avvisa i clienti di una gita</h3><p class="muted">Scegli la gita e, se vuoi, un paese: si apre l'elenco di chi ha detto sì ai messaggi, ognuno con il suo WhatsApp pronto.</p></div>
       <div class="avvisa-row"><select data-input="trip" aria-label="Gita da annunciare"><option value="">Scegli la gita</option>${up.map(t => `<option value="${t.id}" ${V.trip === t.id ? 'selected' : ''}>${esc(dateShort(t.data_partenza))}, ${esc(tripName(t))}</option>`).join('')}</select>
@@ -199,6 +200,8 @@ export function log(el, ctx) {
   setTimeout(() => { if (document.getElementById('sheet')) avvisaSheet(V.trip); }, 600);
 }
 export const actions = {
+  ...nuovoClienteActions,
+  cliNew(el, ctx) { newClientSheet(() => load(ctx, true)); },
   ...sharedActions,
   cli(el) { clientSheet(el.dataset.k); },
   cliF(el, ctx) { V.f = el.dataset.v; ctx.render(); },

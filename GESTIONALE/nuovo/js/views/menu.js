@@ -9,6 +9,7 @@ import { messageSheet } from '../messaggio.js';
 import { openSearch } from '../cerca.js';
 import { sharedActions } from '../prenota.js';
 import { actions as viaggiActions } from './viaggi.js';
+import { newClientSheet, nuovoClienteActions } from '../nuovocliente.js';
 
 /* voce: [nome come nella versione web, icona, destinazione, dove si trova nel nuovo]
    destinazione: '#/…' pagina di questo gestionale · 'trip:<scheda>' prima si sceglie il viaggio · 'web:<pagina>' versione web · 'fn:<azione>' */
@@ -30,12 +31,18 @@ const GROUPS = [
     ['Caricamento viaggi', 'plus', 'fn:nuovoViaggio', 'Viaggi, Nuovo viaggio'],
     ['Liste prenotati PDF', 'doc', 'trip:imbarco', 'Scegli il viaggio, poi Lista in PDF'],
     ['Gestione posti BUS / BIS', 'bus', 'trip:piantina', 'Scegli il viaggio, poi Bus 1 / Bus 2'],
-    ['Operativo', 'grid', '#/operativo', 'Check-in, viaggi, attività, scadenze e noleggi']
+    ['Operativo', 'grid', '#/operativo', 'Check-in, viaggi, attività, scadenze e noleggi'],
+    ['Centro partenze', 'bus', '#/partenze', 'Semaforo delle prossime partenze, acconti da recuperare, briefing da stampare'],
+    ['Viaggi non pubblicati', 'globe', '#/viaggi?v=nascosti', 'Viaggi, Non sul sito'],
+    ['Viaggi annullati', 'close', '#/viaggi?v=annullati', 'Viaggi, Annullati']
   ]],
   ['vendite', 'Clienti e vendite', [
     ['Noleggi', 'bus', '#/altro?tab=noleggi', 'Noleggi'],
     ['Scheda cliente · Viaggi e pagamenti', 'people', '#/clienti', 'Clienti, tocca il nome'],
-    ['Preventivi', 'doc', '#/altro?tab=preventivi', 'Preventivi']
+    ['Preventivi', 'doc', '#/altro?tab=preventivi', 'Preventivi'],
+    ['CRM Clienti', 'check', '#/crm', 'Cose da fare con i clienti e lista d’attesa di tutte le gite'],
+    ['Nuovo cliente', 'plus', 'fn:nuovoCliente', 'Aggiungi un cliente anche senza prenotazione'],
+    ['Radar prenotati', 'search', '#/radar', 'Cerca in tutte le prenotazioni, anche delle gite passate e annullate']
   ]],
   ['soldi', 'Soldi e contabilità', [
     ['Contabilità Nicola', 'money', '#/contabilita?chi=nicola', 'Movimenti, saldo, PDF e CSV'],
@@ -43,7 +50,10 @@ const GROUPS = [
     ['Contabilità Raffaele', 'money', '#/contabilita?chi=raffaele', 'Movimenti, saldo, PDF e CSV'],
     ['Registra pagamento', 'plus', '#/prenotazioni?f=dapagare', 'Prenotazioni da incassare, poi Incassa'],
     ['Economia', 'money', '#/soldi?tab=anno', 'Soldi, Contabilità'],
-    ['Quote Nicola / Raffaele', 'swap', '#/soldi?tab=quote', 'Soldi, Quote']
+    ['Quote Nicola / Raffaele', 'swap', '#/soldi?tab=quote', 'Soldi, Quote'],
+    ['Fornitori & Costi', 'money', '#/fornitori', 'Fornitori, costi di ogni viaggio e quanto resta'],
+    ['Nuova entrata', 'plus', '#/soldi?tab=oggi', 'Soldi, la tua cassa, Nuova entrata'],
+    ['Analisi per categoria', 'money', '#/soldi?tab=anno', 'Soldi, Contabilità, Spese per categoria']
   ]],
   ['messaggi', 'Messaggi e notifiche', [
     ['Notifiche prenotazioni', 'clock', '#/prenotazioni?f=nuove', 'Prenotazioni, le ultime arrivate'],
@@ -58,14 +68,20 @@ const GROUPS = [
     ['Documenti', 'doc', '#/documenti', 'Ricevute, conferme, preventivi e archivio'],
     ['Controllo', 'check', '#/controllo', 'Riepilogo delle gite e controlli sui dati'],
     ['Agenda', 'today', '#/agenda', 'Viaggi, noleggi, scadenze e attività'],
-    ['Backup e esportazione', 'down', '#/backup', 'CSV per Excel e copia di sicurezza']
+    ['Backup e esportazione', 'down', '#/backup', 'CSV per Excel e copia di sicurezza'],
+    ['Passeggeri per fermata (CSV)', 'down', 'trip:imbarco', 'Scegli il viaggio, poi Imbarco, CSV per fermata']
   ]],
   ['mezzi', 'Mezzi', [
-    ['Gestione flotta', 'bus', '#/altro?tab=bus', 'Mezzi, scadenze, rifornimenti e manutenzioni']
+    ['Gestione flotta', 'bus', '#/altro?tab=bus', 'Mezzi, scadenze, rifornimenti e manutenzioni'],
+    ['Anomalie', 'alert', '#/mezzi?tab=anomalie', 'Guasti e problemi dei bus, finché non sono risolti'],
+    ['Checklist mezzi', 'check', '#/mezzi?tab=checklist', 'Il controllo del bus prima di partire']
   ]],
   ['sistema', 'Sistema', [
     ['Impostazioni', 'grid', '#/impostazioni', 'Accesso, collegamento, aspetto, telefono'],
-    ['Centro Pro', 'grid', '#/centropro', 'Incassi, redditività, clienti migliori e bus']
+    ['Centro Pro', 'grid', '#/centropro', 'Incassi, redditività, clienti migliori e bus'],
+    ['Amministrazione', 'people', '#/amministrazione', 'Operatori e cosa può fare ognuno'],
+    ['Sentinella', 'alert', '#/sentinella', 'Controlli sui dati e chi ha fatto cosa'],
+    ['Diagnostica', 'grid', '#/impostazioni', 'Impostazioni, Questo telefono o computer']
   ]],
   ['nuovo', 'In più nel gestionale nuovo', [
     ['Raccogli il sì', 'chat', '#/clienti?f=chiedi', 'Chiedi ai clienti se vogliono le gite su WhatsApp'],
@@ -130,6 +146,7 @@ function tripPicker(tab, label) {
 
 export const actions = {
   ...sharedActions,
+  ...nuovoClienteActions,
   mGo(el, ctx) {
     const to = el.dataset.to, label = el.dataset.l;
     if (to.startsWith('#/')) return ctx.go(to);
@@ -137,6 +154,7 @@ export const actions = {
     if (isWeb(to)) { el.disabled = true; toWeb(to.slice(4)); return; }
     if (to === 'fn:daMsg') return messageSheet();
     if (to === 'fn:cerca') return openSearch();
+    if (to === 'fn:nuovoCliente') return newClientSheet();
     if (to === 'fn:nuovoViaggio') { ctx.go('#/viaggi'); setTimeout(() => viaggiActions.nuovoViaggio(el, ctx), 60); }
   },
   mTrip(el, ctx) { closeSheet(); ctx.go('#/viaggio/' + el.dataset.id + '?tab=' + el.dataset.tab); }
