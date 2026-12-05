@@ -197,15 +197,26 @@ export function extraOf(raw, stop, others = []) {
   return out.join(', ').replace(/[()]/g, '').trim();
 }
 /* a quale fermata sale il cliente: vince la fermata scritta per prima («San Severo Penny via Apricena» è San Severo) */
+/* le parole del punto d'incontro che sono solo di quella fermata: «Fiat – Viale Due Giugno» → fiat, giugno;
+   «Stazione Ferroviaria FS» → stazione, ferroviaria. Servono quando in un paese ci sono due fermate */
+const PUNTO_X = new Set(['fermata', 'davanti', 'presso', 'vicino', 'prima', 'dopo', 'della', 'dello', 'delle', 'degli', 'alla', 'allo', 'alle', 'dalla', 'metri', 'circa', 'angolo', 'lato', 'fronte', 'adiacente', 'viale', 'corso', 'strada', 'piazza', 'piazzale', 'incrocio', 'parcheggio', 'zona', 'uscita']);
+export function puntoWords(stops) {
+  const nm = stops.map(s => normStop(s.nome)), has = (x, w) => (' ' + x + ' ').includes(' ' + w + ' ');
+  const pw = stops.map(s => [...new Set(normStop(s.luogo).split(' ').filter(w => w.length >= 4 && !PUNTO_X.has(w)))]);
+  return pw.map((ws, i) => ws.filter(w => !stops.some((_, j) => j !== i && (has(nm[j], w) || pw[j].includes(w)))));
+}
 export function stopIndex(b, t) {
   const f = normStop(b.fermata_partenza); if (!f) return -1;
-  let best = -1, at = Infinity;
+  let best = -1, at = Infinity; const st = stopsOf(t), score = [];
   /* 1) la fermata scritta uguale; 2) la fermata che compare per prima in quello scritto, a pari posto la più precisa
      («San Severo - Penny Via Apricena» è il Penny, non San Severo); 3) quello scritto è un pezzo del nome di una fermata
      («Apricena» resta Apricena anche se c'è «San Severo – Penny Via Apricena») */
-  stopsOf(t).forEach((x, i) => { const s = normStop(x.nome); if (!s) return; const p = f.indexOf(s);
+  st.forEach((x, i) => { const s = normStop(x.nome); score[i] = -1; if (!s) return; const p = f.indexOf(s);
     const sc = s === f ? 0 : p >= 0 ? 1 + p * 1000 + (500 - Math.min(s.length, 499)) : s.includes(f) ? 1e7 + s.length : -1;
-    if (sc >= 0 && sc < at) { at = sc; best = i; } });
+    score[i] = sc; if (sc >= 0 && sc < at) { at = sc; best = i; } });
+  /* il punto d'incontro scritto nella prenotazione sceglie tra le fermate: «San Severo - Fermata Bar Fiat» → quella della Fiat */
+  const PW = puntoWords(st), byPunto = st.map((_, i) => i).filter(i => PW[i].some(w => (' ' + f + ' ').includes(' ' + w + ' ')));
+  if (byPunto.length) return byPunto.sort((a, c) => (score[a] < 0 ? 1e9 : score[a]) - (score[c] < 0 ? 1e9 : score[c]))[0];
   return best;
 }
 export const onBoard = b => b.checkin_effettuato === true || String(b.checkin_stato || '').toUpperCase() === 'PRESENTE';

@@ -69,11 +69,22 @@ export function routeOf(rows: R[], luogo: unknown, desc: unknown = "") {
 }
 /* 1) la fermata scritta uguale; 2) la fermata che compare per prima in quello scritto, a pari posto la piu' precisa
    («San Severo - Penny Via Apricena» e' il Penny, non San Severo); 3) quello scritto e' un pezzo del nome di una fermata */
-export function stopIndex(fermata: unknown, route: { nome: string }[]) {
-  const f = norm(fermata); if (!f) return -1; let best = -1, at = 1e9;
-  route.forEach((x, i) => { const s = norm(x.nome); if (!s) return; const p = f.indexOf(s);
+/* le parole del punto d'incontro che sono solo di quella fermata («Fiat – Viale Due Giugno» -> fiat, giugno):
+   servono quando in un paese ci sono due fermate (stessa regola del gestionale, data.js) */
+const PUNTO_X = new Set(["fermata", "davanti", "presso", "vicino", "prima", "dopo", "della", "dello", "delle", "degli", "alla", "allo", "alle", "dalla", "metri", "circa", "angolo", "lato", "fronte", "adiacente", "viale", "corso", "strada", "piazza", "piazzale", "incrocio", "parcheggio", "zona", "uscita"]);
+export function puntoWords(route: { nome: string; punto?: string }[]) {
+  const nm = route.map(s => norm(s.nome)), has = (x: string, w: string) => (" " + x + " ").includes(" " + w + " ");
+  const pw = route.map(s => [...new Set(norm(s.punto).split(" ").filter(w => w.length >= 4 && !PUNTO_X.has(w)))]);
+  return pw.map((ws, i) => ws.filter(w => !route.some((_, j) => j !== i && (has(nm[j], w) || pw[j].includes(w)))));
+}
+export function stopIndex(fermata: unknown, route: { nome: string; punto?: string }[]) {
+  const f = norm(fermata); if (!f) return -1; let best = -1, at = 1e9; const score: number[] = [];
+  route.forEach((x, i) => { const s = norm(x.nome); score[i] = -1; if (!s) return; const p = f.indexOf(s);
     const sc = s === f ? 0 : p >= 0 ? 1 + p * 1000 + (500 - Math.min(s.length, 499)) : s.includes(f) ? 1e7 + s.length : -1;
-    if (sc >= 0 && sc < at) { at = sc; best = i; } });
+    score[i] = sc; if (sc >= 0 && sc < at) { at = sc; best = i; } });
+  /* il punto d'incontro scritto nella prenotazione sceglie tra le fermate: «San Severo - Fermata Bar Fiat» -> quella della Fiat */
+  const PW = puntoWords(route), byPunto = route.map((_, i) => i).filter(i => PW[i].some(w => (" " + f + " ").includes(" " + w + " ")));
+  if (byPunto.length) return byPunto.sort((a, c) => (score[a] < 0 ? 1e9 : score[a]) - (score[c] < 0 ? 1e9 : score[c]))[0];
   return best;
 }
 /* i paesi della zona: se una nota ne cita uno che non e' tra le fermate, e' una fermata non prevista */
@@ -88,8 +99,8 @@ const ADMIN = /\b(spostat|accorpat|trasferit|annullat|prenotazion|riferiment|mer
 const parts = (name: string) => T(name).split(/\s*(?:&|\/|,|\+|\be\b|–|\s-\s)\s*/i).map(norm).filter(p => p.length >= 4).flatMap(p => { const w = p.split(" "); return w.length >= 3 ? [p, w.slice(0, 2).join(" ")] : [p]; });
 /* le parti di ogni fermata con il percorso intorno: «San Severo – Penny Via Apricena» -> penny via apricena e penny,
    ma non «san severo», che e' un'altra fermata (stessa regola del gestionale, foglio.js) */
-const GENERIC = new Set(["piazza", "piazzale", "viale", "corso", "fermata", "stazione", "chiesa", "centro", "davanti", "presso", "parcheggio", "distributore", "rotonda", "uscita", "casello", "garganico", "supermercato", "incrocio", "vicino"]);
-export function stopParts(route: { nome: string }[]) {
+const GENERIC = new Set(["prima", "seconda", "piazza", "piazzale", "viale", "corso", "fermata", "stazione", "chiesa", "centro", "davanti", "presso", "parcheggio", "distributore", "rotonda", "uscita", "casello", "garganico", "supermercato", "incrocio", "vicino"]);
+export function stopParts(route: { nome: string; punto?: string }[]) {
   const nm = route.map(s => norm(s.nome)), has = (n: string, w: string) => (" " + n + " ").includes(" " + w + " ");
   return route.map((s, i) => {
     const own = nm[i].split(" ").filter(w => w.length >= 5 && !GENERIC.has(w) && !nm.some((n, j) => j !== i && has(n, w)));
@@ -100,28 +111,32 @@ export function stopParts(route: { nome: string }[]) {
    Per ogni fermata citata si guarda il numero scritto subito prima (in cifre o in lettere); gli orari non contano. */
 const NUMW: Record<string, number> = { uno: 1, una: 1, due: 2, tre: 3, quattro: 4, cinque: 5, sei: 6, sette: 7, otto: 8, nove: 9, dieci: 10, undici: 11, dodici: 12 };
 const normD = (x: unknown) => fold(x).replace(/\bg\.?\s*co\b/g, "garganico").replace(/(\d)[:.](\d)/g, "$1h$2").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
-export function stopCounts(note: unknown, route: { nome: string }[], max: number) {
-  const n = " " + normD(note) + " ", ms: { i: number; a: number; z: number }[] = [], P = stopParts(route);
+export function stopCounts(note: unknown, route: { nome: string; punto?: string }[], max: number) {
+  const n = " " + normD(note) + " ", ms: { i: number; a: number; z: number }[] = [], PW = puntoWords(route), P = stopParts(route).map((x, i) => [...x, ...PW[i]]);
   route.forEach((_s, i) => { for (const p of P[i]) { let at = n.indexOf(" " + p + " "); while (at >= 0) { ms.push({ i, a: at + 1, z: at + 1 + p.length }); at = n.indexOf(" " + p + " ", at + 1); } } });
   ms.sort((x, y) => x.a - y.a || (y.z - y.a) - (x.z - x.a));
   const out: Record<number, number> = {}; let prev = 0;
   for (const m of ms) {
     if (m.a < prev) continue;
-    const tk = [...n.slice(Math.max(prev, m.a - 70), m.a).matchAll(/\b(\d{1,2}|uno|una|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|undici|dodici)\b/g)].pop();
+    const from = Math.max(prev, m.a - 70), own = " " + normD(route[m.i].nome) + " " + normD(route[m.i].punto) + " ";
+    /* «Viale Due Giugno»: un numero che fa parte del nome o del punto d'incontro non sono persone */
+    let tk: RegExpMatchArray | undefined = [...n.slice(from, m.a).matchAll(/\b(\d{1,2}|uno|una|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|undici|dodici)\b/g)].filter(x => !own.includes(" " + n.slice(from + (x.index || 0), m.z).trim() + " ")).pop(), end = m.z;
+    /* «via Torremaggiore 6 p.», «Apricena 2 persone»: il numero subito dopo, se prima non ce n'e' */
+    if (!tk) { const af = n.slice(m.z).match(/^ (\d{1,2}|uno|una|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|undici|dodici) (p|pax|pers\w*)\b/); if (af) { tk = af; end = m.z + af[0].length; } }
     if (tk) { const v = /\d/.test(tk[1]) ? +tk[1] : NUMW[tk[1]]; if (v > 0 && v <= max && out[m.i] == null) out[m.i] = v; }
-    prev = m.z;
+    prev = end;
   }
   return out;
 }
 export type Nota = { text: string; level: "alert" | "info"; stops: number[]; towns: string[]; ask: boolean; counts?: Record<number, number>; tutti?: boolean };
-export function stopNote(note: unknown, own: number, route: { nome: string }[], dest: unknown, max = 99): Nota | null {
+export function stopNote(note: unknown, own: number, route: { nome: string; punto?: string }[], dest: unknown, max = 99): Nota | null {
   const raw = T(note); if (!raw) return null;
   const onRoute = (k: string) => route.some(s => norm(s.nome).includes(k)), d = norm(dest);
-  const keep: string[] = [], hits = new Set<number>(), towns = new Set<string>(), P = stopParts(route), nm = route.map(s => norm(s.nome)); let strong = false, ask = false;
+  const keep: string[] = [], hits = new Set<number>(), towns = new Set<string>(), P = stopParts(route), PW = puntoWords(route), byPunto = new Set<number>(), nm = route.map(s => norm(s.nome)); let strong = false, ask = false;
   for (const c0 of raw.split(/\n+|(?<=[.;!?])\s+|\s+[·•]\s+/)) {
     const c = c0.trim(); if (c.length < 2 || /^\[/.test(c) || MONEY.test(c) || (ADMIN.test(c) && !KW.test(c))) continue;
     const n = " " + norm(c) + " ", h: number[] = [];
-    route.forEach((_s, i) => { if (P[i].some(p => n.includes(" " + p + " "))) h.push(i); });
+    route.forEach((_s, i) => { const pw = PW[i].some(p => n.includes(" " + p + " ")); if (pw) byPunto.add(i); if (pw || P[i].some(p => n.includes(" " + p + " "))) h.push(i); });
     /* «via Torremaggiore» e' una strada, non il paese */
     const nt = n.replace(/ (via|viale|corso|piazza|piazzale) [a-z]+(?= )/g, " ");
     const o = TOWNS.filter(x => { const k = norm(x); return nt.includes(" " + k + " ") && !onRoute(k) && !(d && d.includes(k)); });
@@ -138,15 +153,16 @@ export function stopNote(note: unknown, own: number, route: { nome: string }[], 
   /* «la fermata a San Severo la prendiamo al Penny»: San Severo sta dentro il nome del Penny, senza un numero non e' un'altra fermata */
   const hs = [...hits].filter(j => counts[j] != null || ![...hits].some(k => k !== j && nm[k] !== nm[j] && (" " + nm[k] + " ").includes(" " + nm[j] + " ")));
   const away = hs.filter(i => i !== own);
-  /* «2 persone da San Severo»: un numero davanti a un'altra fermata prevista dice gia' dove salgono */
-  if (away.some(i => counts[i] != null)) strong = true;
+  /* «2 persone da San Severo»: un numero davanti a un'altra fermata prevista dice gia' dove salgono;
+     il punto d'incontro di un'altra fermata («Fiat – Viale Due Giugno») anche */
+  if (away.some(i => counts[i] != null || byPunto.has(i))) strong = true;
   const fuori = strong && towns.size > 0, level = fuori || ask || (strong && away.length > 0) ? "alert" : "info";
   /* una sola fermata prevista nella nota, senza numeri e senza la fermata prenotata: sale li' tutto il gruppo */
   const tutti = level === "alert" && !fuori && !ask && away.length === 1 && !hs.includes(own) && !away.some(i => counts[i] != null);
   return { text: keep.join(" · ").slice(0, 300), level, stops: strong ? away : [], towns: [...towns], ask, counts, tutti };
 }
 /* la fermata dove l'autista spunta il passeggero: la sua, o quella della nota se ci sale tutto il gruppo */
-export function paxStop(fermata: unknown, note: unknown, route: { nome: string }[], dest: unknown, max: number) {
+export function paxStop(fermata: unknown, note: unknown, route: { nome: string; punto?: string }[], dest: unknown, max: number) {
   const own = stopIndex(fermata, route), nota = stopNote(note, own, route, dest, max);
   if (nota && nota.tutti) return { i: nota.stops[0], nota: { ...nota, level: "info" as const, stops: [], counts: {} } };
   return { i: own, nota };
