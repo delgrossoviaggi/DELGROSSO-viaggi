@@ -23,7 +23,8 @@ export async function loadAll() {
     const [bookings, seats, stops, tl, bl, ext, fleet, closures, cash, sent, wait, back, pays, closes, docs, mans] = await Promise.all([
       ids.length ? get('prenotazioni', { select: BOOK_COLS, viaggio_id: inList, limit: '4000' }) : none,
       ids.length ? get('prenotazione_posti', { select: 'viaggio_id,prenotazione_id,posto', viaggio_id: inList, limit: '8000' }) : none,
-      ids.length ? get('viaggi_fermate', { select: 'viaggio_id,nome,orario,punto_incontro,ordine,attiva', viaggio_id: inList }).catch(() => []) : none,
+      ids.length ? get('viaggi_fermate', { select: 'viaggio_id,nome,orario,punto_incontro,ordine,attiva,sul_sito', viaggio_id: inList })
+        .catch(() => get('viaggi_fermate', { select: 'viaggio_id,nome,orario,punto_incontro,ordine,attiva', viaggio_id: inList })).catch(() => []) : none,
       ids.length ? get('dg28_trip_layouts', { select: 'viaggio_id,autobus_id,layout_id,configurazione', viaggio_id: inList }).catch(() => []) : none,
       get('dg28_bus_layouts', { select: 'autobus_id,configurazione' }).catch(() => []),
       ids.length ? get('dg3_autobus_esterni_viaggio', { select: 'viaggio_id,posti_totali,configurazione', viaggio_id: inList, attivo: 'eq.true' }).catch(() => []) : none,
@@ -152,9 +153,11 @@ const LIST_RX = /\s-|-\s|\|/;
 export const splitStops = n => LIST_RX.test(String(n || '')) ? String(n).split(/\s*\|\s*|\s*-\s*/).map(x => x.trim()).filter(Boolean) : [String(n || '').trim()].filter(Boolean);
 export function stopsOf(t) {
   const st = S.stops.filter(s => s.viaggio_id === t.id && s.attiva !== false).sort((a, b) => num(a.ordine) - num(b.ordine));
-  if (st.length) return st.flatMap(s => splitStops(s.nome).map((n, k) => ({ nome: titleCase(n), orario: k ? null : s.orario, luogo: k ? '' : (s.punto_incontro || '') })));
-  return splitStops(t.luogo_partenza).map(n => ({ nome: titleCase(n), orario: null, luogo: '' }));
+  if (st.length) return st.flatMap(s => splitStops(s.nome).map((n, k) => ({ nome: titleCase(n), orario: k ? null : s.orario, luogo: k ? '' : (s.punto_incontro || ''), sito: s.sul_sito !== false })));
+  return splitStops(t.luogo_partenza).map(n => ({ nome: titleCase(n), orario: null, luogo: '', sito: true }));
 }
+/* le fermate che i clienti vedono (sito, locandine): senza quelle «solo gestionale» */
+export const siteStopsOf = t => stopsOf(t).filter(s => s.sito);
 export const fleetOf = t => t && t.autobus_id ? S.fleet.find(x => x.id === t.autobus_id) || null : null;
 export function busName(t) {
   if (t.autobus_id) { const f = S.fleet.find(x => x.id === t.autobus_id); return f ? titleCase(f.titolo || [f.marca, f.modello].filter(Boolean).join(' ')) : 'Bus della flotta'; }
@@ -194,10 +197,26 @@ export function extraOf(raw, stop, others = []) {
   return out.join(', ').replace(/[()]/g, '').trim();
 }
 /* a quale fermata sale il cliente: vince la fermata scritta per prima («San Severo Penny via Apricena» è San Severo) */
+/* le parole del punto d'incontro che sono solo di quella fermata: «Fiat – Viale Due Giugno» → fiat, giugno;
+   «Stazione Ferroviaria FS» → stazione, ferroviaria. Servono quando in un paese ci sono due fermate */
+const PUNTO_X = new Set(['fermata', 'davanti', 'presso', 'vicino', 'prima', 'dopo', 'della', 'dello', 'delle', 'degli', 'alla', 'allo', 'alle', 'dalla', 'metri', 'circa', 'angolo', 'lato', 'fronte', 'adiacente', 'viale', 'corso', 'strada', 'piazza', 'piazzale', 'incrocio', 'parcheggio', 'zona', 'uscita']);
+export function puntoWords(stops) {
+  const nm = stops.map(s => normStop(s.nome)), has = (x, w) => (' ' + x + ' ').includes(' ' + w + ' ');
+  const pw = stops.map(s => [...new Set(normStop(s.luogo).split(' ').filter(w => w.length >= 4 && !PUNTO_X.has(w)))]);
+  return pw.map((ws, i) => ws.filter(w => !stops.some((_, j) => j !== i && (has(nm[j], w) || pw[j].includes(w)))));
+}
 export function stopIndex(b, t) {
   const f = normStop(b.fermata_partenza); if (!f) return -1;
-  let best = -1, at = Infinity;
-  stopsOf(t).forEach((x, i) => { const s = normStop(x.nome); if (!s) return; const p = f.indexOf(s), q = p >= 0 ? p : s.includes(f) ? 0 : -1; if (q >= 0 && q < at) { at = q; best = i; } });
+  let best = -1, at = Infinity; const st = stopsOf(t), score = [];
+  /* 1) la fermata scritta uguale; 2) la fermata che compare per prima in quello scritto, a pari posto la più precisa
+     («San Severo - Penny Via Apricena» è il Penny, non San Severo); 3) quello scritto è un pezzo del nome di una fermata
+     («Apricena» resta Apricena anche se c'è «San Severo – Penny Via Apricena») */
+  st.forEach((x, i) => { const s = normStop(x.nome); score[i] = -1; if (!s) return; const p = f.indexOf(s);
+    const sc = s === f ? 0 : p >= 0 ? 1 + p * 1000 + (500 - Math.min(s.length, 499)) : s.includes(f) ? 1e7 + s.length : -1;
+    score[i] = sc; if (sc >= 0 && sc < at) { at = sc; best = i; } });
+  /* il punto d'incontro scritto nella prenotazione sceglie tra le fermate: «San Severo - Fermata Bar Fiat» → quella della Fiat */
+  const PW = puntoWords(st), byPunto = st.map((_, i) => i).filter(i => PW[i].some(w => (' ' + f + ' ').includes(' ' + w + ' ')));
+  if (byPunto.length) return byPunto.sort((a, c) => (score[a] < 0 ? 1e9 : score[a]) - (score[c] < 0 ? 1e9 : score[c]))[0];
   return best;
 }
 export const onBoard = b => b.checkin_effettuato === true || String(b.checkin_stato || '').toUpperCase() === 'PRESENTE';

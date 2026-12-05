@@ -2,7 +2,7 @@
    Disegnata nel telefono (canvas), con il logo ufficiale DELGROSSO in alto e i numeri da chiamare in basso
    (San Severo, Foggia, Apricena, Lesina → Raffaele; San Nicandro Garganico → Nicola, come sul sito).
    Stile «tabellone delle partenze»: blu DELGROSSO, date su tasselli oro, prezzo a destra. */
-import { S, tripGroups, groupStats, tripName, stopsOf, isOnline, isClosed, RAFFAELE, NICOLA } from './data.js';
+import { S, tripGroups, groupStats, tripName, siteStopsOf, isOnline, isClosed, RAFFAELE, NICOLA } from './data.js';
 import { eur, num, hhmm, today, cap } from './util.js';
 
 export const FORMATS = {
@@ -30,11 +30,11 @@ export function tripsOf(ym) {
 const shortStop = s => String(s || '').replace(/\s*g\.?\s*co\b\.?/i, '').replace(/\s+/g, ' ').trim();
 function townsOf(x) {
   const seen = new Set(), out = [];
-  for (const t of x.g.buses) for (const s of stopsOf(t)) { const n = shortStop(s.nome), k = n.toLowerCase(); if (n && !seen.has(k)) { seen.add(k); out.push(n); } }
+  for (const t of x.g.buses) for (const s of siteStopsOf(t)) { const n = shortStop(s.nome), k = n.toLowerCase(); if (n && !seen.has(k)) { seen.add(k); out.push(n); } }
   return out;
 }
 function startTime(x) {
-  const first = stopsOf(x.t)[0], v = (first && first.orario) || x.t.ora_partenza, h = Number(String(v || '').slice(0, 2));
+  const first = siteStopsOf(x.t)[0], v = (first && first.orario) || x.t.ora_partenza, h = Number(String(v || '').slice(0, 2));
   return h >= 3 ? hhmm(v) : '';
 }
 export const priceOf = t => num(t.prezzo) > 0 ? eur(t.prezzo) : '';

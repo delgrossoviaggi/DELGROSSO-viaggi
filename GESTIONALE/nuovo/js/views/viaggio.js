@@ -24,7 +24,7 @@ import { rpc } from '../api.js';
 import { dayWords } from '../util.js';
 import { firstName } from '../messaggi.js';
 import { toast, closeSheet } from '../ui.js';
-import { noteInfo, alertText, foglioPdf, fuoriText, splitOf } from '../foglio.js';
+import { noteInfo, alertText, foglioPdf, fuoriText, splitOf, boardingOf, mainStop } from '../foglio.js';
 
 const V = { id: '', q: '', f: 'tutti', tab: 'passeggeri', min: 10, leg: 'andata', names: true };
 const FILTERS = [['tutti', 'Tutti'], ['dapagare', 'Devono pagare'], ['acconto', 'Con acconto'], ['pagati', 'Pagati'], ['scaduti', 'Acconto scaduto'], ['doppie', 'Stesso numero']];
@@ -87,20 +87,27 @@ function passengers(t) {
   DUP = new Set(dups.flatMap(d => d.list.map(b => b.id)));
   const all = bookingsOf(t.id);
   const list = all.filter(matches);
+  /* fermata per fermata: quella scritta nella prenotazione e quella che dice la nota
+     («2 prendono il pullman a San Severo», «la fermata la prendiamo al Penny») */
   const stops = stopsOf(t).map(s => s.nome);
-  const ns = stops.map(normStop);
-  const key = b => { const f = normStop(b.fermata_partenza); const i = ns.findIndex(s => f && s && (f.includes(s) || s.includes(f))); return i < 0 ? 999 : i; };
   const groups = new Map();
-  for (const b of list.sort((a, b) => key(a) - key(b) || nameOf(a).localeCompare(nameOf(b), 'it'))) {
-    const k = key(b), label = k === 999 ? titleOr(b.fermata_partenza) : stops[k];
-    if (!groups.has(label)) groups.set(label, []);
-    groups.get(label).push(b);
+  for (const b of list.sort((a, b) => nameOf(a).localeCompare(nameOf(b), 'it'))) {
+    const ps = boardingOf(b, t);
+    for (const p of ps) {
+      const label = p.i >= 0 ? stops[p.i] : titleOr(b.fermata_partenza);
+      if (!groups.has(label)) groups.set(label, { k: p.i >= 0 ? p.i : 999, n: 0, rows: [] });
+      const g = groups.get(label); g.n += p.n || 0; g.rows.push({ b, p, ps });
+    }
   }
-  const row = b => { const ps = payState(b), seats = seatsOf(b), late = accontoScaduto(b);
+  const sorted = [...groups].sort((a, b) => a[1].k - b[1].k || a[0].localeCompare(b[0], 'it'));
+  const where = ({ b, p, ps }) => p.tutti ? `<small class="pax-stop">${ic('pin')} Tutti qui (nota). Prenotato a ${esc(b.fermata_partenza || '?')}</small>`
+    : p.nota ? `<small class="pax-stop">${ic('pin')} ${p.n ? p.n + ' qui' : 'Una parte qui'} (nota)</small>`
+    : ps.length > 1 ? `<small class="pax-stop">${ic('pin')} Qui ${p.n}, ${esc(ps.filter(y => y.nota).map(y => (y.n || 'altri') + ' a ' + (stops[y.i] || '?')).join(', '))}</small>` : '';
+  const row = (r, b = r.b) => { const ps = payState(b), seats = seatsOf(b), late = accontoScaduto(b);
     const wa = needsReminder(b) ? waHref(b.telefono, reminderText(b)) : '';
     return `<div class="pax-line${wa ? ' has-wa' : ''}"><button class="pax" data-act="booking" data-id="${b.id}">
       <span class="pax-seats" aria-label="Posti ${esc(seats.join(', '))}">${seats.length ? esc(seats.slice(0, 4).join(' ')) + (seats.length > 4 ? ` <i>+${seats.length - 4}</i>` : '') : num(b.posti)}</span>
-      <span class="pax-who"><b>${esc(nameOf(b))}</b><small>${plural(num(b.posti), 'persona', 'persone')}</small>${b.note ? `<small class="pax-note">${esc(String(b.note).slice(0, 70))}</small>` : ''}${DUP.has(b.id) ? '<small class="dup-chip">Stesso numero di un’altra prenotazione</small>' : ''}</span>
+      <span class="pax-who"><b>${esc(nameOf(b))}</b><small>${plural(num(b.posti), 'persona', 'persone')}</small>${where(r)}${b.note ? `<small class="pax-note">${esc(String(b.note).slice(0, 70))}</small>` : ''}${DUP.has(b.id) ? '<small class="dup-chip">Stesso numero di un’altra prenotazione</small>' : ''}</span>
       <span class="pax-pay"><span class="chip ${ps.k}">${esc(late ? 'Acconto scaduto' : ps.t)}</span>${residuo(b) > 0 && !b.riserva_aziendale ? `<small>${eur(residuo(b))}</small>` : ''}</span>
     </button>${wa ? `<a class="pax-wa" href="${esc(wa)}" target="_blank" rel="noopener" data-log="sollecito" data-id="${b.id}" aria-label="Scrivi a ${esc(nameOf(b))} su WhatsApp per ${num(b.pagato) > 0 ? 'il saldo' : 'l’acconto'}">${ic('chat')}<span>${num(b.pagato) > 0 ? 'Saldo' : 'Acconto'}</span></a>` : ''}</div>`; };
   const counts = Object.fromEntries(FILTERS.map(([k]) => { const f = V.f; V.f = k; const q = V.q; V.q = ''; const n = all.filter(matches).length; V.f = f; V.q = q; return [k, n]; }));
@@ -113,11 +120,9 @@ function passengers(t) {
       ${!isClosed(t) && tripStats(t).free > 0 ? `<button class="btn ghost new-bk" data-act="daMsg" aria-label="Prenota da un messaggio WhatsApp">${ic('chat')}<span>Da un messaggio</span></button><button class="btn primary new-bk" data-act="nuova">${ic('plus')}<span>Nuova prenotazione</span></button>` : ''}
     </div>
     <div class="filters" role="group" aria-label="Filtra passeggeri">${FILTERS.map(([k, l]) => counts[k] || k === 'tutti' ? `<button class="${V.f === k ? 'on' : ''}" aria-pressed="${V.f === k}" data-act="filter" data-v="${k}">${l} <small>${counts[k]}</small></button>` : '').join('')}</div>
-    ${list.length ? [...groups].map(([stop, bs]) => `<section class="stop-group"><h3>${ic('pin')} ${esc(stop)} <small>${plural(bs.reduce((a, b) => a + num(b.posti), 0), 'persona', 'persone')}</small></h3>${bs.map(row).join('')}</section>`).join('')
+    ${list.length ? sorted.map(([stop, g]) => `<section class="stop-group"><h3>${ic('pin')} ${esc(stop)} <small>${plural(g.n, 'persona', 'persone')}</small></h3>${g.rows.map(r => row(r)).join('')}</section>`).join('')
       : empty(all.length ? 'Nessun passeggero con questo filtro.' : 'Ancora nessuna prenotazione su questo bus.')}`;
 }
-/* «SAN NICANDRO G.co» e «San Nicandro Garganico» sono la stessa fermata */
-const normStop = s => fold(s).replace(/\bg\.?\s*co\b/g, 'garganico').replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
 const titleOr = s => String(s || 'Fermata non indicata').trim().replace(/\s+/g, ' ').toLowerCase().replace(/(^|\s)\S/g, m => m.toUpperCase());
 
 function seatMap(t) {
@@ -201,14 +206,15 @@ function rientro(t, all) {
 function noteFlags(t) {
   const st = stopsOf(t);
   return bookingsOf(t.id).filter(b => !b.riserva_aziendale).map(b => { const x = noteInfo(b, t); if (!x) return null; const sp = splitOf(b, t, x);
-    return { id: b.id, level: x.level, title: x.level === 'alert' ? alertText(b, t, x) : '', note: String(x.note).slice(0, 400), qui: sp.away.length ? sp.qui : null, split: sp.away.filter(y => st[y.i]).map(y => ({ stop: st[y.i].nome, n: y.n })) }; }).filter(Boolean).slice(0, 300);
+    return { id: b.id, level: x.level, title: x.level === 'alert' ? alertText(b, t, x) : '', note: String(x.note).slice(0, 400), qui: sp.away.length ? sp.qui : null, tutti: !!sp.tutti, split: sp.away.filter(y => st[y.i]).map(y => ({ stop: st[y.i].nome, n: y.n })) }; }).filter(Boolean).slice(0, 300);
 }
 /* CSV dei passeggeri fermata per fermata, nell'ordine del percorso (come l'esportazione della versione web) */
 function imbarcoCsv(t) {
   const all = bookingsOf(t.id).filter(b => !b.riserva_aziendale), stops = stopsOf(t);
-  const order = b => { const i = stopIndex(b, t); return i < 0 ? 999 : i; };
-  const rows = all.slice().sort((a, b) => order(a) - order(b) || nameOf(a).localeCompare(nameOf(b), 'it')).map(b => { const i = stopIndex(b, t), s = i >= 0 ? stops[i] : null, x = noteInfo(b, t);
-    return [s ? s.nome : (b.fermata_partenza || 'Fermata non indicata'), s ? hhmm(s.orario) : '', nameOf(b), b.telefono || '', num(b.posti), seatsOf(b).join(' '), residuo(b) > 0 ? residuo(b).toFixed(2) : '0', onBoard(b) ? 'si' : '', x ? (x.level === 'alert' ? 'DA CONTROLLARE: ' : '') + x.note : ''];
+  const lines = all.flatMap(b => boardingOf(b, t).map(p => ({ b, p })));
+  const order = y => y.p.i < 0 ? 999 : y.p.i;
+  const rows = lines.sort((a, b) => order(a) - order(b) || nameOf(a.b).localeCompare(nameOf(b.b), 'it')).map(({ b, p }) => { const s = p.i >= 0 ? stops[p.i] : null, x = noteInfo(b, t);
+    return [s ? s.nome : (b.fermata_partenza || 'Fermata non indicata'), s ? hhmm(s.orario) : '', nameOf(b), b.telefono || '', p.n == null ? 'una parte' : p.n, seatsOf(b).join(' '), residuo(b) > 0 ? residuo(b).toFixed(2) : '0', onBoard(b) ? 'si' : '', x ? (x.level === 'alert' ? 'DA CONTROLLARE: ' : '') + x.note : ''];
   });
   import('../legacy.js').then(m => m.csv([['Fermata', 'Orario', 'Nome', 'Telefono', 'Persone', 'Posti', 'Da incassare EUR', 'Salito', 'Nota sulla fermata'], ...rows], 'Imbarco_' + tripName(t).replace(/[^A-Za-z0-9]+/g, '_') + '_' + t.data_partenza + (busGroup(t).length > 1 ? '_bus' + busNo(t) : '')));
 }
@@ -217,16 +223,17 @@ function imbarco(t) {
   const all = bookingsOf(t.id).filter(b => !b.riserva_aziendale), stops = stopsOf(t);
   /* chi si divide tra più fermate («2 salgono a San Severo»): il nome compare a ogni fermata, con quante persone salgono lì */
   const SP = new Map(all.map(b => [b.id, splitOf(b, t)]));
-  const fromNotes = i => all.filter(b => SP.get(b.id).away.some(y => y.i === i));
-  const groups = stops.map((s, i) => ({ s, i, bs: all.filter(b => stopIndex(b, t) === i) })).filter(g => g.bs.length || fromNotes(g.i).length);
-  const other = all.filter(b => stopIndex(b, t) < 0);
+  const MS = new Map(all.map(b => [b.id, mainStop(b, t, SP.get(b.id))]));
+  const fromNotes = i => all.filter(b => !SP.get(b.id).tutti && SP.get(b.id).away.some(y => y.i === i));
+  const groups = stops.map((s, i) => ({ s, i, bs: all.filter(b => MS.get(b.id) === i) })).filter(g => g.bs.length || fromNotes(g.i).length);
+  const other = all.filter(b => MS.get(b.id) < 0);
   if (other.length) groups.push({ s: { nome: 'Altre fermate', orario: null, luogo: '' }, i: -1, bs: other });
   const tot = all.reduce((a, b) => a + num(b.posti), 0), on = all.filter(onBoard).reduce((a, b) => a + num(b.posti), 0);
-  const qui = b => SP.get(b.id).away.length ? SP.get(b.id).qui : num(b.posti);
+  const qui = b => SP.get(b.id).away.length && !SP.get(b.id).tutti ? SP.get(b.id).qui : num(b.posti);
   const row = b => { const ok = onBoard(b), seats = seatsOf(b), sp = SP.get(b.id);
     return `<button class="board-row${ok ? ' on' : ''}" data-act="checkin" data-id="${b.id}" aria-pressed="${ok}">
       <span class="tick" aria-hidden="true">${ok ? ic('check') : ''}</span>
-      <span class="br-who"><b>${esc(nameOf(b))}</b><small>${plural(num(b.posti), 'persona', 'persone')}${seats.length ? ', posti ' + esc(seats.join(' ')) : ''}${sp.away.length ? `: qui ne salgono ${sp.qui}, ${esc(sp.away.map(y => (y.n || 'altri') + ' a ' + (stops[y.i] ? stops[y.i].nome : '?')).join(', '))}` : ''}</small>${ok && b.checked_in_at ? `<small class="ok">salito ${esc(whenIt(b.checked_in_at))}</small>` : ''}${(() => { const x = noteInfo(b, t); return x ? `<small class="br-note ${x.level}">${ic(x.level === 'alert' ? 'alert' : 'pin')} ${esc(x.note.length > 140 ? x.note.slice(0, 140) + '…' : x.note)}</small>` : ''; })()}</span>
+      <span class="br-who"><b>${esc(nameOf(b))}</b><small>${plural(num(b.posti), 'persona', 'persone')}${seats.length ? ', posti ' + esc(seats.join(' ')) : ''}${sp.tutti ? `: salgono tutti qui (dalla nota), prenotato a ${esc(b.fermata_partenza || '?')}` : sp.away.length ? `: qui ne salgono ${sp.qui}, ${esc(sp.away.map(y => (y.n || 'altri') + ' a ' + (stops[y.i] ? stops[y.i].nome : '?')).join(', '))}` : ''}</small>${ok && b.checked_in_at ? `<small class="ok">salito ${esc(whenIt(b.checked_in_at))}</small>` : ''}${(() => { const x = noteInfo(b, t); return x ? `<small class="br-note ${x.level}">${ic(x.level === 'alert' ? 'alert' : 'pin')} ${esc(x.note.length > 140 ? x.note.slice(0, 140) + '…' : x.note)}</small>` : ''; })()}</span>
       ${residuo(b) > 0 ? `<span class="chip none">deve ${eur(residuo(b))}</span>` : ''}
     </button>`; };
   return `<div class="driver-acts"><button class="btn primary" data-act="autista">${ic('phone')} Link per l'autista</button><button class="btn ghost" data-act="listaPdf">${ic('doc')} Lista in PDF</button><button class="btn ghost" data-act="foglio">${ic('seat')} Piantina e fermate PDF</button><button class="btn ghost" data-act="imbCsv">${ic('down')} CSV per fermata</button></div>${(() => { const al = all.map(b => ({ b, x: noteInfo(b, t) })).filter(y => y.x && y.x.level === 'alert'); return al.length ? `<section class="banner warn-b note-alerts">${ic('alert')}<div><b>${al.length === 1 ? 'Una nota parla di fermate' : al.length + ' note parlano di fermate'}: controlla</b><ul>${al.map(y => `<li><b>${esc(alertText(y.b, t, y.x))}</b><span>«${esc(y.x.note.length > 160 ? y.x.note.slice(0, 160) + '…' : y.x.note)}»</span>${y.x.fuori && waNumber(y.b.telefono) ? `<a class="btn wa small" href="${esc(waHref(y.b.telefono, fuoriText(y.b, t)))}" target="_blank" rel="noopener">${ic('chat')} Scrivigli: sale alla fermata prevista</a>` : ''}</li>`).join('')}</ul></div></section>` : ''; })()}${legSwitch(on, tot, S.backReady ? pp(all.filter(backOf)) : null)}<div class="board-sum"><div><b>${on}</b><span>/${tot} saliti</span></div><span class="meter"><i style="--w:${tot ? Math.round(on / tot * 100) : 0}%"></i></span></div>

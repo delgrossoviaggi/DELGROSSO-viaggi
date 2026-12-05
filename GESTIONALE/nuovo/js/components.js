@@ -28,8 +28,8 @@ export function routeLine(t, { compact = false } = {}) {
   const stops = stopsOf(t);
   const pts = compact
     ? [stops[0] ? { nome: stops[0].nome, sub: stops.length > 1 ? '+' + (stops.length - 1) + (stops.length === 2 ? ' fermata' : ' fermate') : '' } : null, { nome: destOf(t), dest: true }].filter(Boolean)
-    : [...stops.map(s => ({ nome: s.nome, sub: hhmm(s.orario) ? 'ore ' + hhmm(s.orario) : '', luogo: s.luogo })), { nome: destOf(t), dest: true }];
-  return `<ol class="route${compact ? ' compact' : ''}">${pts.map(p => `<li class="${p.dest ? 'dest' : ''}"><i></i><b>${esc(p.nome)}</b>${p.sub ? `<small>${esc(p.sub)}</small>` : ''}${p.luogo ? `<small class="luogo">${esc(p.luogo)}</small>` : ''}</li>`).join('')}</ol>`;
+    : [...stops.map(s => ({ nome: s.nome, sub: hhmm(s.orario) ? 'ore ' + hhmm(s.orario) : '', luogo: s.luogo, interna: !s.sito })), { nome: destOf(t), dest: true }];
+  return `<ol class="route${compact ? ' compact' : ''}">${pts.map(p => `<li class="${p.dest ? 'dest' : ''}"><i></i><b>${esc(p.nome)}</b>${p.interna ? '<span class="tag-gest">solo gestionale</span>' : ''}${p.sub ? `<small>${esc(p.sub)}</small>` : ''}${p.luogo ? `<small class="luogo">${esc(p.luogo)}</small>` : ''}</li>`).join('')}</ol>`;
 }
 
 /* la corsa: come una riga di orario dei bus di linea */

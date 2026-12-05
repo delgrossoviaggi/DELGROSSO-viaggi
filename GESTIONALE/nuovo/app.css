@@ -286,6 +286,8 @@ h2.month{font-size:15px;font-weight:700;color:var(--grigio);text-transform:capit
 .pax-who b{font-weight:700;overflow:hidden;text-overflow:ellipsis}
 .pax-who small{color:var(--grigio);font-size:13.5px}
 .pax-who .pax-note{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-style:italic}
+.pax-who .pax-stop{display:flex;align-items:center;gap:4px;color:var(--blu);font-weight:600}
+.pax-who .pax-stop .ic{width:14px;height:14px;flex:none}
 .pax-pay{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
 .pax-pay small{font-weight:800;color:var(--rosso);font-variant-numeric:tabular-nums}
 
@@ -892,6 +894,10 @@ button.cell{border:0;padding:0}
 .se-acts button{width:40px;height:40px;border:1px solid var(--linea);border-radius:10px;background:var(--bianco);display:grid;place-items:center}
 .se-acts button:disabled{opacity:.35}
 .se-acts .ic{width:18px;height:18px}
+.se-help{margin:0 0 8px}
+.se-sito{align-self:flex-start;margin-top:2px}
+.se-sito button{min-height:36px}
+.tag-gest{display:inline-block;align-self:flex-start;margin:3px 0 1px;padding:1px 8px;border-radius:999px;background:var(--linea-2);color:var(--grigio);font-size:12px;font-weight:600;vertical-align:2px}
 .field textarea{font:inherit;border:1px solid var(--linea);border-radius:14px;padding:10px 14px;background:var(--bianco);resize:vertical}
 .page-head .btn.primary{width:auto}
 .row2 > *{min-width:0}

@@ -1,6 +1,6 @@
 /* GESTIONE DEL VIAGGIO: crea e modifica (con orari e punti d'incontro delle fermate), sito,
    locandina, bus BIS, sposta passeggeri tra i bus, posti DELGROSSO, chiusura, annullamento.
-   Stesse funzioni del gestionale attuale: dg_save_trip_v14, dg_set_trip_online_state, dg_open_trip_bis_v1,
+   Stesse funzioni del gestionale attuale: dg_save_trip_v15 (fermate sul sito / solo gestionale; v14 se manca), dg_set_trip_online_state, dg_open_trip_bis_v1,
    dg_reseat_bookings_multibus_v2, dg_reserve_company_seats, dg_trip_closure_preview_v1, dg_close_trip_v1,
    dg26_annulla_viaggio_e_prenotazioni_v1. */
 import { S, tripById, tripName, tripStats, groupStats, busGroup, busNo, bookingsOf, nameOf, seatsOf, layoutFor, seatId, seatUsable, seatOwner, isOnline, isSoldOut, isClosed, splitStops, needsBus, paceWords } from './data.js';
@@ -40,9 +40,9 @@ export function tripForm(id) {
   const t = id ? tripById(id) : null;
   const rows = t ? S.stops.filter(s => s.viaggio_id === t.id && s.attiva !== false).sort((a, b) => num(a.ordine) - num(b.ordine)) : [];
   F.split = rows.some(s => splitStops(s.nome).length > 1);
-  F.stops = rows.length ? rows.flatMap(s => splitStops(s.nome).map((n, k) => ({ nome: n, orario: k ? '' : String(s.orario || '').slice(0, 5), punto: k ? '' : s.punto_incontro || '' })))
-    : t ? splitStops(t.luogo_partenza).map(n => ({ nome: n, orario: '', punto: '' }))
-      : ['San Severo', 'Apricena', 'San Nicandro Garganico'].map(n => ({ nome: n, orario: '', punto: '' }));
+  F.stops = rows.length ? rows.flatMap(s => splitStops(s.nome).map((n, k) => ({ nome: n, orario: k ? '' : String(s.orario || '').slice(0, 5), punto: k ? '' : s.punto_incontro || '', sito: s.sul_sito !== false })))
+    : t ? splitStops(t.luogo_partenza).map(n => ({ nome: n, orario: '', punto: '', sito: true }))
+      : ['San Severo', 'Apricena', 'San Nicandro Garganico'].map(n => ({ nome: n, orario: '', punto: '', sito: true }));
   F.id = id || '';
   drawForm(t);
 }
@@ -55,8 +55,10 @@ function drawForm(t) {
     <label class="field">Autobus<select id="tfBus"><option value="">Da assegnare</option>${S.fleet.map(f => `<option value="${f.id}" ${t && t.autobus_id === f.id ? 'selected' : ''}>${esc(fleetName(f))}${f.posti ? ', ' + num(f.posti) + ' posti' : ''}</option>`).join('')}</select></label>
     <p class="note warn-n" id="tfBusNote" ${t && busyNote(t.autobus_id, t.data_partenza, t.id) ? '' : 'hidden'}>${t ? esc(busyNote(t.autobus_id, t.data_partenza, t.id)) : ''}</p>
     <span class="field-l">Fermate, orari e punti d'incontro</span>
+    <p class="muted small se-help">Le fermate «Solo gestionale» le vedete voi e l'autista e le potete scegliere quando prenotate voi, ma non compaiono sul sito né sulle locandine.</p>
     ${F.split ? '<p class="note">Le fermate erano scritte tutte in una riga: qui le vedi una per una. Se salvi, anche il sito le mostrerà separate.</p>' : ''}
-    <div class="stops-ed">${F.stops.map((s, i) => `<div class="se-row"><span class="stop-no">${i + 1}</span><div class="se-f"><input data-se="nome" data-i="${i}" value="${esc(s.nome)}" placeholder="Fermata" aria-label="Fermata ${i + 1}" autocomplete="off"><div class="se-2"><input data-se="orario" data-i="${i}" type="time" value="${esc(s.orario)}" aria-label="Orario fermata ${i + 1}"><input data-se="punto" data-i="${i}" value="${esc(s.punto)}" placeholder="Punto d'incontro" aria-label="Punto d'incontro fermata ${i + 1}" autocomplete="off"></div></div>
+    <div class="stops-ed">${F.stops.map((s, i) => `<div class="se-row"><span class="stop-no">${i + 1}</span><div class="se-f"><input data-se="nome" data-i="${i}" value="${esc(s.nome)}" placeholder="Fermata" aria-label="Fermata ${i + 1}" autocomplete="off"><div class="se-2"><input data-se="orario" data-i="${i}" type="time" value="${esc(s.orario)}" aria-label="Orario fermata ${i + 1}"><input data-se="punto" data-i="${i}" value="${esc(s.punto)}" placeholder="Punto d'incontro" aria-label="Punto d'incontro fermata ${i + 1}" autocomplete="off"></div>
+      <div class="seg small se-sito" role="group" aria-label="Dove si vede la fermata ${i + 1}"><button type="button" class="${s.sito ? 'on' : ''}" aria-pressed="${s.sito}" data-act="seSito" data-i="${i}" data-v="1">Sul sito</button><button type="button" class="${s.sito ? '' : 'on'}" aria-pressed="${!s.sito}" data-act="seSito" data-i="${i}" data-v="0">Solo gestionale</button></div></div>
       <div class="se-acts"><button data-act="seUp" data-i="${i}" aria-label="Sposta su" ${i ? '' : 'disabled'}>↑</button><button data-act="seDel" data-i="${i}" aria-label="Togli la fermata">${ic('close')}</button></div></div>`).join('')}</div>
     <button class="btn ghost small add-scad" data-act="seAdd">${ic('plus')} Aggiungi una fermata</button>
     <label class="field">Descrizione per il sito (facoltativa)<textarea id="tfDesc" rows="4">${v('descrizione')}</textarea></label>
@@ -81,25 +83,40 @@ function keepForm() { /* conserva i campi principali quando si ridisegna per le 
 }
 async function saveForm(el, ctx) {
   const t = F.t, v = id => (document.getElementById(id) || {}).value || '';
-  const stops = F.stops.map(s => ({ ...s, nome: s.nome.trim().replace(/\s+/g, ' ') })).filter(s => s.nome);
+  /* «San Severo - Penny Via Apricena» resta una fermata sola: il trattino con gli spazi diventa «–»,
+     altrimenti si leggerebbe come un elenco di fermate scritte in una riga */
+  const stops = F.stops.map(s => ({ ...s, nome: s.nome.trim().replace(/\s+/g, ' ').replace(/\s*\|\s*|\s+-\s*|\s*-\s+/g, ' – ') })).filter(s => s.nome);
   const busId = v('tfBus'), f = S.fleet.find(x => x.id === busId);
   const body = { titolo: v('tfTitolo').trim(), destinazione: v('tfDest').trim(), data_partenza: v('tfData'), ora_partenza: v('tfOra') || null, prezzo: r2(num(v('tfPrezzo'))), posti_totali: Math.floor(num(v('tfPosti'))), autobus_id: busId || null, autobus: f ? fleetName(f) : null, descrizione: v('tfDesc').trim() || null, pubblicato: v('tfPub'), stato: v('tfStato'), minimo_partecipanti: num(t && t.minimo_partecipanti) || 40 };
   if (!body.titolo || !body.destinazione || !body.data_partenza) return toast('Titolo, destinazione e data sono obbligatori.', true);
   if (!(body.posti_totali >= 1)) return toast('Scrivi i posti totali.', true);
   if (!stops.length) return toast('Scrivi almeno una fermata.', true);
   if (new Set(stops.map(s => s.nome.toLowerCase())).size !== stops.length) return toast('Ci sono due fermate con lo stesso nome.', true);
+  if (!stops.some(s => s.sito)) return toast('Almeno una fermata deve essere «Sul sito».', true);
   if (f && num(f.posti) && body.posti_totali > num(f.posti)) return toast('Questo autobus ha solo ' + num(f.posti) + ' posti.', true);
   const id = t ? t.id : uuid();
   await busy(el, 'Salvo…', async () => {
-    await rpc('dg_save_trip_v14', { p_id: id, p_data: body, p_stops: stops.map(s => s.nome) });
-    let warn = '';
+    const scelta = await saveTrip(id, body, stops);
+    let warn = scelta ? '' : 'Viaggio salvato, ma la scelta «Solo gestionale» non è ancora attiva: per ora tutte le fermate sono sul sito.';
     for (const s of stops) {
       try { await patch('viaggi_fermate', { viaggio_id: 'eq.' + id, nome: 'eq.' + s.nome }, { orario: s.orario || null, punto_incontro: s.punto.trim() || null }); }
-      catch { warn = 'Viaggio salvato, ma alcuni orari delle fermate non sono stati salvati: riprova.'; }
+      catch { warn = warn || 'Viaggio salvato, ma alcuni orari delle fermate non sono stati salvati: riprova.'; }
     }
     closeSheet(); toast(warn || (t ? 'Viaggio aggiornato' : 'Viaggio creato'), !!warn);
     await ctx.refresh(); if (!t) ctx.go('#/viaggio/' + id + '?tab=info');
   });
+}
+
+/* salva viaggio e fermate: quelle «Solo gestionale» non vanno sul sito.
+   Finché sul server c'è solo dg_save_trip_v14 salva lo stesso, e risponde false se c'erano fermate solo gestionale. */
+async function saveTrip(id, body, stops) {
+  const names = stops.map(s => s.nome);
+  try { await rpc('dg_save_trip_v15', { p_id: id, p_data: body, p_stops: names, p_site_stops: stops.filter(s => s.sito !== false).map(s => s.nome) }); return true; }
+  catch (e) {
+    if (!/dg_save_trip_v15/.test(String(e && e.message))) throw e;
+    await rpc('dg_save_trip_v14', { p_id: id, p_data: body, p_stops: names });
+    return stops.every(s => s.sito !== false);
+  }
 }
 
 /* ---------- RIPETI UNA GITA: stessa gita su un'altra data (fermate con orari, prezzo, bus, piantina, locandina) ---------- */
@@ -139,15 +156,14 @@ async function repeatSave(el, ctx) {
   if (!isoOk(d)) return toast('Scegli la nuova data.', true);
   if (d < today()) return toast('La data è già passata.', true);
   const rows = S.stops.filter(s => s.viaggio_id === t.id && s.attiva !== false).sort((a, b) => num(a.ordine) - num(b.ordine));
-  const stops = rows.length ? rows.map(s => ({ nome: String(s.nome).trim(), orario: s.orario, punto: s.punto_incontro })) : splitStops(t.luogo_partenza).map(n => ({ nome: n }));
+  const stops = rows.length ? rows.map(s => ({ nome: String(s.nome).trim(), orario: s.orario, punto: s.punto_incontro, sito: s.sul_sito !== false })) : splitStops(t.luogo_partenza).map(n => ({ nome: n, sito: true }));
   if (!stops.length) return toast('La gita di partenza non ha fermate: usa «Nuovo viaggio».', true);
   const posti = f && num(f.posti) ? Math.min(num(t.posti_totali) || num(f.posti), num(f.posti)) : num(t.posti_totali) || 50;
   const body = { titolo: v('rpTitolo').trim() || retitle(t.titolo || '', d), destinazione: t.destinazione, data_partenza: d, ora_partenza: v('rpOra') || null, prezzo: r2(num(v('rpPrezzo'))), posti_totali: posti, autobus_id: busId || null, autobus: f ? fleetName(f) : null, descrizione: t.descrizione || null, pubblicato: (document.getElementById('rpPub') || {}).checked ? 'SI' : 'NO', stato: 'Programmato', minimo_partecipanti: num(t.minimo_partecipanti) || null };
   if (t.locandina) body.locandina = t.locandina;
   const id = uuid(), tl = S.tripLayouts.find(x => x.viaggio_id === t.id && x.layout_id);
   await busy(el, 'Creo…', async () => {
-    await rpc('dg_save_trip_v14', { p_id: id, p_data: body, p_stops: stops.map(s => s.nome) });
-    const warn = [];
+    const warn = (await saveTrip(id, body, stops)) ? [] : ['sito'];
     for (const s of stops) {
       if (!s.orario && !s.punto) continue;
       try { await patch('viaggi_fermate', { viaggio_id: 'eq.' + id, nome: 'eq.' + s.nome }, { orario: s.orario || null, punto_incontro: s.punto || null }); } catch { warn.push('orari'); }
@@ -156,7 +172,7 @@ async function repeatSave(el, ctx) {
       try { const r = await rpc('dg28_publish_trip_layout_v1', { p_viaggio_id: id, p_layout_id: tl.layout_id }); if (!r || r.success !== true) warn.push('piantina'); } catch { warn.push('piantina'); }
     }
     closeSheet();
-    toast(warn.length ? `Gita creata, ma ${warn.includes('piantina') ? 'la piantina va pubblicata da «Crea / Modifica piantine»' : 'alcuni orari delle fermate vanno riscritti'}.` : `Gita creata per ${dateShort(d)}${body.pubblicato === 'SI' ? ' e messa sul sito' : ': è nascosta, mettila sul sito quando è pronta'}.`, !!warn.length);
+    toast(warn.length ? `Gita creata, ma ${warn.includes('piantina') ? 'la piantina va pubblicata da «Crea / Modifica piantine»' : warn.includes('sito') ? 'le fermate «Solo gestionale» per ora sono sul sito' : 'alcuni orari delle fermate vanno riscritti'}.` : `Gita creata per ${dateShort(d)}${body.pubblicato === 'SI' ? ' e messa sul sito' : ': è nascosta, mettila sul sito quando è pronta'}.`, !!warn.length);
     await ctx.refresh(); ctx.go('#/viaggio/' + id + '?tab=info');
   });
 }
@@ -262,7 +278,8 @@ export function tripActions(getTrip) {
     gvEdit() { tripForm(T().id); },
     gvRep() { repeatSheet(T()); },
     gvRepOk(el, ctx) { repeatSave(el, ctx); },
-    seAdd() { F.stops.push({ nome: '', orario: '', punto: '' }); keepForm(); },
+    seAdd() { F.stops.push({ nome: '', orario: '', punto: '', sito: true }); keepForm(); },
+    seSito(el) { const s = F.stops[+el.dataset.i]; if (s) { s.sito = el.dataset.v === '1'; keepForm(); } },
     seDel(el) { F.stops.splice(+el.dataset.i, 1); keepForm(); },
     seUp(el) { const i = +el.dataset.i; if (i > 0) { [F.stops[i - 1], F.stops[i]] = [F.stops[i], F.stops[i - 1]]; keepForm(); } },
     tfOk(el, ctx) { saveForm(el, ctx); },
