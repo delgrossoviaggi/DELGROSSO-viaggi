@@ -1,6 +1,8 @@
 /* WHATSAPP: il numero ufficiale, i numeri dei clienti per creare i gruppi di ogni gita (copia, VCF, CSV)
    e il link del gruppo da mandare a chi accetta. Come «WhatsApp Business» e «Numeri WhatsApp gruppi» della versione web.
    Nessun invio automatico: si apre WhatsApp con il testo pronto e l'operatore preme invia.
+   Un link d'invito per ogni bus (salvato sul viaggio di quel bus): ognuno riceve il link del gruppo del suo bus,
+   senza salvare i numeri in rubrica e senza API.
    Il link del gruppo si manda solo a chi ha detto sì: il consenso viene registrato (dg_trip_group_consents_v65). */
 import { S, tripName, tripGroups, nameOf, active, busNo, myName } from '../data.js';
 import { get, post, auth } from '../api.js';
@@ -9,7 +11,7 @@ import { ic, sheet, closeSheet, toast, empty } from '../ui.js';
 import { csv } from '../legacy.js';
 
 const OFFICIAL = '393208815899';
-const V = { trip: '', bus: 'all', sel: new Set(), links: null, cons: null, loading: false, lastTrip: '' };
+const V = { trip: '', bus: 'all', sel: new Set(), links: null, cons: null, loading: false, lastTrip: '', applied: '' };
 
 /* numeri come nella versione web: +39 per i cellulari e i fissi italiani, altrimenti serve il prefisso */
 function normalize(v) {
@@ -33,9 +35,9 @@ function read(g) {
     count++; pax += Math.max(0, num(b.posti));
     const phone = normalize(b.telefono);
     if (!phone) { missing.push({ b, t }); continue; }
-    let it = map.get(phone); if (!it) { it = { phone, names: [], bus: [], stops: [], books: [], seats: 0 }; map.set(phone, it); }
+    let it = map.get(phone); if (!it) { it = { phone, names: [], bus: [], trips: [], stops: [], books: [], seats: 0 }; map.set(phone, it); }
     if (!it.names.includes(nameOf(b))) it.names.push(nameOf(b));
-    const bl = 'Bus ' + busNo(t); if (!it.bus.includes(bl)) it.bus.push(bl);
+    const bl = 'Bus ' + busNo(t); if (!it.bus.includes(bl)) it.bus.push(bl); if (!it.trips.includes(t)) it.trips.push(t);
     if (b.fermata_partenza && !it.stops.includes(b.fermata_partenza)) it.stops.push(b.fermata_partenza);
     it.seats += Math.max(0, num(b.posti)); it.books.push(b);
   }
@@ -50,41 +52,54 @@ async function loadLinks(ctx) {
   } catch { V.links = new Map(); V.cons = []; }
   V.loading = false; if (ctx) ctx.render();
 }
-const linkOf = g => V.links && (V.links.get(g.main.id) || g.buses.map(t => V.links.get(t.id)).find(Boolean)) || '';
+/* il link d'invito di un bus: ogni bus ha il suo gruppo (con un bus solo è il link della gita) */
+const linkOfBus = t => (V.links && t && V.links.get(t.id)) || '';
 const consented = b => (V.cons || []).some(x => x.booking_id === b.id && !x.revoked_at);
+const invited = x => x.books.some(consented);
+/* i link che riceve un numero: quelli dei bus su cui ha posti */
+const linksOf = x => x.trips.map(t => ({ t, url: linkOfBus(t) })).filter(l => l.url);
 
 export function render(params, ctx) {
   if (params && params.sez && V.hash !== location.hash) { V.hash = location.hash; setTimeout(() => { const el = document.getElementById('wa-numeri'); if (el) el.scrollIntoView(); }, 30); }
+  if (params && params.trip && V.applied !== location.hash) { V.applied = location.hash; V.trip = params.trip; V.lastTrip = params.trip; V.sel.clear(); V.bus = params.bus || 'all'; }
   if (!V.links) loadLinks(ctx);
   const gs = groupsAll(), g = currentGroup();
   if (g && V.trip !== g.main.id) V.trip = g.main.id;
   if (V.lastTrip !== V.trip) { V.sel.clear(); V.lastTrip = V.trip; V.bus = 'all'; }
   const r = g ? read(g) : { items: [], missing: [], pax: 0, count: 0 };
   for (const p of [...V.sel]) if (!r.items.some(x => x.phone === p)) V.sel.delete(p);
-  const link = g ? linkOf(g) : '';
+  const multi = !!g && g.buses.length > 1, shown = g ? g.buses.filter(t => V.bus === 'all' || t.id === V.bus) : [];
+  const nInv = r.items.filter(invited).length;
+  const busStat = t => { const its = r.items.filter(x => x.trips.includes(t)); return its.filter(invited).length + '/' + its.length; };
   return `<div class="page wa-page">
     <a class="back-menu" href="#/menu">${ic('back')} Menu</a>
     <header class="page-head"><div><h1>WhatsApp</h1><p>Numero ufficiale +39 320 881 5899: richieste, conferme, acconti, saldi e gruppi</p></div>
       <a class="btn primary wa-open" href="https://wa.me/${OFFICIAL}" target="_blank" rel="noopener">${ic('chat')} Apri WhatsApp ufficiale</a></header>
     <p class="note">Nessun messaggio parte da solo: il gestionale apre WhatsApp con il testo pronto e tu premi invia. Una richiesta arrivata su WhatsApp non blocca posti finché non la registri come prenotazione.</p>
-    <section class="card" id="wa-numeri"><h3>Numeri per i gruppi della gita</h3>
+    <section class="card" id="wa-numeri"><h3>Gruppi WhatsApp della gita</h3>
       ${gs.length ? `<div class="wa-pick"><label class="field">Viaggio<select data-input="waTrip">${gs.map(x => `<option value="${x.main.id}" ${x.main.id === V.trip ? 'selected' : ''}>${esc(dateShort(x.main.data_partenza))}, ${esc(tripName(x.main))}</option>`).join('')}</select></label>
         ${g && g.buses.length > 1 ? `<label class="field">Autobus<select data-input="waBus"><option value="all">Tutti i bus</option>${g.buses.map(t => `<option value="${t.id}" ${V.bus === t.id ? 'selected' : ''}>Bus ${busNo(t)}</option>`).join('')}</select></label>` : ''}</div>
-      <p class="wa-stats"><span><b>${r.count}</b> prenotazioni</span><span><b>${r.pax}</b> posti</span><span><b>${r.items.length}</b> numeri</span><span><b>${r.missing.length}</b> senza numero valido</span><span><b>${V.sel.size}</b> scelti</span></p>
+      <ol class="wa-steps">
+        <li>In WhatsApp crea il gruppo${multi ? ' di ogni bus (un gruppo per il bus 1, uno per il bus 2…)' : ''}. Se WhatsApp chiede almeno un partecipante, metti un collega.</li>
+        <li>Nel gruppo: tocca il nome del gruppo, poi <b>Invita tramite link</b> e <b>Copia link</b>.</li>
+        <li>Incolla il link qui sotto e salva.</li>
+        <li>Nella lista, <b>Invita nel gruppo</b> apre WhatsApp con l'invito pronto per quel cliente: premi invia. Il numero non finisce in rubrica.</li>
+      </ol>
+      <div class="wa-links">${shown.map(t => { const u = linkOfBus(t);
+        return `<div class="wa-link"><label for="waLink-${t.id}">${multi ? 'Link del gruppo del bus ' + busNo(t) : 'Link del gruppo'}<small>${u ? busStat(t) + ' invitati' : 'non ancora salvato'}</small></label><input id="waLink-${t.id}" type="url" inputmode="url" placeholder="https://chat.whatsapp.com/…" value="${esc(u)}" autocomplete="off"><button class="btn ${u ? 'ghost' : 'primary'} small" data-act="waLinkSave" data-t="${t.id}">Salva</button></div>`; }).join('')}</div>
+      ${multi ? '<p class="muted small">Ognuno riceve il link del gruppo del suo bus. Se fai un gruppo solo per tutta la gita, incolla lo stesso link in ogni bus.</p>' : ''}
+      <p class="wa-stats"><span><b>${r.count}</b> prenotazioni</span><span><b>${r.pax}</b> posti</span><span><b>${r.items.length}</b> numeri</span><span><b>${r.missing.length}</b> senza numero valido</span><span><b>${nInv}</b> invitati nel gruppo</span><span><b>${V.sel.size}</b> scelti</span></p>
       <div class="wa-acts"><button class="btn ghost small" data-act="waAll">Seleziona tutti</button><button class="btn ghost small" data-act="waNone">Deseleziona</button>
         <button class="btn ghost small" data-act="waCopy" ${V.sel.size ? '' : 'disabled'}>${ic('doc')} Copia i numeri scelti</button>
         <button class="btn ghost small" data-act="waVcf" ${V.sel.size ? '' : 'disabled'}>${ic('people')} Contatti VCF</button>
         <button class="btn ghost small" data-act="waCsv" ${r.items.length ? '' : 'disabled'}>${ic('down')} CSV</button></div>
-      ${r.items.length ? `<ul class="wa-list">${r.items.map(x => { const on = V.sel.has(x.phone), ok = x.books.some(consented);
+      ${r.items.length ? `<ul class="wa-list">${r.items.map(x => { const on = V.sel.has(x.phone), ok = invited(x), ls = linksOf(x), miss = x.trips.filter(t => !linkOfBus(t));
         return `<li class="${on ? 'on' : ''}"><button class="wa-check" data-act="waTog" data-p="${x.phone}" aria-pressed="${on}" aria-label="Scegli ${esc(x.names.join(' e '))}">${on ? ic('check') : ''}</button>
-          <span class="wa-who"><b>${esc(x.names.join(' / '))}</b><small>+${x.phone}</small><small>${esc(x.bus.join(', '))}, ${plural(x.seats, 'posto', 'posti')}${x.stops.length ? ', ' + esc(x.stops.join(', ')) : ''}${ok ? ', nel gruppo' : ''}</small></span>
-          <span class="wa-row-acts"><button class="btn ghost small" data-act="waCopyOne" data-p="${x.phone}">Copia</button><a class="btn ghost small" href="https://wa.me/${x.phone}" target="_blank" rel="noopener">Chat</a>${link ? `<button class="btn ghost small" data-act="waInvite" data-p="${x.phone}">Link gruppo</button>` : ''}</span></li>`; }).join('')}</ul>` : empty('Nessun numero per questo viaggio.')}
+          <span class="wa-who"><b>${esc(x.names.join(' / '))}</b><small>+${x.phone}</small><small>${esc(x.bus.join(', '))}, ${plural(x.seats, 'posto', 'posti')}${x.stops.length ? ', ' + esc(x.stops.join(', ')) : ''}</small>${ok ? `<small class="wa-ok">${ic('check')} invito mandato</small>` : ''}</span>
+          <span class="wa-row-acts"><button class="btn ghost small" data-act="waCopyOne" data-p="${x.phone}">Copia</button><a class="btn ghost small" href="https://wa.me/${x.phone}" target="_blank" rel="noopener">Chat</a>${ls.length ? `<button class="btn ${ok ? 'ghost' : 'wa'} small" data-act="waInvite" data-p="${x.phone}">${ic('chat')} ${ok ? 'Invita di nuovo' : 'Invita nel gruppo'}</button>` : `<span class="chip">manca il link${multi ? ' del ' + esc(miss.map(t => 'bus ' + busNo(t)).join(' e ')) : ''}</span>`}</span></li>`; }).join('')}</ul>` : empty('Nessun numero per questo viaggio.')}
       ${r.missing.length ? `<ul class="wa-missing">${r.missing.map(({ b, t }) => `<li>${ic('alert')} ${esc(nameOf(b))}, bus ${busNo(t)}, ${plural(num(b.posti), 'posto', 'posti')}: numero ${esc(b.telefono || 'non inserito')}</li>`).join('')}</ul>` : ''}
-      <p class="muted small">Il gruppo si crea a mano nell'app WhatsApp Business. Con il file VCF i contatti finiscono nella rubrica del telefono e li trovi subito quando aggiungi i partecipanti.</p>` : empty('Nessun viaggio da mostrare.')}
+      <p class="muted small">Con il link d'invito non serve salvare i numeri. Se invece preferisci aggiungerli tu al gruppo, «Contatti VCF» li mette nella rubrica del telefono.</p>` : empty('Nessun viaggio da mostrare.')}
     </section>
-    ${g ? `<section class="card"><h3>Link del gruppo di questa gita</h3>
-      <p class="muted">Incolla il link d'invito del gruppo WhatsApp (in WhatsApp: gruppo, Invita tramite link). Poi, accanto a ogni cliente, «Link gruppo» registra che ha detto sì e apre WhatsApp con l'invito pronto.</p>
-      <div class="wa-link"><input id="waLink" type="url" inputmode="url" placeholder="https://chat.whatsapp.com/…" value="${esc(link)}" autocomplete="off"><button class="btn primary small" data-act="waLinkSave">Salva il link</button></div></section>` : ''}
   </div>`;
 }
 export const title = 'WhatsApp';
@@ -123,21 +138,28 @@ export const actions = {
   },
   async waLinkSave(el, ctx) {
     const g = currentGroup(); if (!g) return;
-    const url = ((document.getElementById('waLink') || {}).value || '').trim();
+    const t = g.buses.find(x => x.id === el.dataset.t); if (!t) return;
+    /* il link copiato da WhatsApp a volte ha spazi o parametri in fondo: si tiene solo l'invito */
+    let url = ((document.getElementById('waLink-' + t.id) || {}).value || '').trim();
+    const m = url.match(/https:\/\/chat\.whatsapp\.com\/(?:invite\/)?([A-Za-z0-9_-]{8,})/); if (m) url = 'https://chat.whatsapp.com/' + m[1];
     if (url && !/^https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9_-]{8,}$/.test(url)) return toast('Il link deve essere quello d’invito: https://chat.whatsapp.com/…', true);
     el.disabled = true;
     try {
-      await post('dg_whatsapp_trip_invites_v61?on_conflict=trip_id', { trip_id: g.main.id, invite_url: url || null, updated_by: auth.me && auth.me.user_id }, 'resolution=merge-duplicates,return=minimal');
-      V.links.set(g.main.id, url); if (!url) V.links.delete(g.main.id);
-      toast(url ? 'Link del gruppo salvato' : 'Link tolto'); ctx.render();
+      await post('dg_whatsapp_trip_invites_v61?on_conflict=trip_id', { trip_id: t.id, invite_url: url || null, updated_by: auth.me && auth.me.user_id }, 'resolution=merge-duplicates,return=minimal');
+      if (!V.links) V.links = new Map();
+      if (url) V.links.set(t.id, url); else V.links.delete(t.id);
+      toast(url ? (g.buses.length > 1 ? 'Link del bus ' + busNo(t) + ' salvato' : 'Link del gruppo salvato') : 'Link tolto'); ctx.render();
     } catch (e) { el.disabled = false; toast(e.message, true); }
   },
   waInvite(el) {
     const g = currentGroup(); if (!g) return;
-    const x = read(g).items.find(i => i.phone === el.dataset.p); const link = linkOf(g); if (!x || !link) return;
-    const first = x.names[0].split(' ')[0];
-    const text = `Ciao ${first}! Questo è il gruppo WhatsApp della gita «${tripName(g.main)}» di ${dayWords(g.main.data_partenza)}: qui trovi orari, fermate e aggiornamenti.\n${link}\n${myName() ? myName() + ', ' : ''}DELGROSSO Viaggi`;
-    sheet(`<p class="big-q">${esc(x.names.join(' / '))} vuole entrare nel gruppo WhatsApp della gita?</p>
+    const x = read(g).items.find(i => i.phone === el.dataset.p); if (!x) return;
+    const ls = linksOf(x); if (!ls.length) return toast('Prima salva il link del gruppo.', true);
+    const multi = g.buses.length > 1, first = x.names[0].split(' ')[0];
+    const dove = !multi ? '' : ls.length === 1 ? ' del bus ' + busNo(ls[0].t) : ' dei bus ' + ls.map(l => busNo(l.t)).join(' e ');
+    const links = ls.length === 1 ? ls[0].url : ls.map(l => 'Bus ' + busNo(l.t) + ': ' + l.url).join('\n');
+    const text = `Ciao ${first}! Questo è il gruppo WhatsApp${dove} della gita «${tripName(g.main)}» di ${dayWords(g.main.data_partenza)}: qui trovi orari, fermate e aggiornamenti.\nEntra da qui:\n${links}\n${myName() ? myName() + ', ' : ''}DELGROSSO Viaggi`;
+    sheet(`<p class="big-q">${esc(x.names.join(' / '))} vuole entrare nel gruppo WhatsApp${esc(dove)}?</p>
       <p class="muted">Il link si manda solo a chi ha detto sì. Premendo il pulsante registri il suo consenso e si apre WhatsApp con l’invito pronto.</p>
       <a class="btn wa" href="https://wa.me/${x.phone}?text=${encodeURIComponent(text)}" target="_blank" rel="noopener" data-log="invite" data-p="${x.phone}">${ic('chat')} Sì, manda l’invito</a>
       <button class="btn ghost" data-act="closeSheet">No, non ancora</button>`, { title: 'Link del gruppo' });
