@@ -286,6 +286,8 @@ h2.month{font-size:15px;font-weight:700;color:var(--grigio);text-transform:capit
 .pax-who b{font-weight:700;overflow:hidden;text-overflow:ellipsis}
 .pax-who small{color:var(--grigio);font-size:13.5px}
 .pax-who .pax-note{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-style:italic}
+.pax-who .pax-stop{display:flex;align-items:center;gap:4px;color:var(--blu);font-weight:600}
+.pax-who .pax-stop .ic{width:14px;height:14px;flex:none}
 .pax-pay{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
 .pax-pay small{font-weight:800;color:var(--rosso);font-variant-numeric:tabular-nums}
 

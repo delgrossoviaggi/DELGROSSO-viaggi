@@ -200,7 +200,12 @@ export function extraOf(raw, stop, others = []) {
 export function stopIndex(b, t) {
   const f = normStop(b.fermata_partenza); if (!f) return -1;
   let best = -1, at = Infinity;
-  stopsOf(t).forEach((x, i) => { const s = normStop(x.nome); if (!s) return; const p = f.indexOf(s), q = p >= 0 ? p : s.includes(f) ? 0 : -1; if (q >= 0 && q < at) { at = q; best = i; } });
+  /* 1) la fermata scritta uguale; 2) la fermata che compare per prima in quello scritto, a pari posto la più precisa
+     («San Severo - Penny Via Apricena» è il Penny, non San Severo); 3) quello scritto è un pezzo del nome di una fermata
+     («Apricena» resta Apricena anche se c'è «San Severo – Penny Via Apricena») */
+  stopsOf(t).forEach((x, i) => { const s = normStop(x.nome); if (!s) return; const p = f.indexOf(s);
+    const sc = s === f ? 0 : p >= 0 ? 1 + p * 1000 + (500 - Math.min(s.length, 499)) : s.includes(f) ? 1e7 + s.length : -1;
+    if (sc >= 0 && sc < at) { at = sc; best = i; } });
   return best;
 }
 export const onBoard = b => b.checkin_effettuato === true || String(b.checkin_stato || '').toUpperCase() === 'PRESENTE';
