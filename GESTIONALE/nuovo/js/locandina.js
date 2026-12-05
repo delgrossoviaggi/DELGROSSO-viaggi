@@ -1,7 +1,7 @@
 /* LOCANDINA PER WHATSAPP: un'immagine verticale (1080x1920, giusta per lo stato) fatta dai dati della gita.
    Solo il logo ufficiale DELGROSSO, i colori della livrea, la foto del bus se c'è.
    Si crea qui nel telefono o nel computer: niente server, niente dati che escono. */
-import { busGroup, groupStats, tripName, stopsOf, fleetOf } from './data.js';
+import { busGroup, groupStats, tripName, siteStopsOf, fleetOf } from './data.js';
 import { esc, eur, num, hhmm, dateLong } from './util.js';
 import { ic, sheet, toast } from './ui.js';
 import { photoUrl } from './livrea.js';
@@ -24,7 +24,7 @@ function lines(ctx, text, max) {
 function round(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
 
 async function draw(t) {
-  const g = busGroup(t), m = g[0] || t, st = groupStats(g), stops = stopsOf(m).slice(0, 5);
+  const g = busGroup(t), m = g[0] || t, st = groupStats(g), stops = siteStopsOf(m).slice(0, 5);
   try { await Promise.all([document.fonts.load('italic 800 120px Archivo'), document.fonts.load('600 48px Archivo'), document.fonts.load('800 48px Archivo')]); } catch {}
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const c = cv.getContext('2d');

@@ -23,7 +23,8 @@ export async function loadAll() {
     const [bookings, seats, stops, tl, bl, ext, fleet, closures, cash, sent, wait, back, pays, closes, docs, mans] = await Promise.all([
       ids.length ? get('prenotazioni', { select: BOOK_COLS, viaggio_id: inList, limit: '4000' }) : none,
       ids.length ? get('prenotazione_posti', { select: 'viaggio_id,prenotazione_id,posto', viaggio_id: inList, limit: '8000' }) : none,
-      ids.length ? get('viaggi_fermate', { select: 'viaggio_id,nome,orario,punto_incontro,ordine,attiva', viaggio_id: inList }).catch(() => []) : none,
+      ids.length ? get('viaggi_fermate', { select: 'viaggio_id,nome,orario,punto_incontro,ordine,attiva,sul_sito', viaggio_id: inList })
+        .catch(() => get('viaggi_fermate', { select: 'viaggio_id,nome,orario,punto_incontro,ordine,attiva', viaggio_id: inList })).catch(() => []) : none,
       ids.length ? get('dg28_trip_layouts', { select: 'viaggio_id,autobus_id,layout_id,configurazione', viaggio_id: inList }).catch(() => []) : none,
       get('dg28_bus_layouts', { select: 'autobus_id,configurazione' }).catch(() => []),
       ids.length ? get('dg3_autobus_esterni_viaggio', { select: 'viaggio_id,posti_totali,configurazione', viaggio_id: inList, attivo: 'eq.true' }).catch(() => []) : none,
@@ -152,9 +153,11 @@ const LIST_RX = /\s-|-\s|\|/;
 export const splitStops = n => LIST_RX.test(String(n || '')) ? String(n).split(/\s*\|\s*|\s*-\s*/).map(x => x.trim()).filter(Boolean) : [String(n || '').trim()].filter(Boolean);
 export function stopsOf(t) {
   const st = S.stops.filter(s => s.viaggio_id === t.id && s.attiva !== false).sort((a, b) => num(a.ordine) - num(b.ordine));
-  if (st.length) return st.flatMap(s => splitStops(s.nome).map((n, k) => ({ nome: titleCase(n), orario: k ? null : s.orario, luogo: k ? '' : (s.punto_incontro || '') })));
-  return splitStops(t.luogo_partenza).map(n => ({ nome: titleCase(n), orario: null, luogo: '' }));
+  if (st.length) return st.flatMap(s => splitStops(s.nome).map((n, k) => ({ nome: titleCase(n), orario: k ? null : s.orario, luogo: k ? '' : (s.punto_incontro || ''), sito: s.sul_sito !== false })));
+  return splitStops(t.luogo_partenza).map(n => ({ nome: titleCase(n), orario: null, luogo: '', sito: true }));
 }
+/* le fermate che i clienti vedono (sito, locandine): senza quelle «solo gestionale» */
+export const siteStopsOf = t => stopsOf(t).filter(s => s.sito);
 export const fleetOf = t => t && t.autobus_id ? S.fleet.find(x => x.id === t.autobus_id) || null : null;
 export function busName(t) {
   if (t.autobus_id) { const f = S.fleet.find(x => x.id === t.autobus_id); return f ? titleCase(f.titolo || [f.marca, f.modello].filter(Boolean).join(' ')) : 'Bus della flotta'; }

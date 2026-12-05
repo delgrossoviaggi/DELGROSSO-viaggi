@@ -49,7 +49,9 @@ const MESSAGES = {
   PRENOTAZIONE_NON_TROVATA: 'Prenotazione non trovata: aggiorna.',
   VIAGGIO_NON_TROVATO: 'Viaggio non trovato: aggiorna.',
   VIAGGIO_CHIUSO: 'Il viaggio è chiuso.',
-  OPERAZIONE_NON_AUTORIZZATA: 'Operazione non autorizzata.'
+  OPERAZIONE_NON_AUTORIZZATA: 'Operazione non autorizzata.',
+  FERMATA_SITO_OBBLIGATORIA: 'Almeno una fermata deve essere «Sul sito».',
+  FERMATE_SITO_NON_VALIDE: 'Le fermate sono cambiate: riapri e salva di nuovo.'
 };
 export function friendly(m) {
   const s = String(m || '');
