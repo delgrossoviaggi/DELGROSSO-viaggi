@@ -307,6 +307,10 @@ function messaggi(t) {
     <section class="card msg-card">
       <header class="msg-head"><div><h3>Chi deve ancora pagare</h3><p class="muted">Acconto o saldo, con l'importo giusto per ognuno.</p></div><span class="stop-count ${doneS >= debt.length ? 'ok' : ''}">${doneS}/${debt.length}</span></header>
       <div class="msg-list">${debt.map(b => msgRow(b, 'sollecito', reminderText(b))).join('') || empty('Tutti in regola', 'Nessuno deve acconti o saldi su questo bus.')}</div>
+    </section>
+    <section class="card msg-card">
+      <header class="msg-head"><div><h3>Gruppo WhatsApp ${busGroup(t).length > 1 ? 'del bus ' + busNo(t) : 'della gita'}</h3><p class="muted">Crei il gruppo su WhatsApp, incolli il link d'invito e a ogni passeggero mandi l'invito già scritto. Nessun numero da salvare in rubrica.</p></div></header>
+      <a class="btn wa grp" href="#/whatsapp?trip=${esc(busGroup(t)[0].id)}&bus=${esc(t.id)}">${ic('chat')} Invita nel gruppo WhatsApp</a>
     </section>`;
 }
 
