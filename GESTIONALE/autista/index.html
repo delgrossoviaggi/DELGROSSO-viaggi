@@ -68,15 +68,6 @@ main{padding:6px 12px calc(30px + env(safe-area-inset-bottom));max-width:720px;m
 .chip.ok{background:var(--verde-bg);color:var(--verde)}
 .chip svg{width:15px;height:15px}
 /* note da sapere */
-.alerts{list-style:none;margin:8px 0 0;padding:0}
-.alerts li{display:grid;grid-template-columns:auto 1fr;gap:10px;padding:10px 0;border-top:1px solid var(--linea)}
-.alerts li:first-child{border-top:0}
-.alerts .ic{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:var(--rosso-bg);color:var(--rosso)}
-.alerts .ic.i{background:var(--ambra-bg);color:var(--ambra-t)}
-.alerts .ic svg{width:18px;height:18px}
-.alerts b{display:block;font-size:16px}
-.alerts q{display:block;color:var(--grigio);font-size:14.5px;margin-top:2px;quotes:"«" "»"}
-.alerts em{display:block;font-style:normal;font-weight:700;color:var(--notte);font-size:14.5px;margin-top:3px}
 /* fermate e passeggeri */
 .stop{margin:18px 0 0;scroll-margin-top:200px}
 .stop header{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:0 4px 8px}
@@ -211,14 +202,6 @@ function noteLine(p, ss) {
   if (n.level === 'alert') return `<small class="nt red">${IWARN}<span>«${esc(n.text)}»</span></small>`;
   return `<small class="nt">${IPIN}<span>${esc(n.text)}</span></small>`;
 }
-function alertItems(pax, ss) {
-  return pax.filter(p => p.nota && p.nota.level === 'alert').map(p => {
-    const n = p.nota, own = ss[p.i], where = own ? own.nome + (when(own) ? ' alle ' + when(own) : '') : (title(p.fermata) || 'la sua fermata prevista');
-    const what = n.ask || n.towns.length ? `Fermata non prevista${n.towns.length ? ' (' + n.towns.join(', ') + ')' : ''}: non si fa. Sale a ${where}, come da programma.`
-      : (() => { const sp = splitP(p); return `Prenotato a ${where}: ne salgono ${sp.qui} lì e ${awayText(sp, ss)}. Il nome è anche in quella fermata.`; })();
-    return `<li><span class="ic">${IWARN}</span><div><b>${esc(title(p.nome))}, ${pp(p.posti)}</b><q>${esc(n.text)}</q><em>${esc(what)}</em></div></li>`;
-  }).join('');
-}
 
 function draw() {
   if (!TOKEN) return show('Link incompleto', 'Apri il link intero che ti ha mandato l’ufficio.');
@@ -250,7 +233,7 @@ function draw() {
   let body = '';
   if (leg === 'percorso') {
     const cnt = i => pax.filter(p => p.i === i).reduce((a, p) => a + here(p, i), 0) + extraOn(i).reduce((a, p) => a + here(p, i), 0), other = pax.filter(p => p.i < 0);
-    const al = alertItems(pax, ss), infos = pax.filter(p => p.nota && p.nota.level !== 'alert').length;
+    const infos = pax.filter(p => p.nota && p.nota.level !== 'alert').length;
     body = `${pre ? `<div class="preview">${IWARN}<span>Anteprima: il giorno della gita (${esc(day(t.data))}) qui segni chi sale. Fino ad allora guarda il percorso e le fermate.</span></div>` : ''}
       <section class="card"><h2>Il percorso</h2><p>${ss.length ? `${ss.length === 1 ? '1 fermata' : ss.length + ' fermate'}, ${pp(tot)} da caricare. Si sale solo alle fermate previste.` : 'Fermate non indicate: chiedi all’ufficio.'}</p>
         <ol class="route">${ss.map((s, i) => { const n = cnt(i), al2 = pax.filter(p => p.nota && p.nota.stops && p.nota.stops.includes(i) && p.i !== i).length, nn = pax.filter(p => p.i === i && p.nota).length;
@@ -260,7 +243,6 @@ function draw() {
           ${t.destinazione ? `<li class="end"><span class="t none">arrivo</span><span class="rail"><i class="dot"></i></span><div class="go"><b>${esc(destOf(t))}</b><small>Destinazione</small></div></li>` : ''}</ol>
         ${noTimes ? `<p style="margin:10px 0 0;color:var(--ambra-t);font-weight:650">Gli orari delle fermate non sono ancora scritti: partenza alle ${esc(dep || '?')}, per gli altri orari chiedi all’ufficio.</p>` : ''}
         ${other.length ? `<p style="margin:10px 0 0;color:var(--rosso);font-weight:650">${pp(other.reduce((a, p) => a + p.posti, 0))} con una fermata non in elenco: le trovi in fondo, in «Altre fermate».</p>` : ''}</section>
-      ${al ? `<section class="card"><h2>Da sapere sulle fermate</h2><p>Scritto dai clienti nelle prenotazioni.</p><ul class="alerts">${al}</ul></section>` : ''}
       ${infos ? `<p style="color:var(--grigio);font-size:15px;margin:12px 4px 0">${IPIN.replace('<svg', '<svg style="width:16px;height:16px;vertical-align:-3px;color:var(--ambra-t)"')} Le indicazioni dei clienti sul punto dove salgono (${infos}) sono sotto il loro nome, fermata per fermata.</p>` : ''}`;
   }
   if (leg === 'rientro') {
