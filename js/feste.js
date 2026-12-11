@@ -164,7 +164,7 @@ function slitta(){
     v.className='festa-slitta'+(Math.random()<0.5?' festa-slitta-alta':'');
     v.setAttribute('aria-hidden','true');
     const img=new Image();
-    img.alt='';img.decoding='async';img.src='assets/slitta.svg?v=20261211b';
+    img.alt='';img.decoding='async';img.src='assets/slitta.svg?v=20261211c';
     img.onerror=()=>v.remove();
     const scia=document.createElement('span');scia.className='festa-scia';
     v.appendChild(scia);v.appendChild(img);
