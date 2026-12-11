@@ -9,7 +9,8 @@
    - si fermano quando la pagina non è in primo piano e per chi ha chiesto meno animazioni;
    - non leggono e non scrivono dati: non toccano gestionale né prenotazioni.
 
-   Anteprima di una festa: aggiungi ?festa=natale (o carnevale, pasqua, capodanno…) all'indirizzo. */
+   Anteprima di una festa: aggiungi ?festa=natale (o vigilia, fineanno, annonuovo, carnevale, pasqua…) all'indirizzo.
+   Anteprima del conto alla rovescia: ?festa=fineanno&ora=23:59:45 */
 (()=>{'use strict';
 try{
 
@@ -37,10 +38,12 @@ function festaDi(o){
   const t=num(o.y,o.m,o.d), md=o.m*100+o.d, P=pasqua(o.y);
   const tra=(a,b)=>md>=a&&md<=b;
   if(md===106) return 'befana';
-  if(tra(1231,1231)||tra(101,102)) return 'capodanno';
-  if(tra(1224,1226)) return 'natale';
+  if(md===1231) return 'fineanno';
+  if(md===101) return 'annonuovo';
+  if(md===1224) return 'vigilia';
+  if(md===1225) return 'natale';
   if(tra(1208,1223)) return 'avvento';
-  if(tra(1227,1230)||tra(103,105)) return 'feste';
+  if(tra(1226,1230)||tra(102,105)) return 'feste';
   if(t>=P-52*GIORNO&&t<=P-47*GIORNO) return 'carnevale';   /* giovedì grasso → martedì grasso */
   if(t>=P-7*GIORNO&&t<=P+1*GIORNO) return 'pasqua';        /* Palme → Pasquetta */
   if(md===214) return 'valentino';
@@ -56,9 +59,11 @@ function festaDi(o){
 const oggi=oggiItalia();
 const FESTE={
   avvento:    {titolo:'Aria di Natale', testo:'Scopri le gite di dicembre', link:'viaggi.html', azione:'Vedi le partenze', natale:true},
-  natale:     {titolo:'Buon Natale', testo:'da tutta la famiglia DELGROSSO Viaggi', natale:true, saluto:'Buon Natale!'},
-  feste:      {titolo:'Buone Feste', testo:'da DELGROSSO Viaggi', link:'viaggi.html', azione:'Prossime gite', natale:true},
-  capodanno:  {titolo:'Buon Anno '+(oggi.m===12?oggi.y+1:oggi.y), testo:'tanti nuovi viaggi insieme', link:'viaggi.html', azione:'Prossime gite', natale:true, saluto:'Buon Anno!'},
+  vigilia:    {titolo:'Buona Vigilia di Natale', testo:'da DELGROSSO Viaggi & Limousine Bus', natale:true, saluto:'Buona Vigilia!'},
+  natale:     {titolo:'Buon Natale', testo:'da DELGROSSO Viaggi & Limousine Bus', natale:true, saluto:'Buon Natale!'},
+  feste:      {titolo:'Buone Feste', testo:'da DELGROSSO Viaggi & Limousine Bus', link:'viaggi.html', azione:'Prossime gite', natale:true},
+  fineanno:   {titolo:'Buon Fine Anno '+oggi.y, testo:'da DELGROSSO Viaggi & Limousine Bus', natale:true, capo:true, saluto:'Buon Fine Anno!'},
+  annonuovo:  {titolo:'BUON ANNO '+oggi.y, testo:'da DELGROSSO Viaggi & Limousine Bus', natale:true, capo:true, saluto:'Buon Anno '+oggi.y+'!'},
   befana:     {titolo:'Buona Befana', testo:'da DELGROSSO Viaggi', link:'viaggi.html', azione:'Prossime gite', natale:true, saluto:'Buona Befana!'},
   carnevale:  {titolo:'Buon Carnevale', testo:'da DELGROSSO Viaggi', link:'viaggi.html', azione:'Vedi le partenze', coriandoli:true},
   pasqua:     {titolo:'Buona Pasqua', testo:'da DELGROSSO Viaggi', link:'viaggi.html', azione:'Gite di primavera'},
@@ -84,7 +89,7 @@ let timerSlitta=0;
 
 /* se qualcosa va storto: via gli addobbi, il sito resta intatto */
 function togliTutto(){
-  try{clearTimeout(timerSlitta);clearTimeout(timerAmici);aggiunti.forEach(n=>n&&n.remove());html.classList.remove('festa','festa-'+chiave,'festa-natalizia','festa-tricolore','festa-pausa')}catch(e){}
+  try{clearTimeout(timerSlitta);clearTimeout(timerAmici);clearInterval(timerConto);clearTimeout(timerFuochi);aggiunti.forEach(n=>n&&n.remove());html.classList.remove('festa','festa-'+chiave,'festa-natalizia','festa-tricolore','festa-capodanno','festa-pausa')}catch(e){}
 }
 const protetto=fn=>function(){try{return fn.apply(this,arguments)}catch(e){togliTutto()}};
 
@@ -100,7 +105,7 @@ function striscia(){
   s.setAttribute('role','note');
   const t=document.createElement('p');
   t.className='festa-testo';
-  const b=document.createElement('strong');b.textContent=F.titolo;
+  const b=document.createElement('strong');b.className='festa-titolo';b.textContent=F.titolo;
   t.appendChild(b);
   const sotto=document.createElement('span');sotto.className='festa-sotto';sotto.textContent=F.testo;
   t.appendChild(sotto);
@@ -223,13 +228,139 @@ function personaggi(){
   timerAmici=setTimeout(giro,14000+Math.random()*6000);
 }
 
+/* ---------- Capodanno: conto alla rovescia e fuochi d'artificio ---------- */
+let timerConto=0, timerFuochi=0;
+
+/* secondi che mancano alla mezzanotte (ora italiana); per l'anteprima si può simulare l'ora */
+let scarto=0;
+function secondiAllaMezzanotte(){
+  let h,mi,se;
+  try{
+    const p=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Rome',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(new Date());
+    const g=t=>Number(p.find(x=>x.type===t).value);
+    h=g('hour');mi=g('minute');se=g('second');
+  }catch(e){const n=new Date();h=n.getHours();mi=n.getMinutes();se=n.getSeconds()}
+  return 86400-(h*3600+mi*60+se)+scarto;
+}
+try{
+  const q=new URLSearchParams(location.search).get('ora');
+  if(q&&/^\d{1,2}:\d{2}(:\d{2})?$/.test(q)){
+    const [H,M,S]=q.split(':').map(Number);
+    const voluti=86400-(H*3600+M*60+(S||0));
+    scarto=voluti-(secondiAllaMezzanotte());
+  }
+}catch(e){}
+
+const due=n=>String(n).padStart(2,'0');
+function contoAllaRovescia(){
+  const nuovoAnno=oggi.y+1;
+  let grande=null, armato=false;
+  const tick=protetto(()=>{
+    const left=secondiAllaMezzanotte();
+    const strip=document.querySelector('.festa-striscia');
+    if(left<=3600&&left>0){                       /* dalle 23:00 */
+      armato=true;
+      if(strip){
+        let c=strip.querySelector('.festa-conto');
+        if(!c){c=document.createElement('span');c.className='festa-conto';strip.querySelector('.festa-testo').appendChild(c)}
+        const h=Math.floor(left/3600),m=Math.floor(left%3600/60),sec=left%60;
+        c.textContent='Mancano '+(h?due(h)+':':'')+due(m)+':'+due(sec)+' al '+nuovoAnno;
+      }
+      if(left<=10){                              /* gli ultimi 10 secondi, grandi al centro */
+        if(!grande){grande=document.createElement('div');grande.className='festa-conto-grande';grande.setAttribute('aria-hidden','true');document.body.appendChild(grande);aggiunti.push(grande)}
+        const n=document.createElement('span');n.textContent=String(left);
+        grande.replaceChildren(n);
+      }
+    }
+    if(armato&&(left<=0||left>86000)){           /* mezzanotte! */
+      clearInterval(timerConto);
+      if(grande){grande.replaceChildren();const n=document.createElement('span');n.className='festa-auguri-grandi';n.textContent='BUON '+nuovoAnno+'!';grande.appendChild(n);setTimeout(()=>grande&&grande.remove(),7000)}
+      if(strip){
+        const t=strip.querySelector('.festa-titolo');if(t)t.textContent='BUON ANNO '+nuovoAnno;
+        const c=strip.querySelector('.festa-conto');if(c)c.remove();
+      }
+      html.classList.add('festa-annonuovo');
+      fuochi(telefono?60000:90000);
+      timerFuochi=setTimeout(capodannoFuochi,95000);
+    }
+  });
+  tick();
+  timerConto=setInterval(tick,1000);
+}
+
+/* il primo dell'anno: fuochi all'apertura e poi ogni tanto */
+function capodannoFuochi(){
+  const giro=protetto(()=>{
+    if(!document.hidden)fuochi(telefono?7000:9000);
+    timerFuochi=setTimeout(giro,50000+Math.random()*30000);
+  });
+  timerFuochi=setTimeout(giro,2500);
+}
+
+/* fuochi d'artificio leggeri su una tela trasparente */
+function fuochi(durata){
+  if(fermo||document.querySelector('.festa-fuochi'))return;
+  const c=document.createElement('canvas');
+  c.className='festa-fuochi';c.setAttribute('aria-hidden','true');
+  const ctx=c.getContext&&c.getContext('2d');
+  if(!ctx)return;
+  document.body.appendChild(c);aggiunti.push(c);
+  const dpr=Math.min(2,window.devicePixelRatio||1);
+  let W=0,H=0;
+  const misura=()=>{W=innerWidth;H=innerHeight;c.width=W*dpr;c.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0)};
+  misura();addEventListener('resize',misura);
+  const colori=['#FFD36B','#FF4D5E','#3BF0A0','#4FC3F7','#C59BFF','#FFFFFF','#FF9F43','#FFE9A8'];
+  const razzi=[],scintille=[],MAX=telefono?450:900;
+  const fine=performance.now()+durata;
+  let prossimoLancio=0;
+  const scoppia=(x,y,col)=>{
+    const n=telefono?46:72, col2=Math.random()<0.35?colori[Math.floor(Math.random()*colori.length)]:col;
+    for(let i=0;i<n&&scintille.length<MAX;i++){
+      const a=Math.PI*2*i/n+Math.random()*0.2, v=2.2+Math.random()*3.2;
+      scintille.push({x,y,px:x,py:y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,vita:1,cal:0.008+Math.random()*0.01,col:i%2?col:col2});
+    }
+  };
+  const fotogramma=protetto(t=>{
+    if(!c.isConnected)return;
+    ctx.clearRect(0,0,W,H);
+    ctx.globalCompositeOperation='lighter';
+    if(t<fine&&t>prossimoLancio){
+      razzi.push({x:W*(0.12+Math.random()*0.76),y:H+10,vy:-(H*0.012+3+Math.random()*2.5),ty:H*(0.12+Math.random()*0.33),col:colori[Math.floor(Math.random()*colori.length)]});
+      prossimoLancio=t+(telefono?380:260)+Math.random()*520;
+    }
+    for(let i=razzi.length-1;i>=0;i--){
+      const r=razzi[i];r.y+=r.vy;r.vy*=0.985;
+      ctx.fillStyle='#FFE9A8';ctx.beginPath();ctx.arc(r.x,r.y,2,0,6.283);ctx.fill();
+      ctx.fillStyle='rgba(255,200,120,.35)';ctx.fillRect(r.x-1,r.y,2,14);
+      if(r.y<=r.ty||r.vy>-1){scoppia(r.x,r.y,r.col);razzi.splice(i,1)}
+    }
+    ctx.lineCap='round';
+    for(let i=scintille.length-1;i>=0;i--){
+      const p=scintille[i];
+      p.px=p.x;p.py=p.y;p.vx*=0.982;p.vy=p.vy*0.982+0.045;p.x+=p.vx;p.y+=p.vy;p.vita-=p.cal;
+      if(p.vita<=0){scintille.splice(i,1);continue}
+      ctx.globalAlpha=Math.max(0,p.vita);
+      ctx.strokeStyle=p.col;ctx.lineWidth=telefono?2.4:3;ctx.shadowColor=p.col;ctx.shadowBlur=6;
+      ctx.beginPath();ctx.moveTo(p.px,p.py);ctx.lineTo(p.x,p.y);ctx.stroke();
+    }
+    ctx.globalAlpha=1;ctx.shadowBlur=0;ctx.globalCompositeOperation='source-over';
+    if(t>=fine&&!razzi.length&&!scintille.length){removeEventListener('resize',misura);c.remove();return}
+    requestAnimationFrame(fotogramma);
+  });
+  requestAnimationFrame(fotogramma);
+  setTimeout(()=>{if(c.isConnected){removeEventListener('resize',misura);c.remove()}},durata+8000);  /* sicurezza */
+}
+
 /* ---------- avvio, solo quando la pagina è pronta ---------- */
 const avvia=protetto(()=>{
   html.classList.add('festa','festa-'+chiave);
   if(F.natale)html.classList.add('festa-natalizia');
   if(F.tricolore)html.classList.add('festa-tricolore');
+  if(F.capo)html.classList.add('festa-capodanno');
   striscia();
-  if(F.natale){lucine();caduta('neve',telefono?20:34,0);slitta();personaggi()}
+  if(F.natale){lucine();caduta('neve',telefono?20:34,0);if(!F.capo)slitta();personaggi()}
+  if(chiave==='fineanno')contoAllaRovescia();
+  if(chiave==='annonuovo')capodannoFuochi();
   if(F.coriandoli)caduta('coriandoli',telefono?24:40,12000);
   /* pagina in secondo piano: animazioni ferme, niente batteria sprecata */
   document.addEventListener('visibilitychange',protetto(()=>html.classList.toggle('festa-pausa',document.hidden)));

@@ -54,7 +54,7 @@ def head(file, title, desc, extra_js=()):
 <link rel="preload" href="assets/fonts/dmsans-400-700.woff" as="font" type="font/woff" crossorigin>
 <link rel="preload" href="assets/fonts/archivoblack.woff" as="font" type="font/woff" crossorigin>
 <link rel="preconnect" href="https://bhsanrbadsqcpbtxupmr.supabase.co" crossorigin>
-<link rel="stylesheet" href="assets/sito.css?v={V}"><link rel="stylesheet" href="assets/feste.css?v=20261211d">
+<link rel="stylesheet" href="assets/sito.css?v={V}"><link rel="stylesheet" href="assets/feste.css?v=20261211e">
 {js}
 </head>"""
 
@@ -108,7 +108,7 @@ def footer(scripts=("js/sito.js",)):
  </div>
 </footer>
 {js}
-<script src="js/feste.js?v=20261211d" defer></script>
+<script src="js/feste.js?v=20261211e" defer></script>
 </body>
 </html>
 """
