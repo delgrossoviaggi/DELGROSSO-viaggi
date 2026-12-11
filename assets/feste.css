@@ -60,21 +60,25 @@
 @keyframes festa-cade-gira{from{transform:translate3d(0,0,0) rotate(0)}50%{transform:translate3d(24px,52vh,0) rotate(120deg)}to{transform:translate3d(-10px,106vh,0) rotate(240deg)}}
 @keyframes festa-coriandolo{from{transform:translate3d(0,0,0) rotate(0)}to{transform:translate3d(30px,106vh,0) rotate(540deg)}}
 
-/* ---------- la slitta di Babbo Natale ---------- */
-.festa-slitta{position:fixed;left:0;top:22vh;z-index:39;width:380px;pointer-events:none;
-  animation:festa-vola 14s linear forwards;will-change:transform}
-.festa-slitta-alta{top:13vh}
-.festa-slitta img{position:relative;width:100%;height:auto;filter:drop-shadow(0 0 8px rgba(255,211,107,.45));animation:festa-dondola 2.2s ease-in-out infinite}
-.festa-scia{position:absolute;right:92%;top:72%;width:180px;height:14px;transform:translateY(-50%);border-radius:7px;
+/* ---------- la slitta di Babbo Natale (il percorso lo decide js/feste.js) ---------- */
+.festa-slitta{position:fixed;left:0;top:0;z-index:41;pointer-events:none;transform-origin:0 0;will-change:transform,opacity;opacity:0}
+.festa-slitta-giro{position:relative;display:block;transform:scaleX(-1)}  /* girata: vola verso sinistra */
+.festa-slitta img{position:relative;display:block;width:100%;height:auto;filter:drop-shadow(0 0 8px rgba(255,211,107,.45));animation:festa-dondola 2.2s ease-in-out infinite}
+.festa-scia{position:absolute;right:92%;top:66%;width:180px;height:14px;transform:translateY(-50%);border-radius:7px;
   background:radial-gradient(circle,#FFE29A 0 1.4px,transparent 2px) 0 0/18px 14px,radial-gradient(circle,#fff 0 1px,transparent 1.6px) 9px 5px/22px 14px;
   -webkit-mask:linear-gradient(90deg,transparent,#000);mask:linear-gradient(90deg,transparent,#000);opacity:.9}
-@keyframes festa-vola{
-  from{transform:translate3d(-420px,30px,0) rotate(-4deg)}
-  50%{transform:translate3d(calc(50vw - 190px),-10px,0) rotate(-2deg)}
-  to{transform:translate3d(calc(100vw + 80px),-60px,0) rotate(-6deg)}}
-@keyframes festa-dondola{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+@keyframes festa-dondola{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+
+/* ---------- personaggi che spuntano dall'angolo in basso a sinistra ---------- */
+.festa-amico{position:fixed;left:14px;bottom:0;z-index:38;width:92px;pointer-events:none;animation:festa-spunta 8s ease-in-out forwards}
+.festa-amico img{display:block;width:100%;height:auto;filter:drop-shadow(0 6px 10px rgba(0,0,0,.35))}
+.festa-fumetto{position:absolute;left:72%;top:-6px;white-space:nowrap;background:#fff;color:#8E0F25;font:700 .85rem/1 var(--f-ui,system-ui,sans-serif);
+  padding:8px 12px;border-radius:14px 14px 14px 4px;box-shadow:0 6px 16px rgba(0,0,0,.25);opacity:0;animation:festa-fumetto 8s ease-in-out forwards}
+@keyframes festa-spunta{0%{transform:translateY(110%)}12%{transform:translateY(-14px)}16%,84%{transform:translateY(-10px)}100%{transform:translateY(110%)}}
+@keyframes festa-fumetto{0%,18%{opacity:0;transform:scale(.6)}24%,78%{opacity:1;transform:scale(1)}84%,100%{opacity:0;transform:scale(.6)}}
 
 /* ---------- telefono ---------- */
+@keyframes festa-spunta-tel{0%{transform:translateX(-130%)}12%,84%{transform:translateX(0)}100%{transform:translateX(-130%)}}
 @media (max-width:640px){
   .festa-striscia{min-height:36px;padding:6px 42px 6px 12px}
   .festa-testo{font-size:.84rem;gap:2px 8px}
@@ -85,15 +89,15 @@
   .festa-chiudi{width:30px;height:30px;font-size:1.1rem;right:6px}
   .festa-lucine{height:16px;background-size:96px 16px}
   .festa-lucine::before,.festa-lucine::after{display:none}
-  .festa-slitta{width:240px;top:30vh}
-  .festa-slitta-alta{top:20vh}
   .festa-scia{width:110px}
+  .festa-amico{width:66px;left:8px;bottom:84px}
+  .festa-amico{animation-name:festa-spunta-tel}
 }
 
 /* ---------- pagina in secondo piano / meno animazioni / stampa ---------- */
-.festa-pausa .festa-cielo i,.festa-pausa .festa-lucine::before,.festa-pausa .festa-lucine::after,.festa-pausa .festa-slitta,.festa-pausa .festa-slitta img{animation-play-state:paused}
+.festa-pausa .festa-cielo i,.festa-pausa .festa-lucine::before,.festa-pausa .festa-lucine::after,.festa-pausa .festa-slitta img,.festa-pausa .festa-amico,.festa-pausa .festa-fumetto{animation-play-state:paused}
 @media (prefers-reduced-motion:reduce){
-  .festa-cielo,.festa-slitta{display:none}
+  .festa-cielo,.festa-slitta,.festa-amico{display:none}
   .festa-lucine::before,.festa-lucine::after,.festa-natalizia .festa-testo::before,.festa-natalizia .festa-testo::after{animation:none}
 }
-@media print{.festa-striscia,.festa-cielo,.festa-lucine,.festa-slitta{display:none}}
+@media print{.festa-striscia,.festa-cielo,.festa-lucine,.festa-slitta,.festa-amico{display:none}}

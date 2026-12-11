@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 115" role="img" aria-label="Pinguino con sciarpa e cappellino">
+  <style>
+    .saluta{animation:saluta .55s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:10% 10%}
+    @keyframes saluta{from{transform:rotate(10deg)}to{transform:rotate(-30deg)}}
+    @media (prefers-reduced-motion:reduce){*{animation:none!important}}
+  </style>
+  <defs>
+    <radialGradient id="nero" cx=".4" cy=".3" r=".8"><stop offset="0" stop-color="#3A4256"/><stop offset="1" stop-color="#151925"/></radialGradient>
+    <radialGradient id="bianco" cx=".45" cy=".35" r=".8"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#DCE4EE"/></radialGradient>
+    <linearGradient id="rosso" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E8344B"/><stop offset="1" stop-color="#A3122A"/></linearGradient>
+  </defs>
+  <path d="M22 60 Q10 74 16 86 Q22 80 26 70 Z" fill="url(#nero)"/>
+  <g class="saluta"><path d="M66 58 Q82 46 86 36 Q76 42 64 52 Z" fill="url(#nero)"/></g>
+  <ellipse cx="45" cy="66" rx="26" ry="38" fill="url(#nero)"/>
+  <ellipse cx="45" cy="74" rx="18" ry="28" fill="url(#bianco)"/>
+  <ellipse cx="45" cy="38" rx="15" ry="12" fill="url(#bianco)"/>
+  <circle cx="39.5" cy="36" r="3.2" fill="#FFFFFF"/><circle cx="50.5" cy="36" r="3.2" fill="#FFFFFF"/>
+  <circle cx="40.2" cy="36.6" r="1.8" fill="#111"/><circle cx="49.8" cy="36.6" r="1.8" fill="#111"/>
+  <path d="M41 42 L49 42 L45 48 Z" fill="#F7A21B"/>
+  <circle cx="35" cy="43" r="2.4" fill="#F59AA8" opacity=".7"/><circle cx="55" cy="43" r="2.4" fill="#F59AA8" opacity=".7"/>
+  <path d="M26 50 Q45 60 64 50 L64 56 Q45 66 26 56 Z" fill="url(#rosso)"/>
+  <path d="M30 55 L26 74 L34 74 L36 57 Z" fill="url(#rosso)"/>
+  <g stroke="#FFFFFF" stroke-width="1.4"><path d="M27 70 L34 70"/><path d="M28 65 L35 65"/></g>
+  <path d="M32 26 C34 10 52 4 64 14 C60 16 58 20 58 26 Z" fill="url(#rosso)"/>
+  <rect x="29" y="24" width="32" height="6" rx="3" fill="url(#bianco)"/>
+  <circle cx="65" cy="14" r="4" fill="url(#bianco)"/>
+  <ellipse cx="36" cy="104" rx="8" ry="3.6" fill="#F7A21B"/><ellipse cx="54" cy="104" rx="8" ry="3.6" fill="#F7A21B"/>
+</svg>

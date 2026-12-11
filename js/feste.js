@@ -56,10 +56,10 @@ function festaDi(o){
 const oggi=oggiItalia();
 const FESTE={
   avvento:    {titolo:'Aria di Natale', testo:'Scopri le gite di dicembre', link:'viaggi.html', azione:'Vedi le partenze', natale:true},
-  natale:     {titolo:'Buon Natale', testo:'da tutta la famiglia DELGROSSO Viaggi', natale:true},
+  natale:     {titolo:'Buon Natale', testo:'da tutta la famiglia DELGROSSO Viaggi', natale:true, saluto:'Buon Natale!'},
   feste:      {titolo:'Buone Feste', testo:'da DELGROSSO Viaggi', link:'viaggi.html', azione:'Prossime gite', natale:true},
-  capodanno:  {titolo:'Buon Anno '+(oggi.m===12?oggi.y+1:oggi.y), testo:'tanti nuovi viaggi insieme', link:'viaggi.html', azione:'Prossime gite', natale:true},
-  befana:     {titolo:'Buona Befana', testo:'da DELGROSSO Viaggi', link:'viaggi.html', azione:'Prossime gite', natale:true},
+  capodanno:  {titolo:'Buon Anno '+(oggi.m===12?oggi.y+1:oggi.y), testo:'tanti nuovi viaggi insieme', link:'viaggi.html', azione:'Prossime gite', natale:true, saluto:'Buon Anno!'},
+  befana:     {titolo:'Buona Befana', testo:'da DELGROSSO Viaggi', link:'viaggi.html', azione:'Prossime gite', natale:true, saluto:'Buona Befana!'},
   carnevale:  {titolo:'Buon Carnevale', testo:'da DELGROSSO Viaggi', link:'viaggi.html', azione:'Vedi le partenze', coriandoli:true},
   pasqua:     {titolo:'Buona Pasqua', testo:'da DELGROSSO Viaggi', link:'viaggi.html', azione:'Gite di primavera'},
   valentino:  {titolo:'Buon San Valentino', testo:'regalate un viaggio a chi amate', link:'viaggi.html', azione:'Vedi le partenze'},
@@ -84,7 +84,7 @@ let timerSlitta=0;
 
 /* se qualcosa va storto: via gli addobbi, il sito resta intatto */
 function togliTutto(){
-  try{clearTimeout(timerSlitta);aggiunti.forEach(n=>n&&n.remove());html.classList.remove('festa','festa-'+chiave,'festa-natalizia','festa-tricolore','festa-pausa')}catch(e){}
+  try{clearTimeout(timerSlitta);clearTimeout(timerAmici);aggiunti.forEach(n=>n&&n.remove());html.classList.remove('festa','festa-'+chiave,'festa-natalizia','festa-tricolore','festa-pausa')}catch(e){}
 }
 const protetto=fn=>function(){try{return fn.apply(this,arguments)}catch(e){togliTutto()}};
 
@@ -155,26 +155,72 @@ function caduta(tipo,quanti,durataMs){
   if(durataMs)setTimeout(protetto(()=>{box.classList.add('festa-svanisci');setTimeout(()=>box.remove(),1300)}),durataMs);
 }
 
-/* ---------- Babbo Natale che passa con la slitta, ogni tanto ---------- */
+/* ---------- Babbo Natale con la slitta: entra da destra e atterra accanto al logo ---------- */
 function slitta(){
-  if(fermo)return;
+  if(fermo||!Element.prototype.animate)return;
+  const prossimo=()=>{timerSlitta=setTimeout(giro,(telefono?50:40)*1000+Math.random()*35000)};
   const giro=protetto(()=>{
     if(document.hidden){timerSlitta=setTimeout(giro,8000);return}
+    const logo=document.querySelector('.site-header .brand img');
+    const r=logo&&logo.getBoundingClientRect();
+    if(!r||!r.width||r.bottom<0){prossimo();return}
+    const W=telefono?220:340, H=W*132/440, sc=telefono?0.42:0.5;
     const v=document.createElement('div');
-    v.className='festa-slitta'+(Math.random()<0.5?' festa-slitta-alta':'');
+    v.className='festa-slitta';
     v.setAttribute('aria-hidden','true');
-    const img=new Image();
-    img.alt='';img.decoding='async';img.src='assets/slitta.svg?v=20261211c';
-    img.onerror=()=>v.remove();
+    v.style.width=W+'px';
+    const gira=document.createElement('span');gira.className='festa-slitta-giro';
     const scia=document.createElement('span');scia.className='festa-scia';
-    v.appendChild(scia);v.appendChild(img);
+    const img=new Image();
+    img.alt='';img.decoding='async';img.src='assets/slitta.svg?v=20261211d';
+    img.onerror=()=>v.remove();
+    gira.appendChild(scia);gira.appendChild(img);v.appendChild(gira);
     document.body.appendChild(v);
     aggiunti.push(v);
-    v.addEventListener('animationend',()=>v.remove(),{once:true});
-    setTimeout(()=>v.remove(),20000);            /* sicurezza: sparisce comunque */
-    timerSlitta=setTimeout(giro,(telefono?50:40)*1000+Math.random()*35000); /* ripassa tra ~40-75 secondi */
+    const vw=window.innerWidth, vh=window.innerHeight;
+    const x0=vw+30, y0=vh*(telefono?0.34:0.3);
+    const x1=vw*0.5-W*0.4, y1=vh*(telefono?0.2:0.16);
+    const xf=Math.round(r.right+6), yf=Math.round(r.top+r.height/2-H*sc/2-2);
+    const T=(x,y,k)=>`translate(${x}px,${y}px) scale(${k})`;
+    const a=v.animate([
+      {transform:T(x0,y0,1),opacity:0},
+      {transform:T(x0-60,y0-8,1),opacity:1,offset:.05},
+      {transform:T(x1,y1,.8),offset:.5},
+      {transform:T(xf,yf,sc),opacity:1,offset:.82},
+      {transform:T(xf,yf,sc),opacity:1,offset:.95},
+      {transform:T(xf,yf,sc),opacity:0}
+    ],{duration:telefono?10000:12000,easing:'ease-in-out',fill:'forwards'});
+    a.onfinish=()=>v.remove();
+    setTimeout(()=>v.remove(),16000);             /* sicurezza: sparisce comunque */
+    prossimo();
   });
-  timerSlitta=setTimeout(giro,6000+Math.random()*4000);   /* prima apparizione dopo pochi secondi */
+  timerSlitta=setTimeout(giro,5000+Math.random()*3000);   /* prima apparizione dopo pochi secondi */
+}
+
+/* ---------- personaggi di Natale che spuntano dall'angolo e salutano ---------- */
+let timerAmici=0;
+function personaggi(){
+  if(fermo)return;
+  const nomi=['pupazzo','omino','pinguino'];
+  let n=Math.floor(Math.random()*nomi.length);
+  const giro=protetto(()=>{
+    if(document.hidden){timerAmici=setTimeout(giro,8000);return}
+    const p=document.createElement('div');
+    p.className='festa-amico';
+    p.setAttribute('aria-hidden','true');
+    const img=new Image();
+    img.alt='';img.decoding='async';img.src='assets/'+nomi[n%nomi.length]+'.svg?v=20261211d';
+    img.onerror=()=>p.remove();
+    const f=document.createElement('span');f.className='festa-fumetto';f.textContent=F.saluto||'Buone Feste!';
+    p.appendChild(f);p.appendChild(img);
+    document.body.appendChild(p);
+    aggiunti.push(p);
+    p.addEventListener('animationend',e=>{if(e.target===p)p.remove()});
+    setTimeout(()=>p.remove(),10000);
+    n++;
+    timerAmici=setTimeout(giro,26000+Math.random()*20000);
+  });
+  timerAmici=setTimeout(giro,14000+Math.random()*6000);
 }
 
 /* ---------- avvio, solo quando la pagina è pronta ---------- */
@@ -183,7 +229,7 @@ const avvia=protetto(()=>{
   if(F.natale)html.classList.add('festa-natalizia');
   if(F.tricolore)html.classList.add('festa-tricolore');
   striscia();
-  if(F.natale){lucine();caduta('neve',telefono?20:34,0);slitta()}
+  if(F.natale){lucine();caduta('neve',telefono?20:34,0);slitta();personaggi()}
   if(F.coriandoli)caduta('coriandoli',telefono?24:40,12000);
   /* pagina in secondo piano: animazioni ferme, niente batteria sprecata */
   document.addEventListener('visibilitychange',protetto(()=>html.classList.toggle('festa-pausa',document.hidden)));
