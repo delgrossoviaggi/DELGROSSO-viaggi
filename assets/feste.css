@@ -1,0 +1,44 @@
+/* DELGROSSO Viaggi — addobbi automatici per le feste (vedi js/feste.js).
+   Si attivano solo quando js/feste.js aggiunge la classe .festa alla pagina. */
+
+/* ---------- striscia degli auguri, in cima all'intestazione ---------- */
+.festa-striscia{position:relative;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 14px;
+  padding:10px 52px 10px 16px;font:600 .95rem/1.35 var(--f-ui,system-ui,sans-serif);text-align:center;color:#fff;background:#1B2142}
+.festa-striscia .festa-link{color:inherit;font-weight:700;text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+.festa-striscia .festa-chiudi{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:36px;height:36px;border:0;border-radius:50%;
+  background:rgba(255,255,255,.14);color:inherit;font-size:1.3rem;line-height:1;cursor:pointer}
+.festa-striscia .festa-chiudi:hover{background:rgba(255,255,255,.26)}
+
+/* colori della striscia per ogni festa */
+.festa-natalizia .festa-striscia{background:#A3162B}
+.festa-natalizia .festa-striscia::before,.festa-natalizia .festa-striscia::after{content:"";width:18px;height:18px;flex:0 0 18px;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23FFD36B' d='M12 1l2.6 7.2H22l-6 4.5 2.3 7.3L12 15.6 5.7 20l2.3-7.3-6-4.5h7.4z'/%3E%3C/svg%3E") center/contain no-repeat}
+.festa-carnevale .festa-striscia{background:#5B2BA6}
+.festa-pasqua .festa-striscia{background:#2E7D4F}
+.festa-valentino .festa-striscia{background:#B0144F}
+.festa-donna .festa-striscia{background:#F2C300;color:#2A2100}
+.festa-tricolore .festa-striscia{background:#0E1430;
+  border-bottom:4px solid;border-image:linear-gradient(90deg,#009246 0 33.3%,#FFFFFF 33.3% 66.6%,#CE2B37 66.6%) 1}
+.festa-lavoro .festa-striscia{background:#B3261E}
+.festa-ferragosto .festa-striscia{background:#0069A8}
+.festa-halloween .festa-striscia{background:#E8590C;color:#1E0D00}
+
+/* ---------- cappellino di Natale sul logo ---------- */
+.festa-natalizia .site-header .brand{position:relative}
+.festa-natalizia .site-header .brand::after{content:"";position:absolute;left:-13px;top:-15px;width:27px;height:23px;transform:rotate(-22deg);pointer-events:none;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 52'%3E%3Cpath fill='%23D7263D' d='M8 40C14 18 30 4 48 8c-6 6-8 16-6 30z'/%3E%3Crect x='4' y='36' width='44' height='12' rx='6' fill='%23fff'/%3E%3Ccircle cx='50' cy='10' r='7' fill='%23fff'/%3E%3C/svg%3E") center/contain no-repeat}
+
+/* ---------- neve e coriandoli che cadono (leggeri, non bloccano i clic) ---------- */
+.festa-cielo{position:fixed;inset:0;pointer-events:none;z-index:39;overflow:hidden;transition:opacity 1.2s ease}
+.festa-cielo i{position:absolute;top:-12px;display:block;border-radius:50%;background:#fff;animation-name:festa-cade;animation-timing-function:linear;animation-iteration-count:infinite;will-change:transform}
+.festa-coriandoli i{border-radius:2px;animation-name:festa-coriandolo}
+.festa-svanisci{opacity:0}
+@keyframes festa-cade{from{transform:translate3d(0,0,0)}50%{transform:translate3d(18px,52vh,0)}to{transform:translate3d(-6px,104vh,0)}}
+@keyframes festa-coriandolo{from{transform:translate3d(0,0,0) rotate(0)}to{transform:translate3d(30px,104vh,0) rotate(540deg)}}
+@media (max-width:640px){
+  .festa-striscia{font-size:.84rem;padding:7px 44px 7px 12px;gap:2px 10px}
+  .festa-natalizia .festa-striscia::before,.festa-natalizia .festa-striscia::after{display:none}
+  .festa-striscia .festa-chiudi{width:30px;height:30px;font-size:1.1rem;right:6px}
+}
+@media (prefers-reduced-motion:reduce){.festa-cielo{display:none}}
+@media print{.festa-striscia,.festa-cielo{display:none}}
