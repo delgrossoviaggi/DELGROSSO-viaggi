@@ -1,12 +1,19 @@
 /* DELGROSSO Viaggi — addobbi automatici per feste e ricorrenze.
    Guarda la data di oggi (ora italiana) e, se c'è una festa in calendario,
-   aggiunge da solo: una striscia con gli auguri, piccoli addobbi e, a Natale,
-   la neve e il cappellino sul logo. Finita la festa, sparisce da solo.
-   Non legge e non scrive dati: non tocca né il gestionale né le prenotazioni.
-   Per provare una festa in anteprima: aggiungi ?festa=natale (o carnevale, pasqua…) all'indirizzo. */
-(()=>{'use strict';
+   aggiunge da solo gli auguri e qualche addobbo. Finita la festa, sparisce da solo.
 
-/* Data di oggi in Italia (anche se il telefono del cliente è in un altro fuso) */
+   SICUREZZA: gli addobbi non possono mai bloccare il sito.
+   - partono solo DOPO che la pagina è caricata e il telefono è libero;
+   - ogni parte è protetta: se qualcosa va storto, gli addobbi spariscono e il sito resta com'è;
+   - non bloccano mai tocchi e clic (sono "trasparenti" per il dito);
+   - si fermano quando la pagina non è in primo piano e per chi ha chiesto meno animazioni;
+   - non leggono e non scrivono dati: non toccano gestionale né prenotazioni.
+
+   Anteprima di una festa: aggiungi ?festa=natale (o carnevale, pasqua, capodanno…) all'indirizzo. */
+(()=>{'use strict';
+try{
+
+/* ---------- che giorno è in Italia ---------- */
 function oggiItalia(){
   try{
     const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Rome',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
@@ -14,7 +21,6 @@ function oggiItalia(){
     return {y:g('year'),m:g('month'),d:g('day')};
   }catch(e){const n=new Date();return {y:n.getFullYear(),m:n.getMonth()+1,d:n.getDate()}}
 }
-
 /* Domenica di Pasqua (calendario gregoriano) */
 function pasqua(y){
   const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),
@@ -26,20 +32,17 @@ function pasqua(y){
 const GIORNO=86400000;
 const num=(y,m,d)=>Date.UTC(y,m-1,d);
 
-/* Calendario delle feste: dal / al compresi */
+/* ---------- calendario delle feste (dal / al compresi) ---------- */
 function festaDi(o){
   const t=num(o.y,o.m,o.d), md=o.m*100+o.d, P=pasqua(o.y);
   const tra=(a,b)=>md>=a&&md<=b;
-  /* Natale: dall'Immacolata all'Epifania */
   if(md===106) return 'befana';
   if(tra(1231,1231)||tra(101,102)) return 'capodanno';
   if(tra(1224,1226)) return 'natale';
   if(tra(1208,1223)) return 'avvento';
   if(tra(1227,1230)||tra(103,105)) return 'feste';
-  /* Carnevale: da giovedì grasso a martedì grasso */
-  if(t>=P-52*GIORNO&&t<=P-47*GIORNO) return 'carnevale';
-  /* Pasqua: dalla domenica delle Palme a Pasquetta */
-  if(t>=P-7*GIORNO&&t<=P+1*GIORNO) return 'pasqua';
+  if(t>=P-52*GIORNO&&t<=P-47*GIORNO) return 'carnevale';   /* giovedì grasso → martedì grasso */
+  if(t>=P-7*GIORNO&&t<=P+1*GIORNO) return 'pasqua';        /* Palme → Pasquetta */
   if(md===214) return 'valentino';
   if(md===308) return 'donna';
   if(md===425) return 'liberazione';
@@ -50,63 +53,84 @@ function festaDi(o){
   return '';
 }
 
-/* Testi e colori di ogni festa */
-const anno=oggiItalia().y;
+const oggi=oggiItalia();
 const FESTE={
-  avvento:   {testo:'Aria di Natale! Scopri le gite di dicembre.', link:'viaggi.html', azione:'Vedi le partenze', natale:true},
-  natale:    {testo:'Buon Natale da tutta la famiglia DELGROSSO Viaggi!', natale:true},
-  feste:     {testo:'Buone Feste da DELGROSSO Viaggi! Ci vediamo in viaggio.', link:'viaggi.html', azione:'Prossime gite', natale:true},
-  capodanno: {testo:'Buon Anno da DELGROSSO Viaggi! Tanti nuovi viaggi insieme.', link:'viaggi.html', azione:'Prossime gite', natale:true},
-  befana:    {testo:'Buona Befana da DELGROSSO Viaggi!', link:'viaggi.html', azione:'Prossime gite', natale:true},
-  carnevale: {testo:'Buon Carnevale da DELGROSSO Viaggi!', link:'viaggi.html', azione:'Vedi le partenze', coriandoli:true},
-  pasqua:    {testo:'Buona Pasqua da DELGROSSO Viaggi!', link:'viaggi.html', azione:'Gite di primavera'},
-  valentino: {testo:'Buon San Valentino! Regalate un viaggio a chi amate.', link:'viaggi.html', azione:'Vedi le partenze'},
-  donna:     {testo:'Auguri a tutte le donne per l’ 8 marzo!'},
-  liberazione:{testo:'Buon 25 Aprile, Festa della Liberazione.', tricolore:true},
-  lavoro:    {testo:'Buon Primo Maggio, Festa dei Lavoratori!'},
-  repubblica:{testo:'Buona Festa della Repubblica!', tricolore:true},
-  ferragosto:{testo:'Buon Ferragosto da DELGROSSO Viaggi!', link:'viaggi.html', azione:'Gite d’estate'},
-  halloween: {testo:'Buon Halloween da DELGROSSO Viaggi!'}
+  avvento:    {titolo:'Aria di Natale', testo:'Scopri le gite di dicembre', link:'viaggi.html', azione:'Vedi le partenze', natale:true},
+  natale:     {titolo:'Buon Natale', testo:'da tutta la famiglia DELGROSSO Viaggi', natale:true},
+  feste:      {titolo:'Buone Feste', testo:'da DELGROSSO Viaggi', link:'viaggi.html', azione:'Prossime gite', natale:true},
+  capodanno:  {titolo:'Buon Anno '+(oggi.m===12?oggi.y+1:oggi.y), testo:'tanti nuovi viaggi insieme', link:'viaggi.html', azione:'Prossime gite', natale:true},
+  befana:     {titolo:'Buona Befana', testo:'da DELGROSSO Viaggi', link:'viaggi.html', azione:'Prossime gite', natale:true},
+  carnevale:  {titolo:'Buon Carnevale', testo:'da DELGROSSO Viaggi', link:'viaggi.html', azione:'Vedi le partenze', coriandoli:true},
+  pasqua:     {titolo:'Buona Pasqua', testo:'da DELGROSSO Viaggi', link:'viaggi.html', azione:'Gite di primavera'},
+  valentino:  {titolo:'Buon San Valentino', testo:'regalate un viaggio a chi amate', link:'viaggi.html', azione:'Vedi le partenze'},
+  donna:      {titolo:'8 marzo', testo:'auguri a tutte le donne'},
+  liberazione:{titolo:'25 Aprile', testo:'Festa della Liberazione', tricolore:true},
+  lavoro:     {titolo:'Primo Maggio', testo:'Festa dei Lavoratori'},
+  repubblica: {titolo:'2 Giugno', testo:'Festa della Repubblica', tricolore:true},
+  ferragosto: {titolo:'Buon Ferragosto', testo:'da DELGROSSO Viaggi', link:'viaggi.html', azione:'Gite d’estate'},
+  halloween:  {titolo:'Buon Halloween', testo:'da DELGROSSO Viaggi'}
 };
 
-/* Festa di oggi (oppure quella chiesta per l'anteprima con ?festa=…) */
 let chiave='';
 try{const q=new URLSearchParams(location.search).get('festa');if(q&&FESTE[q])chiave=q}catch(e){}
-if(!chiave)chiave=festaDi(oggiItalia());
+if(!chiave)chiave=festaDi(oggi);
 if(!chiave)return;
 const F=FESTE[chiave];
 const html=document.documentElement;
-html.classList.add('festa','festa-'+chiave);
-if(F.natale)html.classList.add('festa-natalizia');
-if(F.tricolore)html.classList.add('festa-tricolore');
+const fermo=!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
+const telefono=window.innerWidth<700;
+const aggiunti=[];          /* tutto ciò che aggiungiamo, per poterlo togliere in un colpo */
+let timerSlitta=0;
 
-const fermo=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+/* se qualcosa va storto: via gli addobbi, il sito resta intatto */
+function togliTutto(){
+  try{clearTimeout(timerSlitta);aggiunti.forEach(n=>n&&n.remove());html.classList.remove('festa','festa-'+chiave,'festa-natalizia','festa-tricolore','festa-pausa')}catch(e){}
+}
+const protetto=fn=>function(){try{return fn.apply(this,arguments)}catch(e){togliTutto()}};
 
+/* ---------- striscia degli auguri ---------- */
 function striscia(){
   let chiusa=false;
-  try{chiusa=sessionStorage.getItem('dg-festa-chiusa')===chiave+anno}catch(e){}
+  try{chiusa=sessionStorage.getItem('dg-festa-chiusa')===chiave+oggi.y}catch(e){}
   if(chiusa)return;
   const hdr=document.querySelector('.site-header');
   if(!hdr)return;
   const s=document.createElement('div');
   s.className='festa-striscia';
   s.setAttribute('role','note');
-  const t=document.createElement('span');
+  const t=document.createElement('p');
   t.className='festa-testo';
-  t.textContent=F.testo;
-  s.appendChild(t);
+  const b=document.createElement('strong');b.textContent=F.titolo;
+  t.appendChild(b);
+  const sotto=document.createElement('span');sotto.className='festa-sotto';sotto.textContent=F.testo;
+  t.appendChild(sotto);
   if(F.link){
+    t.classList.add('con-link');
     const a=document.createElement('a');
     a.href=F.link;a.className='festa-link';a.textContent=F.azione+' →';
-    s.appendChild(a);
+    t.appendChild(a);
   }
+  s.appendChild(t);
   const x=document.createElement('button');
   x.type='button';x.className='festa-chiudi';x.setAttribute('aria-label','Chiudi gli auguri');x.textContent='×';
-  x.addEventListener('click',()=>{s.remove();try{sessionStorage.setItem('dg-festa-chiusa',chiave+anno)}catch(e){}});
+  x.addEventListener('click',protetto(()=>{s.remove();try{sessionStorage.setItem('dg-festa-chiusa',chiave+oggi.y)}catch(e){}}));
   s.appendChild(x);
-  hdr.insertBefore(s,hdr.firstChild); /* dentro l'intestazione: resta visibile anche dove l'intestazione è fissa */
+  hdr.insertBefore(s,hdr.firstChild);
+  aggiunti.push(s);
 }
 
+/* ---------- lucine colorate sotto il menu ---------- */
+function lucine(){
+  const hdr=document.querySelector('.site-header');
+  if(!hdr)return;
+  const l=document.createElement('div');
+  l.className='festa-lucine';
+  l.setAttribute('aria-hidden','true');
+  hdr.appendChild(l);
+  aggiunti.push(l);
+}
+
+/* ---------- neve o coriandoli ---------- */
 function caduta(tipo,quanti,durataMs){
   if(fermo)return;
   const box=document.createElement('div');
@@ -115,23 +139,57 @@ function caduta(tipo,quanti,durataMs){
   const colori=['#FFB547','#FF6B7D','#3BF0A0','#7A6CFF','#4FC3F7','#FFFFFF'];
   for(let i=0;i<quanti;i++){
     const p=document.createElement('i');
-    const dim=tipo==='neve'?(3+Math.random()*5):(6+Math.random()*5);
+    const fiocco=tipo==='neve'&&i%5===0;            /* ogni tanto un fiocco a stella */
+    const dim=tipo==='neve'?(fiocco?10+Math.random()*8:2.5+Math.random()*4.5):(6+Math.random()*5);
+    if(fiocco)p.className='fiocco';
     p.style.left=(Math.random()*100)+'%';
     p.style.width=dim+'px';p.style.height=(tipo==='neve'?dim:dim*0.45)+'px';
-    p.style.animationDuration=(tipo==='neve'?(9+Math.random()*9):(4+Math.random()*4))+'s';
-    p.style.animationDelay=(-Math.random()*12)+'s';
-    p.style.opacity=tipo==='neve'?(0.35+Math.random()*0.5).toFixed(2):'0.9';
+    p.style.animationDuration=(tipo==='neve'?(10+Math.random()*10):(4+Math.random()*4))+'s';
+    p.style.animationDelay=(-Math.random()*16)+'s';
+    p.style.opacity=tipo==='neve'?(fiocco?0.75:(0.35+Math.random()*0.5)).toFixed(2):'0.9';
     if(tipo!=='neve')p.style.background=colori[i%colori.length];
     box.appendChild(p);
   }
   document.body.appendChild(box);
-  if(durataMs)setTimeout(()=>{box.classList.add('festa-svanisci');setTimeout(()=>box.remove(),1200)},durataMs);
+  aggiunti.push(box);
+  if(durataMs)setTimeout(protetto(()=>{box.classList.add('festa-svanisci');setTimeout(()=>box.remove(),1300)}),durataMs);
 }
 
-function avvia(){
-  striscia();
-  if(F.natale)caduta('neve',window.innerWidth<700?22:38,0);
-  if(F.coriandoli)caduta('coriandoli',40,12000);
+/* ---------- Babbo Natale che passa con la slitta, ogni tanto ---------- */
+function slitta(){
+  if(fermo)return;
+  const giro=protetto(()=>{
+    if(document.hidden){timerSlitta=setTimeout(giro,8000);return}
+    const v=document.createElement('div');
+    v.className='festa-slitta'+(Math.random()<0.5?' festa-slitta-alta':'');
+    v.setAttribute('aria-hidden','true');
+    const img=new Image();
+    img.alt='';img.decoding='async';img.src='assets/slitta.svg?v=20261211b';
+    img.onerror=()=>v.remove();
+    const scia=document.createElement('span');scia.className='festa-scia';
+    v.appendChild(scia);v.appendChild(img);
+    document.body.appendChild(v);
+    aggiunti.push(v);
+    v.addEventListener('animationend',()=>v.remove(),{once:true});
+    setTimeout(()=>v.remove(),20000);            /* sicurezza: sparisce comunque */
+    timerSlitta=setTimeout(giro,(telefono?50:40)*1000+Math.random()*35000); /* ripassa tra ~40-75 secondi */
+  });
+  timerSlitta=setTimeout(giro,6000+Math.random()*4000);   /* prima apparizione dopo pochi secondi */
 }
-if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',avvia);else avvia();
+
+/* ---------- avvio, solo quando la pagina è pronta ---------- */
+const avvia=protetto(()=>{
+  html.classList.add('festa','festa-'+chiave);
+  if(F.natale)html.classList.add('festa-natalizia');
+  if(F.tricolore)html.classList.add('festa-tricolore');
+  striscia();
+  if(F.natale){lucine();caduta('neve',telefono?20:34,0);slitta()}
+  if(F.coriandoli)caduta('coriandoli',telefono?24:40,12000);
+  /* pagina in secondo piano: animazioni ferme, niente batteria sprecata */
+  document.addEventListener('visibilitychange',protetto(()=>html.classList.toggle('festa-pausa',document.hidden)));
+});
+const quandoLibero=()=>{ if('requestIdleCallback' in window)requestIdleCallback(avvia,{timeout:2500});else setTimeout(avvia,400) };
+if(document.readyState==='complete')quandoLibero();else addEventListener('load',quandoLibero,{once:true});
+
+}catch(e){/* qualunque problema: nessun addobbo, il sito funziona normalmente */}
 })();
