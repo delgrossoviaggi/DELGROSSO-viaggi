@@ -309,17 +309,15 @@ body.has-bar{padding-bottom:84px}
 .site-footer a:hover{color:var(--acqua)}
 .site-footer ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:9px}
 .site-footer .fine{border-top:1px solid var(--linea);margin-top:30px;padding-top:18px;display:flex;gap:14px;flex-wrap:wrap;justify-content:space-between;font-size:.85rem;color:#7C86AE}
-.site-footer .fine .copy{display:flex;flex-direction:column;gap:10px;padding:16px 22px;border-radius:18px;border:1px solid rgba(255,196,104,.55);
-  background:linear-gradient(135deg,#141936,#0D1024);box-shadow:0 10px 30px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.06)}
-.site-footer .fine .copy-marchio{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;font-size:.74rem;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:#B7BEDC}
-.site-footer .fine .copy-marchio b{font-family:var(--f-titolo);font-weight:400;font-size:1.25rem;letter-spacing:.08em;line-height:1;color:#FFB547;text-shadow:0 0 14px rgba(255,181,71,.35)}
+.site-footer .fine .copy{display:flex;flex-direction:column;gap:6px}
+.site-footer .fine .copy-marchio{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 8px;font-size:.72rem;font-weight:500;letter-spacing:.12em;text-transform:uppercase;color:#7C86AE}
+.site-footer .fine .copy-marchio b{font-family:var(--f-titolo);font-weight:400;font-size:.85rem;letter-spacing:.06em;color:#D9A24A}
 .site-footer .fine .nw{white-space:nowrap}
-.site-footer .fine .firma{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;padding-top:10px;border-top:1px solid rgba(255,255,255,.08);font-size:.78rem;color:#8A93B8}
-.site-footer .fine .firma::before{content:"";width:26px;height:2px;border-radius:2px;background:#FFB547;opacity:.8}
-.site-footer .fine .firma-et{letter-spacing:.16em;text-transform:uppercase;font-size:.66rem;font-weight:600}
-.site-footer .fine .firma b{font-weight:700;font-style:italic;font-size:1.22rem;letter-spacing:.02em;line-height:1.1;color:#F1ECFF;text-shadow:0 0 12px rgba(201,194,255,.35)}
+.site-footer .fine .firma{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 6px;font-size:.72rem;color:#6F789E}
+.site-footer .fine .firma-et{letter-spacing:.1em;text-transform:uppercase;font-size:.62rem}
+.site-footer .fine .firma b{font-weight:500;font-style:italic;font-size:.82rem;letter-spacing:.02em;color:#A3ACCF}
 .site-footer .fine .copy ::selection{background:#FFB547;color:#0B0E1F}
-@media (max-width:640px){.site-footer .fine .copy{width:100%;padding:14px 16px}.site-footer .fine .copy-marchio{letter-spacing:.1em}.site-footer .fine .copy-marchio b{font-size:1.1rem}}
+@media (max-width:640px){.site-footer .fine .copy-marchio{letter-spacing:.08em}}
 .site-footer .logo-foot{height:54px;width:auto;margin-bottom:14px}
 
 /* ---------- foto ---------- */
