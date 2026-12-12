@@ -39,7 +39,7 @@
 .festa-lucine{position:absolute;left:0;right:0;top:100%;height:20px;pointer-events:none;overflow:hidden;
   background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='20'%3E%3Cpath d='M0 2 Q30 12 60 2 Q90 12 120 2' fill='none' stroke='%23384a3a' stroke-width='1.4'/%3E%3Cg%3E%3Crect x='13.5' y='6' width='3' height='3' fill='%23384a3a'/%3E%3Cellipse cx='15' cy='12.5' rx='3.2' ry='4.4' fill='%23FF4D5E'/%3E%3Crect x='43.5' y='6' width='3' height='3' fill='%23384a3a'/%3E%3Cellipse cx='45' cy='12.5' rx='3.2' ry='4.4' fill='%23FFD36B'/%3E%3Crect x='73.5' y='6' width='3' height='3' fill='%23384a3a'/%3E%3Cellipse cx='75' cy='12.5' rx='3.2' ry='4.4' fill='%233BF0A0'/%3E%3Crect x='103.5' y='6' width='3' height='3' fill='%23384a3a'/%3E%3Cellipse cx='105' cy='12.5' rx='3.2' ry='4.4' fill='%234FC3F7'/%3E%3C/g%3E%3C/svg%3E") 0 0/120px 20px repeat-x}
 /* bagliore che si accende e si spegne a turno */
-.festa-lucine::before,.festa-lucine::after{content:"";position:absolute;inset:0;background-size:120px 20px;background-repeat:repeat-x;animation:festa-lampeggia 1.6s ease-in-out infinite}
+.festa-lucine::before,.festa-lucine::after{content:"";position:absolute;inset:0;will-change:opacity;background-size:120px 20px;background-repeat:repeat-x;animation:festa-lampeggia 1.6s ease-in-out infinite}
 .festa-lucine::before{background-image:radial-gradient(circle at 15px 12.5px,rgba(255,77,94,.75) 0,rgba(255,77,94,0) 8px),radial-gradient(circle at 75px 12.5px,rgba(59,240,160,.7) 0,rgba(59,240,160,0) 8px)}
 .festa-lucine::after{background-image:radial-gradient(circle at 45px 12.5px,rgba(255,211,107,.8) 0,rgba(255,211,107,0) 8px),radial-gradient(circle at 105px 12.5px,rgba(79,195,247,.75) 0,rgba(79,195,247,0) 8px);animation-delay:.8s}
 @keyframes festa-lampeggia{0%,100%{opacity:.15}50%{opacity:1}}
@@ -51,7 +51,7 @@
 
 /* ---------- neve e coriandoli ---------- */
 .festa-cielo{position:fixed;inset:0;pointer-events:none;z-index:39;overflow:hidden;contain:strict;transition:opacity 1.2s ease}
-.festa-cielo i{position:absolute;top:-24px;display:block;border-radius:50%;background:#fff;box-shadow:0 0 6px rgba(255,255,255,.6);
+.festa-cielo i{position:absolute;top:-24px;display:block;border-radius:50%;background:#fff;
   animation-name:festa-cade;animation-timing-function:linear;animation-iteration-count:infinite;will-change:transform}
 .festa-cielo i.fiocco{border-radius:0;box-shadow:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round'%3E%3Cpath d='M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7M12 2l-2 2M12 2l2 2M12 22l-2-2M12 22l2-2'/%3E%3C/svg%3E") center/contain no-repeat;animation-name:festa-cade-gira}
 .festa-coriandoli i{border-radius:2px;box-shadow:none;animation-name:festa-coriandolo}
@@ -63,7 +63,7 @@
 /* ---------- la slitta di Babbo Natale (il percorso lo decide js/feste.js) ---------- */
 .festa-slitta{position:fixed;left:0;top:0;z-index:41;pointer-events:none;transform-origin:0 0;will-change:transform,opacity;opacity:0}
 .festa-slitta-giro{position:relative;display:block;transform:scaleX(-1)}  /* girata: vola verso sinistra */
-.festa-slitta img{position:relative;display:block;width:100%;height:auto;filter:drop-shadow(0 0 8px rgba(255,211,107,.45));animation:festa-dondola 2.2s ease-in-out infinite}
+.festa-slitta img{position:relative;display:block;width:100%;height:auto}
 .festa-scia{position:absolute;right:92%;top:66%;width:180px;height:14px;transform:translateY(-50%);border-radius:7px;
   background:radial-gradient(circle,#FFE29A 0 1.4px,transparent 2px) 0 0/18px 14px,radial-gradient(circle,#fff 0 1px,transparent 1.6px) 9px 5px/22px 14px;
   -webkit-mask:linear-gradient(90deg,transparent,#000);mask:linear-gradient(90deg,transparent,#000);opacity:.9}
@@ -71,7 +71,7 @@
 
 /* ---------- personaggi che spuntano dall'angolo in basso a sinistra ---------- */
 .festa-amico{position:fixed;left:14px;bottom:0;z-index:38;width:92px;pointer-events:none;animation:festa-spunta 8s ease-in-out forwards}
-.festa-amico img{display:block;width:100%;height:auto;filter:drop-shadow(0 6px 10px rgba(0,0,0,.35))}
+.festa-amico img{display:block;width:100%;height:auto}
 .festa-fumetto{position:absolute;left:72%;top:-6px;white-space:nowrap;background:#fff;color:#8E0F25;font:700 .85rem/1 var(--f-ui,system-ui,sans-serif);
   padding:8px 12px;border-radius:14px 14px 14px 4px;box-shadow:0 6px 16px rgba(0,0,0,.25);opacity:0;animation:festa-fumetto 8s ease-in-out forwards}
 @keyframes festa-spunta{0%{transform:translateY(110%)}12%{transform:translateY(-14px)}16%,84%{transform:translateY(-10px)}100%{transform:translateY(110%)}}
@@ -80,13 +80,13 @@
 
 /* ---------- Capodanno: oro e argento, conto alla rovescia, fuochi ---------- */
 .festa-capodanno .festa-striscia{background:linear-gradient(110deg,#0B0E1F 0%,#2A2208 30%,#6B5212 50%,#2A2208 70%,#0B0E1F 100%);background-size:220% 100%;
-  animation:festa-luccica 6s linear infinite;box-shadow:inset 0 -2px 0 #E9C25A}
+  box-shadow:inset 0 -2px 0 #E9C25A}
 .festa-capodanno .festa-testo strong{color:#FFE29A;letter-spacing:.04em}
 .festa-capodanno .festa-testo::before,.festa-capodanno .festa-testo::after{filter:hue-rotate(0deg) brightness(1.15)}
 @keyframes festa-luccica{from{background-position:0% 0}to{background-position:-220% 0}}
 .festa-conto{display:inline-block;font-variant-numeric:tabular-nums;font-weight:800;color:#0B0E1F;background:#FFD36B;padding:3px 10px;border-radius:999px;white-space:nowrap}
 .festa-capodanno .festa-lucine{filter:sepia(1) saturate(2.2) hue-rotate(5deg) brightness(1.15)}
-.festa-capodanno .festa-cielo i:nth-child(3n){background:#FFE29A;box-shadow:0 0 8px rgba(255,211,107,.9)}
+.festa-capodanno .festa-cielo i:nth-child(3n){background:#FFE29A}
 /* cappellino da festa dorato sul logo */
 .festa-capodanno .site-header .brand::after{left:-10px;top:-18px;width:22px;height:26px;transform:rotate(-18deg);
   background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 48'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23FFF1B8'/%3E%3Cstop offset='1' stop-color='%23C9921E'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M20 6 L36 44 Q20 49 4 44 Z' fill='url(%23g)'/%3E%3Cpath d='M12 26 L28 26 M9 34 L31 34' stroke='%23B5162F' stroke-width='3'/%3E%3Ccircle cx='20' cy='6' r='5' fill='%23ffffff'/%3E%3C/svg%3E") center/contain no-repeat}
@@ -122,3 +122,12 @@
   .festa-lucine::before,.festa-lucine::after,.festa-natalizia .festa-testo::before,.festa-natalizia .festa-testo::after{animation:none}
 }
 @media print{.festa-striscia,.festa-cielo,.festa-lucine,.festa-slitta,.festa-amico,.festa-fuochi,.festa-conto-grande{display:none}}
+
+/* ---------- leggerezza: durante le feste niente sfocatura dietro il menu (con la neve costerebbe moltissimo) ---------- */
+.festa .site-header,.festa body[data-page="home"] .site-header.scrolled{backdrop-filter:none;-webkit-backdrop-filter:none}
+.festa .site-header{background:rgba(6,10,30,.95)}
+.festa body[data-page="home"] .site-header{background:linear-gradient(180deg,rgba(5,7,15,.7),rgba(5,7,15,0))}
+.festa body[data-page="home"] .site-header.scrolled{background:rgba(5,7,15,.95)}
+/* modalità leggera: se il dispositivo fatica, restano solo gli auguri e le lucine ferme */
+.festa-leggera .festa-cielo,.festa-leggera .festa-slitta,.festa-leggera .festa-amico,.festa-leggera .festa-fuochi{display:none!important}
+.festa-leggera .festa-lucine::before,.festa-leggera .festa-lucine::after,.festa-leggera .festa-testo::before,.festa-leggera .festa-testo::after{animation:none!important}

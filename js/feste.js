@@ -84,6 +84,9 @@ const F=FESTE[chiave];
 const html=document.documentElement;
 const fermo=!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
 const telefono=window.innerWidth<700;
+/* dispositivi poco potenti: meno addobbi fin dall'inizio */
+const debole=((navigator.deviceMemory||8)<=2)||((navigator.hardwareConcurrency||8)<=2);
+const medio=!debole&&(((navigator.deviceMemory||8)<=4)||((navigator.hardwareConcurrency||8)<=4));
 const aggiunti=[];          /* tutto ciò che aggiungiamo, per poterlo togliere in un colpo */
 let timerSlitta=0;
 
@@ -165,6 +168,7 @@ function slitta(){
   if(fermo||!Element.prototype.animate)return;
   const prossimo=()=>{timerSlitta=setTimeout(giro,(telefono?50:40)*1000+Math.random()*35000)};
   const giro=protetto(()=>{
+    if(html.classList.contains('festa-leggera'))return;
     if(document.hidden){timerSlitta=setTimeout(giro,8000);return}
     const logo=document.querySelector('.site-header .brand img');
     const r=logo&&logo.getBoundingClientRect();
@@ -177,7 +181,7 @@ function slitta(){
     const gira=document.createElement('span');gira.className='festa-slitta-giro';
     const scia=document.createElement('span');scia.className='festa-scia';
     const img=new Image();
-    img.alt='';img.decoding='async';img.src='assets/slitta.svg?v=20261211d';
+    img.alt='';img.decoding='async';img.src='assets/slitta.svg?v=20261212';
     img.onerror=()=>v.remove();
     gira.appendChild(scia);gira.appendChild(img);v.appendChild(gira);
     document.body.appendChild(v);
@@ -209,6 +213,7 @@ function personaggi(){
   const nomi=['pupazzo','omino','pinguino'];
   let n=Math.floor(Math.random()*nomi.length);
   const giro=protetto(()=>{
+    if(html.classList.contains('festa-leggera'))return;
     if(document.hidden){timerAmici=setTimeout(giro,8000);return}
     const p=document.createElement('div');
     p.className='festa-amico';
@@ -299,22 +304,22 @@ function capodannoFuochi(){
 
 /* fuochi d'artificio leggeri su una tela trasparente */
 function fuochi(durata){
-  if(fermo||document.querySelector('.festa-fuochi'))return;
+  if(fermo||debole||html.classList.contains('festa-leggera')||document.querySelector('.festa-fuochi'))return;
   const c=document.createElement('canvas');
   c.className='festa-fuochi';c.setAttribute('aria-hidden','true');
   const ctx=c.getContext&&c.getContext('2d');
   if(!ctx)return;
   document.body.appendChild(c);aggiunti.push(c);
-  const dpr=Math.min(2,window.devicePixelRatio||1);
+  const dpr=1;
   let W=0,H=0;
   const misura=()=>{W=innerWidth;H=innerHeight;c.width=W*dpr;c.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0)};
   misura();addEventListener('resize',misura);
   const colori=['#FFD36B','#FF4D5E','#3BF0A0','#4FC3F7','#C59BFF','#FFFFFF','#FF9F43','#FFE9A8'];
-  const razzi=[],scintille=[],MAX=telefono?450:900;
+  const razzi=[],scintille=[],MAX=telefono||medio?260:480;
   const fine=performance.now()+durata;
   let prossimoLancio=0;
   const scoppia=(x,y,col)=>{
-    const n=telefono?46:72, col2=Math.random()<0.35?colori[Math.floor(Math.random()*colori.length)]:col;
+    const n=telefono||medio?34:52, col2=Math.random()<0.35?colori[Math.floor(Math.random()*colori.length)]:col;
     for(let i=0;i<n&&scintille.length<MAX;i++){
       const a=Math.PI*2*i/n+Math.random()*0.2, v=2.2+Math.random()*3.2;
       scintille.push({x,y,px:x,py:y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,vita:1,cal:0.008+Math.random()*0.01,col:i%2?col:col2});
@@ -340,15 +345,46 @@ function fuochi(durata){
       p.px=p.x;p.py=p.y;p.vx*=0.982;p.vy=p.vy*0.982+0.045;p.x+=p.vx;p.y+=p.vy;p.vita-=p.cal;
       if(p.vita<=0){scintille.splice(i,1);continue}
       ctx.globalAlpha=Math.max(0,p.vita);
-      ctx.strokeStyle=p.col;ctx.lineWidth=telefono?2.4:3;ctx.shadowColor=p.col;ctx.shadowBlur=6;
+      ctx.strokeStyle=p.col;ctx.lineWidth=telefono?2.2:2.8;
       ctx.beginPath();ctx.moveTo(p.px,p.py);ctx.lineTo(p.x,p.y);ctx.stroke();
     }
-    ctx.globalAlpha=1;ctx.shadowBlur=0;ctx.globalCompositeOperation='source-over';
+    ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
     if(t>=fine&&!razzi.length&&!scintille.length){removeEventListener('resize',misura);c.remove();return}
     requestAnimationFrame(fotogramma);
   });
   requestAnimationFrame(fotogramma);
   setTimeout(()=>{if(c.isConnected){removeEventListener('resize',misura);c.remove()}},durata+8000);  /* sicurezza */
+}
+
+/* ---------- sorvegliante: se la pagina rallenta, gli addobbi pesanti si spengono da soli ---------- */
+function leggera(){
+  try{
+    html.classList.add('festa-leggera');
+    clearTimeout(timerSlitta);clearTimeout(timerAmici);clearTimeout(timerFuochi);
+    document.querySelectorAll('.festa-cielo,.festa-slitta,.festa-amico,.festa-fuochi').forEach(n=>n.remove());
+    try{sessionStorage.setItem('dg-festa-leggera','1')}catch(e){}
+  }catch(e){togliTutto()}
+}
+function sorveglia(){
+  if(fermo)return;
+  try{if(sessionStorage.getItem('dg-festa-leggera')==='1'){leggera();return}}catch(e){}
+  let lenti=0,prove=0;
+  const misura=protetto(()=>{
+    if(html.classList.contains('festa-leggera'))return;
+    if(document.hidden){setTimeout(misura,5000);return}
+    let fot=0,lungo=0,prima=performance.now(),ult=prima;
+    const passo=t=>{
+      fot++; if(t-ult>120)lungo++; ult=t;
+      if(t-prima<2000){requestAnimationFrame(passo);return}
+      const fps=fot*1000/(t-prima);
+      if(fps<28||lungo>=3)lenti++;else lenti=0;
+      prove++;
+      if(lenti>=2){leggera();return}          /* due controlli lenti di fila: alleggerisce */
+      setTimeout(misura,prove<4?3000:15000);
+    };
+    requestAnimationFrame(passo);
+  });
+  setTimeout(misura,1500);
 }
 
 /* ---------- avvio, solo quando la pagina è pronta ---------- */
@@ -358,10 +394,14 @@ const avvia=protetto(()=>{
   if(F.tricolore)html.classList.add('festa-tricolore');
   if(F.capo)html.classList.add('festa-capodanno');
   striscia();
-  if(F.natale){lucine();caduta('neve',telefono?20:34,0);if(!F.capo)slitta();personaggi()}
+  if(F.natale){
+    lucine();
+    if(!debole){caduta('neve',telefono||medio?12:22,0);if(!F.capo)slitta();personaggi()}
+  }
   if(chiave==='fineanno')contoAllaRovescia();
   if(chiave==='annonuovo')capodannoFuochi();
-  if(F.coriandoli)caduta('coriandoli',telefono?24:40,12000);
+  if(F.coriandoli&&!debole)caduta('coriandoli',telefono||medio?18:30,12000);
+  sorveglia();
   /* pagina in secondo piano: animazioni ferme, niente batteria sprecata */
   document.addEventListener('visibilitychange',protetto(()=>html.classList.toggle('festa-pausa',document.hidden)));
 });
