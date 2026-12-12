@@ -309,7 +309,15 @@ body.has-bar{padding-bottom:84px}
 .site-footer a:hover{color:var(--acqua)}
 .site-footer ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:9px}
 .site-footer .fine{border-top:1px solid var(--linea);margin-top:30px;padding-top:18px;display:flex;gap:14px;flex-wrap:wrap;justify-content:space-between;font-size:.85rem;color:#7C86AE}
-.site-footer .fine .firma{display:block;margin-top:5px;font-size:.8rem;color:#98A2C8;letter-spacing:.01em}
+.site-footer .fine .copy{display:flex;flex-direction:column;gap:8px}
+.site-footer .fine .copy-marchio{font-size:.74rem;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:#A3ACCF}
+.site-footer .fine .copy-marchio b{font-family:var(--f-titolo);font-weight:400;font-size:.95rem;letter-spacing:.06em;margin:0 2px;background:var(--scia);-webkit-background-clip:text;background-clip:text;color:transparent}
+.site-footer .fine .firma{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;font-size:.78rem;color:#8A93B8}
+.site-footer .fine .firma::before{content:"";width:22px;height:1px;background:linear-gradient(90deg,transparent,#FFB547)}
+.site-footer .fine .nw{white-space:nowrap}
+@media (max-width:640px){.site-footer .fine .copy-marchio{letter-spacing:.08em}}
+.site-footer .fine .firma-et{letter-spacing:.12em;text-transform:uppercase;font-size:.68rem}
+.site-footer .fine .firma b{font-weight:700;font-style:italic;font-size:.98rem;letter-spacing:.03em;background:linear-gradient(100deg,#C9C2FF 0%,#FFFFFF 45%,#FFC468 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
 .site-footer .logo-foot{height:54px;width:auto;margin-bottom:14px}
 
 /* ---------- foto ---------- */
