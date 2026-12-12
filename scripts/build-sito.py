@@ -104,7 +104,7 @@ def footer(scripts=("js/sito.js",)):
     </ul>
    </div>
   </div>
-  <div class="fine"><span>© <span data-year>2026</span> DELGROSSO Viaggi &amp; Limousine Bus</span><span><a href="privacy.html">Privacy</a> · <a href="cookie.html">Cookie</a> · <a href="area-riservata.html">Area riservata</a></span></div>
+  <div class="fine"><span>© <span data-year>2026</span> DELGROSSO Viaggi &amp; Limousine Bus<span class="firma">Design e realizzazione © Cristino Nicola Pio</span></span><span><a href="privacy.html">Privacy</a> · <a href="cookie.html">Cookie</a> · <a href="area-riservata.html">Area riservata</a></span></div>
  </div>
 </footer>
 {js}
