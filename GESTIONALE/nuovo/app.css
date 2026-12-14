@@ -1544,3 +1544,19 @@ a.mg{text-decoration:none;color:inherit}
   .card,.cp-trip{break-inside:avoid;border-color:#bbb}
   .cp-grid{grid-template-columns:1fr 1fr}
 }
+
+/* cambia posti: scambio tra gruppi dello stesso bus */
+.pk-hint{margin:-4px 0 10px}
+button.cell.seat.busy.swap{cursor:pointer}
+button.cell.seat.busy.swap:hover,button.cell.seat.busy.swap:focus-visible{outline:2px dashed var(--ambra);outline-offset:1px}
+button.cell.seat.sel.swap{box-shadow:inset 0 0 0 2px var(--blu)}
+.pk-swap{margin:12px 0}
+.pk-swap ul{margin:6px 0 0;padding-left:18px}
+.pk-swap li{margin:2px 0}
+.pk-done{border-top:1px solid var(--linea);padding:10px 0;display:flex;flex-direction:column;gap:8px}
+.pk-done p{margin:0}
+.gp-list{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.gp-row{display:grid;grid-template-columns:minmax(64px,auto) 1fr;gap:12px;align-items:center;text-align:left;background:var(--bianco);border:1px solid var(--linea);border-radius:12px;padding:10px 12px;font:inherit;color:inherit}
+.gp-row b{display:block}
+.gp-row small{color:var(--grigio)}
+.gp-seats{font-weight:800;color:var(--blu);font-variant-numeric:tabular-nums;font-size:13.5px;max-width:120px}

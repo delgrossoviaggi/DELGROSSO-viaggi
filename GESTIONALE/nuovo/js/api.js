@@ -51,7 +51,12 @@ const MESSAGES = {
   VIAGGIO_CHIUSO: 'Il viaggio è chiuso.',
   OPERAZIONE_NON_AUTORIZZATA: 'Operazione non autorizzata.',
   FERMATA_SITO_OBBLIGATORIA: 'Almeno una fermata deve essere «Sul sito».',
-  FERMATE_SITO_NON_VALIDE: 'Le fermate sono cambiate: riapri e salva di nuovo.'
+  FERMATE_SITO_NON_VALIDE: 'Le fermate sono cambiate: riapri e salva di nuovo.',
+  SCAMBIO_NON_POSSIBILE: 'Lo scambio non è possibile: l’altro gruppo è più grande dei posti che si liberano.',
+  PRENOTAZIONE_TARGET_PARZIALE: 'Per scambiare con un altro gruppo devi prendere tutti i suoi posti.',
+  POSTO_NON_PRENOTABILE_O_BLOCCATO: 'Uno dei posti scelti è bloccato: scegline un altro.',
+  POSTI_ORIGINE_INCOERENTI_NEL_GRUPPO: 'I posti di questa prenotazione non tornano: aggiorna e riprova.',
+  POSTI_PRENOTAZIONE_OCCUPANTE_INCOERENTI: 'I posti dell’altro gruppo non tornano: aggiorna e riprova.'
 };
 export function friendly(m) {
   const s = String(m || '');

@@ -127,7 +127,7 @@ const titleOr = s => String(s || 'Fermata non indicata').trim().replace(/\s+/g, 
 
 function seatMap(t) {
   const rows = layoutFor(t), cols = Math.max(...rows.map(r => (r.cells || []).length), 1);
-  return `${!isClosed(t) && tripStats(t).free > 0 ? `<button class="btn primary new-bk map-new" data-act="nuova">${ic('plus')}<span>Prenota posti liberi</span></button>` : ''}<div class="map-tools"><button class="btn ghost small" data-act="nomi" aria-pressed="${V.names}">${V.names ? 'Nascondi i nomi' : 'Mostra i nomi sui posti'}</button><button class="btn ghost small" data-act="foglio">${ic('doc')} Piantina con i nomi e fermate (PDF)</button></div><div class="map-legend"><span><i class="lg free"></i>Libero</span><span><i class="lg busy"></i>Occupato</span><span><i class="lg res"></i>Posti DELGROSSO</span></div>
+  return `${!isClosed(t) && tripStats(t).free > 0 ? `<button class="btn primary new-bk map-new" data-act="nuova">${ic('plus')}<span>Prenota posti liberi</span></button>` : ''}<div class="map-tools"><button class="btn ghost small" data-act="nomi" aria-pressed="${V.names}">${V.names ? 'Nascondi i nomi' : 'Mostra i nomi sui posti'}</button><button class="btn ghost small" data-act="foglio">${ic('doc')} Piantina con i nomi e fermate (PDF)</button>${!isClosed(t) ? `<button class="btn ghost small" data-act="gruppiBus">${ic('swap')} Sposta i gruppi in questo bus</button>` : ''}</div><div class="map-legend"><span><i class="lg free"></i>Libero</span><span><i class="lg busy"></i>Occupato</span><span><i class="lg res"></i>Posti DELGROSSO</span></div>
   <div class="seatmap${V.names ? ' with-names' : ''}" style="--cols:${cols}"><div class="front"><span class="wheel" aria-hidden="true"></span><span>Autista</span></div>${rows.map(r => `<div class="seatrow">${(r.cells || []).map(c => {
     if (c.type !== 'seat') return `<span class="cell ${c.type === 'door' ? 'door' : 'gap'}">${c.type === 'door' ? 'porta' : ''}</span>`;
     const id = seatId(c), o = seatOwner(t, id);
@@ -371,56 +371,128 @@ async function loadPays(b) {
       <button class="btn ghost small" data-act="ricevuta" data-id="${p.id}">${ic('doc')} Ricevuta</button></div>`).join('') : '<p class="muted">Nessun pagamento registrato.</p>';
   } catch (e) { if (box()) box().innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
 }
-/* ---------- CAMBIO POSTI: dalla piantina, poi il messaggio al cliente col nuovo numero ---------- */
-const PK = { id: '', sel: new Set() };
+/* ---------- CAMBIO POSTI: dalla piantina, poi il messaggio al cliente col nuovo numero ----------
+   Sullo stesso bus si possono toccare anche i posti di un altro gruppo: il gruppo intero
+   si scambia di posto (prende i posti che si liberano). Lo scambio lo fa il server in un colpo
+   solo (dg_reseat_bookings_multibus_v2 con bus di arrivo = stesso bus): pagamenti e ricevute
+   restano dove sono. */
+const PK = { id: '', sel: new Set(), own: [] };
+const bySeat = (x, y) => num(x) - num(y);
 function seatPickSheet(id) {
   const b = S.bookings.find(x => x.id === id); if (!b) return;
   const t = tripById(b.viaggio_id); if (!t) return;
   if (isClosed(t)) return toast('Il viaggio è chiuso: i posti non si cambiano più.', true);
-  PK.id = id; PK.sel = new Set(seatsOf(b));
+  PK.id = id; PK.own = seatsOf(b); PK.sel = new Set(PK.own);
   const need = num(b.posti), rows = layoutFor(t), cols = Math.max(...rows.map(r => (r.cells || []).length), 1);
   sheet(`<p class="pk-head">Scegli <b>${plural(need, 'posto', 'posti')}</b> per ${esc(nameOf(b))}: <span id="pkCount">${PK.sel.size} di ${need}</span></p>
-    <div class="map-legend"><span><i class="lg sel"></i>Suoi</span><span><i class="lg free"></i>Libero</span><span><i class="lg busy"></i>Occupato</span></div>
+    <div class="map-legend"><span><i class="lg sel"></i>Scelti</span><span><i class="lg free"></i>Libero</span><span><i class="lg busy"></i>Di un altro gruppo</span></div>
+    <p class="muted small pk-hint">Puoi toccare anche i posti di un altro gruppo dello stesso bus: i due gruppi si scambiano di posto.</p>
     <div class="pk-wrap"><div class="seatmap" style="--cols:${cols}"><div class="front"><span class="wheel" aria-hidden="true"></span><span>Autista</span></div>${rows.map(r => `<div class="seatrow">${(r.cells || []).map(c => {
       if (c.type !== 'seat') return `<span class="cell ${c.type === 'door' ? 'door' : 'gap'}">${c.type === 'door' ? 'porta' : ''}</span>`;
       const s = seatId(c), o = seatOwner(t, s);
-      if (o && o.id !== b.id) return `<span class="cell seat busy${o.riserva_aziendale ? ' res' : ''}" aria-label="Posto ${esc(s)} occupato">${esc(s)}</span>`;
+      if (o && o.id !== b.id) return o.riserva_aziendale
+        ? `<span class="cell seat busy res" aria-label="Posto ${esc(s)} DELGROSSO">${esc(s)}</span>`
+        : `<button class="cell seat busy swap" data-act="pkSwap" data-o="${o.id}" data-v="${esc(s)}" aria-pressed="false" aria-label="Posto ${esc(s)}, ${esc(nameOf(o))}: tocca per scambiare">${esc(s)}</button>`;
       if (!seatUsable(c) && !PK.sel.has(s)) return `<span class="cell seat off">${esc(s)}</span>`;
       return `<button class="cell seat ${PK.sel.has(s) ? 'sel' : 'free'}" data-act="pk" data-v="${esc(s)}" aria-pressed="${PK.sel.has(s)}" aria-label="Posto ${esc(s)}">${esc(s)}</button>`;
     }).join('')}</div>`).join('')}</div></div>
+    <div class="note pk-swap" id="pkSwap" hidden></div>
     <button class="btn primary" id="pkSave" data-act="pkSave" ${PK.sel.size === need ? '' : 'disabled'}>Salva i nuovi posti</button>
     <button class="btn ghost" data-act="booking" data-id="${b.id}">Annulla</button>`, { title: 'Cambia posti', wide: true });
+}
+/* chi viene scambiato e dove va: stesso calcolo del server (gruppi in ordine di codice, posti liberati in ordine) */
+function swapPlan(b, t) {
+  const sel = [...PK.sel].sort(bySeat), ids = [];
+  for (const s of sel) { const o = seatOwner(t, s); if (o && o.id !== b.id && !ids.includes(o.id)) ids.push(o.id); }
+  ids.sort();
+  const freed = PK.own.filter(s => !PK.sel.has(s)).sort(bySeat);
+  let pos = 0;
+  return ids.map(id => { const o = S.bookings.find(x => x.id === id), n = num(o && o.posti); const to = freed.slice(pos, pos + n); pos += n; return { o, to }; }).filter(x => x.o);
+}
+function pkPaint() {
+  const b = S.bookings.find(x => x.id === PK.id); if (!b) return;
+  const t = tripById(b.viaggio_id), need = num(b.posti);
+  document.querySelectorAll('#sheet [data-act=pk],#sheet [data-act=pkSwap]').forEach(el => {
+    const on = PK.sel.has(el.dataset.v), swap = el.dataset.act === 'pkSwap';
+    el.className = 'cell seat ' + (swap ? (on ? 'sel swap' : 'busy swap') : (on ? 'sel' : 'free'));
+    el.setAttribute('aria-pressed', on);
+  });
+  const n = document.getElementById('pkCount'); if (n) n.textContent = PK.sel.size + ' di ' + need;
+  const plan = t ? swapPlan(b, t) : [], box = document.getElementById('pkSwap');
+  if (box) {
+    box.hidden = !plan.length;
+    box.innerHTML = plan.length ? `<b>Scambio di posti</b><ul>${plan.map(x => `<li>${esc(nameOf(x.o))} (${plural(num(x.o.posti), 'persona', 'persone')}) va ${x.to.length > 1 ? 'ai posti' : 'al posto'} n. ${esc(x.to.join(', '))}</li>`).join('')}</ul>` : '';
+  }
+  const sv = document.getElementById('pkSave');
+  if (sv) { sv.disabled = PK.sel.size !== need; sv.textContent = plan.length ? 'Salva e scambia i posti' : 'Salva i nuovi posti'; }
 }
 function pkToggle(el) {
   const b = S.bookings.find(x => x.id === PK.id); if (!b) return;
   const s = el.dataset.v, need = num(b.posti);
   if (PK.sel.has(s)) PK.sel.delete(s);
   else if (PK.sel.size >= need) {
-    if (need === 1) { const old = [...PK.sel][0]; PK.sel.clear(); const ob = document.querySelector(`#sheet [data-act=pk][data-v="${CSS.escape(old)}"]`); if (ob) { ob.className = 'cell seat free'; ob.setAttribute('aria-pressed', 'false'); } PK.sel.add(s); }
+    if (need === 1) { PK.sel.clear(); PK.sel.add(s); }
     else return toast(`Hai già scelto ${need} posti: togline uno prima.`, true);
   } else PK.sel.add(s);
-  const on = PK.sel.has(s); el.className = 'cell seat ' + (on ? 'sel' : 'free'); el.setAttribute('aria-pressed', on);
-  const n = document.getElementById('pkCount'); if (n) n.textContent = PK.sel.size + ' di ' + need;
-  const sv = document.getElementById('pkSave'); if (sv) sv.disabled = PK.sel.size !== need;
+  pkPaint();
+}
+/* posto di un altro gruppo: si prende (o si lascia) tutto il gruppo, mai metà */
+function pkSwap(el) {
+  const b = S.bookings.find(x => x.id === PK.id), o = S.bookings.find(x => x.id === el.dataset.o); if (!b || !o) return;
+  const t = tripById(b.viaggio_id), need = num(b.posti), os = seatsOf(o);
+  if (!t || !os.length) return;
+  if (os.length !== num(o.posti)) return toast(`I posti di ${nameOf(o)} non tornano: sistemali prima dalla sua prenotazione.`, true);
+  if (os.every(s => PK.sel.has(s))) { os.forEach(s => PK.sel.delete(s)); return pkPaint(); }
+  const add = os.filter(s => !PK.sel.has(s));
+  if (os.length > need) return toast(`${nameOf(o)} sono ${plural(os.length, 'persona', 'persone')}: non entrano al posto di ${plural(need, 'persona', 'persone')}.`, true);
+  /* gruppo grande uguale: si prendono i suoi posti al posto di quelli scelti;
+     altrimenti, se ci sono ancora solo i posti di prima, si comincia da capo */
+  if (PK.sel.size + add.length > need && (os.length === need || (PK.own.every(s => PK.sel.has(s)) && PK.sel.size === PK.own.length))) PK.sel.clear();
+  if (PK.sel.size + add.length > need) return toast(`Per prendere i posti di ${nameOf(o)} ne servono ${os.length}: togline prima ${PK.sel.size + add.length - need} tra quelli scelti.`, true);
+  add.forEach(s => PK.sel.add(s));
+  pkPaint();
+}
+function seatsText(b, t, seats) {
+  return `Ciao ${firstName(b)}! Ti confermo ${seats.length > 1 ? 'i nuovi posti' : 'il nuovo posto'} per «${tripName(t)}» di ${dayWords(t.data_partenza)}: n. ${seats.join(', ')}.\nA presto! ${myName() ? myName() + ', ' : ''}DELGROSSO Viaggi`;
+}
+function seatsNotice(b, t, seats) {
+  const text = seatsText(b, t, seats), wa = waHref(b.telefono, text);
+  return `<div class="pk-done"><p><b>${esc(nameOf(b))}</b>: ${seats.length > 1 ? 'posti' : 'posto'} n. ${esc(seats.join(', '))}</p>${wa ? `<a class="btn wa" href="${esc(wa)}" target="_blank" rel="noopener">${ic('chat')} Avvisa ${esc(firstName(b))} su WhatsApp</a>
+    <details class="wa-preview"><summary>Vedi il messaggio</summary><p>${esc(text).replace(/\n/g, '<br>')}</p></details>` : ''}</div>`;
 }
 async function pkSave(el, ctx) {
   const b = S.bookings.find(x => x.id === PK.id); if (!b) return;
-  const t = tripById(b.viaggio_id), seats = [...PK.sel].sort((x, y) => num(x) - num(y));
-  if (seats.join() === seatsOf(b).join()) return closeSheet();
+  const t = tripById(b.viaggio_id), seats = [...PK.sel].sort(bySeat);
+  if (seats.join() === [...PK.own].sort(bySeat).join()) return closeSheet();
+  const plan = swapPlan(b, t), label = el.textContent;
   el.disabled = true; el.textContent = 'Salvo…';
   try {
-    await rpc('dg_save_booking_v13', { p_id: b.id, p_seats: seats, p_data: {
-      viaggio_id: b.viaggio_id, cliente: b.cliente_nome || b.cliente, cliente_nome: b.cliente_nome || b.cliente, telefono: b.telefono || null, email: b.email || null,
-      posti: num(b.posti), totale: num(b.totale), stato: b.stato || 'In attesa acconto', note: b.note || null,
-      fermata_partenza: b.fermata_partenza || 'Non indicata', giorni_acconto: num(b.giorni_acconto) || 2 } });
-    const text = `Ciao ${firstName(b)}! Ti confermo ${seats.length > 1 ? 'i nuovi posti' : 'il nuovo posto'} per «${tripName(t)}» di ${dayWords(t.data_partenza)}: n. ${seats.join(', ')}.\nA presto! ${myName() ? myName() + ', ' : ''}DELGROSSO Viaggi`;
-    const wa = waHref(b.telefono, text);
-    sheet(`<div class="closed-ok">${ic('check')}<div><b>Posti aggiornati</b><small>${esc(nameOf(b))} ora ha ${seats.length > 1 ? 'i posti' : 'il posto'} n. ${esc(seats.join(', '))}</small></div></div>
-      ${wa ? `<a class="btn wa" href="${esc(wa)}" target="_blank" rel="noopener">${ic('chat')} Avvisa ${esc(firstName(b))} su WhatsApp</a>
-      <details class="wa-preview"><summary>Vedi il messaggio</summary><p>${esc(text).replace(/\n/g, '<br>')}</p></details>` : ''}
-      <button class="btn ghost" data-act="closeSheet">Chiudi</button>`, { title: 'Cambia posti' });
+    if (plan.length) {
+      const r = await rpc('dg_reseat_bookings_multibus_v2', { p_booking_ids: [b.id], p_target_trip_id: t.id, p_target_seats: seats.map(String) });
+      const moved = (r && r.displaced || []).map(d => ({ o: S.bookings.find(x => x.id === d.booking_id), to: (d.new_seats || []).map(String) })).filter(x => x.o);
+      const done = moved.length ? moved : plan;
+      sheet(`<div class="closed-ok">${ic('check')}<div><b>Posti scambiati</b><small>${esc(nameOf(b))} e ${esc(done.map(x => nameOf(x.o)).join(', '))} hanno cambiato posto. Pagamenti e ricevute restano uguali.</small></div></div>
+        ${seatsNotice(b, t, seats)}${done.map(x => seatsNotice(x.o, t, x.to)).join('')}
+        <button class="btn ghost" data-act="closeSheet">Chiudi</button>`, { title: 'Cambia posti' });
+    } else {
+      await rpc('dg_save_booking_v13', { p_id: b.id, p_seats: seats, p_data: {
+        viaggio_id: b.viaggio_id, cliente: b.cliente_nome || b.cliente, cliente_nome: b.cliente_nome || b.cliente, telefono: b.telefono || null, email: b.email || null,
+        posti: num(b.posti), totale: num(b.totale), stato: b.stato || 'In attesa acconto', note: b.note || null,
+        fermata_partenza: b.fermata_partenza || 'Non indicata', giorni_acconto: num(b.giorni_acconto) || 2 } });
+      sheet(`<div class="closed-ok">${ic('check')}<div><b>Posti aggiornati</b><small>${esc(nameOf(b))} ora ha ${seats.length > 1 ? 'i posti' : 'il posto'} n. ${esc(seats.join(', '))}</small></div></div>
+        ${seatsNotice(b, t, seats)}
+        <button class="btn ghost" data-act="closeSheet">Chiudi</button>`, { title: 'Cambia posti' });
+    }
     ctx.refresh();
-  } catch (e) { el.disabled = false; el.textContent = 'Salva i nuovi posti'; toast(e.message, true); }
+  } catch (e) { el.disabled = false; el.textContent = label; toast(e.message, true); }
+}
+/* dalla gestione del viaggio: scegli il gruppo, poi la piantina */
+function groupsSheet(t) {
+  if (!t) return;
+  if (isClosed(t)) return toast('Il viaggio è chiuso: i posti non si cambiano più.', true);
+  const list = bookingsOf(t.id).filter(b => !b.riserva_aziendale).sort((a, c) => num(seatsOf(a)[0] || 999) - num(seatsOf(c)[0] || 999));
+  sheet(`<p class="muted small">Scegli il gruppo da spostare. Sulla piantina puoi mettere il gruppo su posti liberi oppure toccare i posti di un altro gruppo: i due gruppi si scambiano di posto.</p>
+    <div class="gp-list">${list.map(b => `<button class="gp-row" data-act="cambiaPosti" data-id="${b.id}"><span class="gp-seats">${esc(seatsOf(b).join(' ') || '–')}</span><span><b>${esc(nameOf(b))}</b><small>${plural(num(b.posti), 'persona', 'persone')}${b.fermata_partenza ? ', ' + esc(titleCase(b.fermata_partenza)) : ''}</small></span></button>`).join('') || empty('Nessun gruppo su questo bus')}</div>`, { title: 'Sposta i gruppi nel bus ' + busNo(t) });
 }
 
 async function toggleBack(id, ctx) {
@@ -468,6 +540,8 @@ export const actions = {
   ricevuta(el) { openReceipt(el.dataset.id); },
   cambiaPosti(el) { seatPickSheet(el.dataset.id); },
   pk(el) { pkToggle(el); },
+  pkSwap(el) { pkSwap(el); },
+  gruppiBus() { groupsSheet(tripById(V.id)); },
   pkSave(el, ctx) { pkSave(el, ctx); },
   poster() { posterSheet(tripById(V.id)); },
   posterShare() { posterShare(); },

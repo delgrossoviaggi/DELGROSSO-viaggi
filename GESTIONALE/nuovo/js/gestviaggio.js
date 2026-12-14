@@ -26,6 +26,7 @@ export function manageCard(t) {
       <button class="mg" data-act="gvSite">${ic('globe')}<span>Sul sito</span></button>
       <button class="mg" data-act="gvPoster">${ic('doc')}<span>Locandina sul sito</span></button>
       <button class="mg${hot ? ' hot' : ''}" data-act="gvBis">${ic('bus')}<span>Apri il bus ${g.length + 1} (BIS)</span></button>
+      <button class="mg" data-act="gruppiBus">${ic('seat')}<span>Sposta i gruppi in questo bus</span></button>
       ${g.length > 1 ? `<button class="mg" data-act="gvMulti">${ic('swap')}<span>Sposta passeggeri su un altro bus</span></button>` : ''}
       <button class="mg" data-act="gvReserve">${ic('seat')}<span>Posti DELGROSSO</span></button>
       <button class="mg" data-act="gvClose">${ic('check')}<span>Chiudi il viaggio</span></button>
