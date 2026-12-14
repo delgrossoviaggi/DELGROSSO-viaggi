@@ -1572,3 +1572,24 @@ button.cell.seat{cursor:pointer}
 .pk-done{border-top:1px solid var(--linea);padding:10px 0;display:flex;flex-direction:column;gap:8px}
 .pk-done p{margin:0}
 @media (prefers-reduced-motion:no-preference){.seat.hl{transition:box-shadow .12s}}
+
+/* pagina «Sposta gruppi nello stesso bus» */
+.sposta .page-head p{max-width:68ch}
+.sp-h{font-size:17px;margin:18px 0 10px}
+.sp-trips{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.sp-trip{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;align-items:center;background:var(--bianco);border:1px solid var(--linea);border-radius:14px;padding:12px 14px}
+.sp-trip.on{border-color:var(--blu);box-shadow:inset 0 0 0 1px var(--blu)}
+.sp-d{font-weight:800;color:var(--blu);font-variant-numeric:tabular-nums}
+.sp-n{min-width:0}
+.sp-bus{grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.chip-btn{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--linea);background:var(--carta);color:var(--blu-notte);font-weight:700;font-size:14.5px;text-decoration:none}
+.chip-btn small{color:var(--grigio);font-weight:600;font-variant-numeric:tabular-nums}
+.chip-btn.on{background:var(--blu);border-color:var(--blu);color:#fff}
+.chip-btn.on small{color:#DCE6F8}
+.chip-btn:focus-visible{outline:3px solid var(--ambra);outline-offset:2px}
+.sp-map{padding:14px 14px 0}
+.sp-map-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:12px}
+.sp-map-head small{color:var(--grigio);font-weight:700}
+.sp-map-head h2{margin:2px 0 0;font-size:19px}
+.sp-map .pk-bar{bottom:calc(var(--tab-h) + env(safe-area-inset-bottom));padding-left:2px;padding-right:2px}
+@media (min-width:960px){.sp-map .pk-bar{bottom:0}}

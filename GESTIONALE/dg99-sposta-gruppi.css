@@ -1,0 +1,47 @@
+/* DG99 — Sposta gruppi nello stesso bus */
+.dg99-page{padding:12px 4px 42px;color:#143354}
+.dg99-title{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.dg99-title h2{font-size:clamp(22px,2.4vw,30px);margin:4px 0 6px;color:#0a305c}
+.dg99-title p{margin:0;max-width:68ch;font-size:14px;line-height:1.5;color:#55708c}
+.dg99-select{display:flex;flex-direction:column;gap:6px;max-width:560px;margin:0 0 12px;font-size:13px;font-weight:800;color:#436783}
+.dg99-select select{width:100%;box-sizing:border-box;border:1px solid #c5d8e7;border-radius:10px;padding:12px;background:#fff;color:#133f65;font-size:15px}
+.dg99-panel{background:#fff;border:1px solid #d3e3ef;box-shadow:0 6px 22px #1237570d;border-radius:16px;padding:16px;margin:10px 0}
+.dg99-muted{color:#66809d;font-size:14px;margin:6px 0}
+.dg99-step{margin:0 0 12px;font-size:15px;color:#24496d}
+.dg99-error{background:#fff0f0;border:1px solid #f1b9b9;color:#9b1c1c;border-radius:10px;padding:11px 13px;font-size:14px;margin:8px 0}
+.dg99-ok{background:#eefaf3;border:1px solid #a7dfbd;color:#14532d;border-radius:10px;padding:11px 13px;font-size:14px;margin:8px 0;line-height:1.5}
+.dg99-page button{cursor:pointer;font:inherit}
+.dg99-ghost{background:#fff;color:#163f6a;border:1px solid #c5d8e7;border-radius:10px;padding:11px 16px;font-weight:800}
+.dg99-primary{background:#1747A6;color:#fff;border:1px solid #1747A6;border-radius:10px;padding:12px 18px;font-weight:850}
+.dg99-primary:disabled{opacity:.5;cursor:not-allowed}
+.dg99-legend{display:flex;flex-wrap:wrap;gap:14px;margin:0 0 12px;font-size:13.5px;color:#55708c}
+.dg99-legend span{display:flex;align-items:center;gap:6px}
+.dg99-legend i{width:16px;height:16px;border-radius:5px;display:inline-block}
+.dg99-legend i.sel{background:#F2A516}.dg99-legend i.free{background:#fff;border:1.5px solid #B7C3D6}.dg99-legend i.busy{background:#1747A6}.dg99-legend i.to{background:#FFF4D6;border:1.5px dashed #F2A516}
+.dg99-mapwrap{display:flex;justify-content:center}
+.dg99-map{display:flex;flex-direction:column;gap:6px;width:100%;max-width:520px;background:#fff;border:2px solid #dbe5f0;border-radius:46px 46px 18px 18px;padding:18px 14px 20px;box-sizing:border-box}
+.dg99-front{font-size:12.5px;font-weight:700;color:#66809d;padding:0 4px 10px;border-bottom:2px dashed #dbe5f0;margin-bottom:6px}
+.dg99-row{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:6px}
+.dg99-cell{display:flex;flex-direction:column;align-items:stretch;justify-content:center;min-height:48px;min-width:0;border-radius:10px 10px 7px 7px;text-align:center;font-weight:700;font-size:14px;padding:3px;box-sizing:border-box;border:0}
+.dg99-cell.gap{background:transparent}
+.dg99-cell.door{font-size:10px;color:#8aa0b6;font-weight:600}
+.dg99-cell b{font-size:13px;line-height:1.1}
+.dg99-cell small{font-size:9.5px;font-weight:600;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dg99-cell.free{background:#fff;border:1.5px solid #B7C3D6;color:#66809d}
+.dg99-cell.busy{background:#1747A6;color:#fff}
+.dg99-cell.busy:hover{background:#123A8A}
+.dg99-cell.res{background:#F2A516;color:#0B1B3F}
+.dg99-cell.off{background:#eef2f6;color:#aab4c2}
+.dg99-cell.sel{background:#F2A516;color:#0B1B3F}
+.dg99-cell.to{background:#FFF4D6;border:1.5px dashed #F2A516;color:#0B1B3F}
+.dg99-cell.hl{box-shadow:0 0 0 3px #F2A516;position:relative;z-index:1}
+.dg99-cell.sel.hl{box-shadow:0 0 0 3px #1747A6}
+.dg99-cell:focus-visible{outline:3px solid #0B1B3F;outline-offset:2px}
+.dg99-bar{position:sticky;bottom:0;z-index:2;background:#fff;border-top:1px solid #dbe5f0;margin-top:12px;padding:12px 0 6px;display:flex;flex-direction:column;gap:8px}
+.dg99-status{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:15px}
+.dg99-count{color:#1747A6;white-space:nowrap}
+.dg99-plan{margin:0;font-size:14px;line-height:1.4;color:#0B1B3F}
+.dg99-btns{display:grid;grid-template-columns:1fr auto;gap:8px}
+.dg99-tip{position:fixed;z-index:100000;max-width:260px;background:#0B1B3F;color:#fff;font-size:13.5px;font-weight:600;line-height:1.35;padding:7px 10px;border-radius:9px;box-shadow:0 6px 18px rgba(10,20,50,.28);pointer-events:none}
+.dg99-tip[hidden]{display:none}
+@media(max-width:560px){.dg99-map{padding:14px 8px 16px;border-radius:34px 34px 14px 14px}.dg99-row{gap:4px}.dg99-btns .dg99-primary,.dg99-btns .dg99-ghost{padding:11px 12px;font-size:14px}}

@@ -16,6 +16,7 @@ import { newClientSheet, nuovoClienteActions } from '../nuovocliente.js';
 const DAILY = [
   ['Scrivania', 'today', '#/oggi', 'Oggi'],
   ['Control Room · Posti e passeggeri', 'seat', 'trip:piantina', 'Scegli il viaggio, poi Piantina'],
+  ['Sposta gruppi nello stesso bus', 'swap', '#/sposta', 'Sulla piantina: tocca il gruppo e i nuovi posti, anche con scambio'],
   ['Partenze', 'bus', '#/viaggi', 'Viaggi'],
   ['Riepilogo viaggio · incassi', 'money', 'trip:conti', 'Scegli il viaggio, poi Conti'],
   ['Prenotazioni', 'doc', '#/prenotazioni', 'Tutte le prenotazioni'],
@@ -31,6 +32,7 @@ const GROUPS = [
     ['Caricamento viaggi', 'plus', 'fn:nuovoViaggio', 'Viaggi, Nuovo viaggio'],
     ['Liste prenotati PDF', 'doc', 'trip:imbarco', 'Scegli il viaggio, poi Lista in PDF'],
     ['Gestione posti BUS / BIS', 'bus', 'trip:piantina', 'Scegli il viaggio, poi Bus 1 / Bus 2'],
+    ['Sposta gruppi nello stesso bus', 'swap', '#/sposta', 'Scegli la gita e il bus, poi tocca il gruppo sulla piantina'],
     ['Operativo', 'grid', '#/operativo', 'Check-in, viaggi, attività, scadenze e noleggi'],
     ['Centro partenze', 'bus', '#/partenze', 'Semaforo delle prossime partenze, acconti da recuperare, briefing da stampare'],
     ['Viaggi non pubblicati', 'globe', '#/viaggi?v=nascosti', 'Viaggi, Non sul sito'],
