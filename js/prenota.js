@@ -160,7 +160,7 @@ function viewData(){
     <div class="two"><label class="field">Nome<input name="nome" required autocomplete="given-name" value="${esc(f.nome)}"></label><label class="field">Cognome<input name="cognome" required autocomplete="family-name" value="${esc(f.cognome)}"></label></div>
     <label class="field">Telefono <small>ti chiamiamo solo per questa prenotazione</small><input name="telefono" type="tel" inputmode="tel" required autocomplete="tel" value="${esc(f.telefono)}"></label>
     <fieldset class="field" style="border:0;padding:0;margin:0"><legend style="margin-bottom:8px">Da dove sali?</legend>
-     <div class="filters" style="flex-wrap:wrap;overflow:visible">${S.stops.map(s=>`<button class="chip" type="button" data-stop="${esc(s)}" aria-pressed="${f.fermata===s}">${esc(nice(s))}${ownP(s)!=null?` · ${eur(ownP(s))}`:''}</button>`).join('')||'<span class="muted">Fermate da confermare con noi.</span>'}</div>
+     <div class="filters" style="flex-wrap:wrap;overflow:visible">${S.stops.map(s=>`<button class="chip" type="button" data-stop="${esc(s)}" aria-pressed="${f.fermata===s}">${esc(nice(s))}</button>`).join('')||'<span class="muted">Fermate da confermare con noi.</span>'}</div>
     </fieldset>
     <label class="field">E-mail <small>(facoltativa)</small><input name="email" type="email" autocomplete="email" value="${esc(f.email)}"></label>
     <label class="field">Note <small>(facoltative: esigenze, bambini, posti vicini…)</small><textarea name="note" rows="3">${esc(f.note)}</textarea></label>

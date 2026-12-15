@@ -253,13 +253,11 @@ async function detail(){
   const b=document.createElement('div');b.className='bar';b.innerHTML=`<div class="info"><b>${eur(t.prezzo)} a persona</b><span>${a.sold?'Al completo':a.known?a.free+(a.free===1?' posto libero':' posti liberi'):'Posti da verificare'}</span></div>${a.sold?`<a class="btn btn-oro" href="#attesa">Lista d’attesa</a>`:`<a class="btn btn-oro" href="prenota.html?viaggio=${encodeURIComponent(t.id)}">Prenota</a>`}`;
   document.body.appendChild(b);document.body.classList.add('has-bar');
   if(a.sold)wireWait(t);
-  // prezzo per fermata: se da qualche fermata si paga diverso, lo scrivo accanto al nome
+  // prezzo per fermata: se da qualche fermata si paga diverso, il prezzo diventa «da € X» (accanto ai paesi non si scrive)
   if(typeof getTripStops==='function')getTripStops(String(t.active_viaggio_id||t.id)).then(rows=>{
     const base=Number(t.prezzo)||0,list=(Array.isArray(rows)?rows:[]).filter(r=>r&&r.nome);
     const pOf=r=>r.prezzo!=null&&r.prezzo!==''&&Number.isFinite(Number(r.prezzo))?Number(r.prezzo):base;
     if(!list.some(r=>pOf(r)!==base))return;
-    const ul=host.querySelector('.stops');
-    if(ul)ul.innerHTML=list.map(r=>`<li>${esc(nice(r.nome))}${pOf(r)!==base?` <b style="color:#FFB547;white-space:nowrap">${eur(pOf(r))} a persona</b>`:''}</li>`).join('');
     const min=Math.min(base,...list.map(pOf)),da=`<small class="muted" style="font:500 .95rem var(--f-ui)">da</small> `;
     const tot=host.querySelector('.sum-total');if(tot)tot.innerHTML=`${da}${eur(min)} <small class="muted" style="font:500 .95rem var(--f-ui)">a persona</small>`;
     const bi=b.querySelector('.info b');if(bi)bi.textContent=`da ${eur(min)} a persona`;
