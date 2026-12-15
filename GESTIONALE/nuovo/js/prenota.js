@@ -2,7 +2,7 @@
    dg_save_booking_v13 (prenotazione e posti), dg_generate_confirmation (codice di conferma),
    dg_register_payment (acconti e saldi, con la ricevuta), dg_whatsapp_consenso (sì alle gite su WhatsApp).
    La regola dell'acconto resta: dopo 2 giorni senza acconto i posti si svincolano. */
-import { S, tripById, tripName, stopsOf, stopPrice, ownPrice, layoutFor, seatId, seatUsable, seatOwner, tripStats, nameOf, residuo, myName, contactLine, phoneKey, busGroup, active, seatsOf, seatsOfText } from './data.js';
+import { S, tripById, tripName, stopsOf, stopPrice, layoutFor, seatId, seatUsable, seatOwner, tripStats, nameOf, residuo, myName, contactLine, phoneKey, busGroup, active, seatsOf, seatsOfText } from './data.js';
 import { get, rpc } from './api.js';
 import { esc, eur, num, r2, today, uuid, phoneDigits, plural, titleCase, dayWords, fold } from './util.js';
 import { ic, sheet, closeSheet, toast } from './ui.js';
@@ -107,7 +107,7 @@ function drawBooking(keep) {
     <label class="field">Telefono<input id="nbTel" data-nb="tel" type="tel" inputmode="tel" value="${esc(B.tel)}" autocomplete="off"></label>
     <div id="nbSugg">${suggestions()}</div>
     <div class="nb-row"><span class="field-l">Persone</span><div class="stepper"><button data-act="nbPax" data-v="-1" aria-label="Una persona in meno" ${B.pax <= 1 ? 'disabled' : ''}>−</button><b>${B.pax}</b><button data-act="nbPax" data-v="1" aria-label="Una persona in più" ${B.pax >= st.free ? 'disabled' : ''}>+</button></div></div>
-    <label class="field">Fermata<select id="nbStop" data-nb="stop"><option value="">Scegli la fermata</option>${stops.map(s => `<option value="${esc(s.nome)}" ${B.stop === s.nome ? 'selected' : ''}>${esc(s.nome)}${ownPrice(t, s) != null ? ' · ' + esc(eur(s.prezzo)) + ' a persona' : ''}</option>`).join('')}</select></label>
+    <label class="field">Fermata<select id="nbStop" data-nb="stop"><option value="">Scegli la fermata</option>${stops.map(s => `<option value="${esc(s.nome)}" ${B.stop === s.nome ? 'selected' : ''}>${esc(s.nome)}</option>`).join('')}</select></label>
     <div class="nb-seats"><span class="field-l">Posti <small id="nbSeatsL">${B.seats.length ? 'n. ' + esc(B.seats.join(', ')) : 'da scegliere'}${layoutFor(t).length ? ` (${B.seats.length} di ${B.pax})` : ''}</small></span>${seatMapPick(t)}</div>
     <label class="field">Totale (€)<input id="nbTot" data-nb="totEdit" type="number" inputmode="decimal" min="0" step="0.01" value="${esc(B.totEdit !== '' ? B.totEdit : String(tot))}"></label>
     <span class="field-l">Acconto adesso</span>
