@@ -17,6 +17,11 @@ const seatModel = () => script('../suite/seat-model.js?v=1').then(() => window.D
 const digest = () => JSON.stringify(E.layout || null);
 const dirty = () => digest() !== E.saved;
 const busOf = id => S.fleet.find(f => f.id === id);
+/* «Autobus di un collega»: un bus non della flotta (es. il GT 57 di Larino). La piantina si registra solo per quel viaggio
+   (dg3_autobus_esterni_viaggio) e il viaggio resta senza bus della flotta, come Napoli 08/12 bus 2. */
+const EXT = 'ext';
+const extOf = t => (S.extLayouts || []).find(x => x.viaggio_id === t.id);
+const rawStops = t => S.stops.filter(s => s.viaggio_id === t.id && s.attiva !== false).sort((a, b) => num(a.ordine) - num(b.ordine));
 const busLabel = f => f ? titleCase(f.titolo || [f.marca, f.modello].filter(Boolean).join(' ')) + (f.posti ? ', ' + f.posti + ' posti' : '') : 'Bus';
 
 /* stesso formato della versione web */
@@ -89,13 +94,13 @@ export function render(params, ctx) {
   if (E.err) return `<div class="page piantine">${head}${empty('Piantine non disponibili', E.err)}<button class="btn ghost" data-act="pReload">${ic('refresh')} Riprova</button></div>`;
   if (!E.lib) return `<div class="page piantine">${head}<div class="boot inline"><p>Carico le piantine</p></div></div>`;
   const official = E.busLay.find(x => x.autobus_id === E.bus);
-  const t0 = today(), trips = S.trips.filter(t => t.autobus_id === E.bus && t.data_partenza >= t0);
+  const t0 = today(), ext = E.bus === EXT, trips = S.trips.filter(t => t.data_partenza >= t0 && (ext ? !/annull|cancel/i.test(t.stato || '') : t.autobus_id === E.bus));
   const n = count(E.layout), cap = b ? num(b.posti) : 0;
   return `<div class="page piantine">${head}
     <section class="card"><h3>1. Il bus</h3>
-      <label class="field">Bus<select data-input="pBus">${fleet.map(f => `<option value="${f.id}" ${f.id === E.bus ? 'selected' : ''}>${esc(busLabel(f))}</option>`).join('')}</select></label>
-      <p class="muted small">${official ? `Piantina ufficiale pubblicata: versione ${esc(official.versione || '?')}${official.pubblicata_il ? ', il ' + esc(dateShort(String(official.pubblicata_il).slice(0, 10))) : ''}.` : 'Questo bus non ha ancora una piantina ufficiale.'}</p>
-      <div class="pt-start"><button class="btn ghost small" data-act="pNew">Nuova bozza da ${cap || ''} posti</button><button class="btn ghost small" data-act="pNew57">Bozza 57 posti</button>${official ? '<button class="btn ghost small" data-act="pOfficial">Parti da quella ufficiale</button>' : ''}<button class="btn ghost small" data-act="pLib">Dalla libreria (${E.lib.length})</button></div></section>
+      <label class="field">Bus<select data-input="pBus">${fleet.map(f => `<option value="${f.id}" ${f.id === E.bus ? 'selected' : ''}>${esc(busLabel(f))}</option>`).join('')}<option value="${EXT}" ${ext ? 'selected' : ''}>Autobus di un collega (non della flotta)</option></select></label>
+      <p class="muted small">${official ? `Piantina ufficiale pubblicata: versione ${esc(official.versione || '?')}${official.pubblicata_il ? ', il ' + esc(dateShort(String(official.pubblicata_il).slice(0, 10))) : ''}.` : (ext ? 'Per un bus di un collega la piantina vale solo per il viaggio che scegli: il viaggio non usa più un bus della flotta.' : 'Questo bus non ha ancora una piantina ufficiale.')}</p>
+      <div class="pt-start"><button class="btn ghost small" data-act="pNew">Nuova bozza da ${cap || 53} posti</button><button class="btn ghost small" data-act="pNew57">Bozza 57 posti</button>${official ? '<button class="btn ghost small" data-act="pOfficial">Parti da quella ufficiale</button>' : ''}<button class="btn ghost small" data-act="pLib">Dalla libreria (${E.lib.length})</button></div></section>
     ${E.layout ? `<section class="card pt-editor"><h3>2. Disegna</h3>
       <label class="field">Nome della piantina<input data-input="pName" value="${esc(E.layout.name || '')}" autocomplete="off"></label>
       <p class="pt-count ${cap && n !== cap ? 'bad' : 'ok'}"><b>${n}</b> posti nel disegno${cap ? `, il bus ne ha <b>${cap}</b>` : ''}${dirty() ? ' · modifiche non salvate' : E.layoutId ? ' · salvata nella libreria' : ''}</p>
@@ -104,9 +109,10 @@ export function render(params, ctx) {
     <section class="card"><h3>3. Salva e pubblica</h3>
       <button class="btn primary" data-act="pSave">${E.layoutId ? 'Salva le modifiche nella libreria' : 'Salva la bozza nella libreria'}</button>
       <p class="muted small">Salvare non cambia il sito: la piantina diventa ufficiale solo quando la pubblichi.</p>
-      <div class="pt-pub"><button class="btn ghost" data-act="pPubBus" ${E.layoutId && !dirty() ? '' : 'disabled'}>Pubblica per ${esc(b ? busLabel(b) : 'il bus')}</button></div>
+      ${ext ? (trips.length ? `<div class="pt-pub"><label class="field">Viaggio con l'autobus di un collega<select data-input="pTrip"><option value="">Scegli il viaggio</option>${trips.map(t => `<option value="${t.id}" ${E.trip === t.id ? 'selected' : ''}>${esc(dateShort(t.data_partenza))}, ${esc(tripName(t))}${num(t.bis_numero) > 1 ? ', bus ' + busNo(t) : ''}, ${num(t.posti_totali)} posti${t.autobus_id ? ' (ora ' + esc(busLabel(busOf(t.autobus_id)).replace(/, \d+ posti$/, '')) + ')' : extOf(t) ? ' (già bus di un collega)' : ''}</option>`).join('')}</select></label>
+        <button class="btn ghost" data-act="pPubExt" ${E.layoutId && !dirty() && E.trip ? '' : 'disabled'}>Applica come bus di un collega</button></div>` : '<p class="muted small">Nessun viaggio in programma.</p>') : `<div class="pt-pub"><button class="btn ghost" data-act="pPubBus" ${E.layoutId && !dirty() ? '' : 'disabled'}>Pubblica per ${esc(b ? busLabel(b) : 'il bus')}</button></div>
       ${trips.length ? `<div class="pt-pub"><label class="field">Oppure solo per un viaggio di questo bus<select data-input="pTrip"><option value="">Scegli il viaggio</option>${trips.map(t => `<option value="${t.id}" ${E.trip === t.id ? 'selected' : ''}>${esc(dateShort(t.data_partenza))}, ${esc(tripName(t))}${num(t.bis_numero) > 1 ? ', bus ' + busNo(t) : ''}${E.tripLay.some(x => x.viaggio_id === t.id) ? ' (ha già la sua)' : ''}</option>`).join('')}</select></label>
-        <button class="btn ghost" data-act="pPubTrip" ${E.layoutId && !dirty() && E.trip ? '' : 'disabled'}>Applica al viaggio scelto</button></div>` : '<p class="muted small">Nessun viaggio in programma con questo bus.</p>'}
+        <button class="btn ghost" data-act="pPubTrip" ${E.layoutId && !dirty() && E.trip ? '' : 'disabled'}>Applica al viaggio scelto</button></div>` : '<p class="muted small">Nessun viaggio in programma con questo bus.</p>'}`}
       <p class="muted small">Il database controlla che i posti già prenotati restino nel disegno; se manca qualcosa la pubblicazione si ferma e non cambia niente.</p></section>`
     : '<p class="muted">Scegli da dove partire: una bozza nuova, quella ufficiale o una della libreria.</p>'}
   </div>`;
@@ -186,6 +192,40 @@ export const actions = {
     if (missing.length) return toast('Questi posti sono già prenotati ma nel disegno mancano o sono bloccati: ' + missing.join(', ') + '.', true);
     sheet(`<p class="big-q">Applicare «${esc(E.layout.name)}» al viaggio ${esc(tripName(t))} del ${esc(dateShort(t.data_partenza))}?</p><p class="muted">${plural(bs.length, 'prenotazione verrà controllata', 'prenotazioni verranno controllate')}. Se i posti cambiano posizione nel bus, avvisa i clienti.</p>
       <button class="btn primary" data-act="pPubTripOk">Sì, applica</button><button class="btn ghost" data-act="closeSheet">No</button>`, { title: 'Piantina del viaggio' });
+  },
+  pPubExt(el, ctx) {
+    const t = S.trips.find(x => x.id === E.trip); if (!t) return toast('Scegli il viaggio.', true);
+    try { if (!E.layoutId || dirty()) throw new Error('Salva prima la bozza.'); check(E.layout, num(t.posti_totali)); } catch (e) { return toast(e.message + ' Il viaggio ha ' + num(t.posti_totali) + ' posti.', true); }
+    const { bs, occ } = occupiedFor(t), ok = new Set(E.layout.rows.flatMap(r => r.cells).filter(c => c.type === 'seat' && c.status === 'available').map(c => String(c.id)));
+    const missing = [...occ].filter(s => !ok.has(s));
+    if (missing.length) return toast('Questi posti sono già prenotati ma nel disegno mancano o sono bloccati: ' + missing.join(', ') + '.', true);
+    if (t.autobus_id && !rawStops(t).length) return toast('Questo viaggio non ha fermate salvate: apri «Modifica viaggio», salvalo e riprova.', true);
+    const fb = t.autobus_id && busOf(t.autobus_id);
+    sheet(`<p class="big-q">Applicare «${esc(E.layout.name)}» al viaggio ${esc(tripName(t))} del ${esc(dateShort(t.data_partenza))}${num(t.bis_numero) > 1 ? ', bus ' + busNo(t) : ''}, come autobus di un collega da ${num(t.posti_totali)} posti?</p>
+      ${fb ? `<p class="muted">Il viaggio non userà più ${esc(busLabel(fb).replace(/, \d+ posti$/, ''))}: quel bus resta libero per altre gite.</p>` : ''}
+      <p class="muted">${plural(bs.length, 'prenotazione resta', 'prenotazioni restano')} con gli stessi numeri di posto. Se i posti cambiano posizione nel bus, avvisa i clienti.</p>
+      <button class="btn primary" data-act="pPubExtOk">Sì, applica</button><button class="btn ghost" data-act="closeSheet">No</button>`, { title: 'Autobus di un collega' });
+  },
+  async pPubExtOk(el, ctx) {
+    const t = S.trips.find(x => x.id === E.trip); if (!t) return;
+    el.disabled = true;
+    try {
+      const lib = E.lib.find(x => x.id === E.layoutId), cfg = (lib && lib.configurazione) || E.layout;
+      const prev = await get('dg3_autobus_esterni_viaggio', { select: 'versione', viaggio_id: 'eq.' + t.id }).catch(() => []);
+      const who = (auth.me && (auth.me.nome || auth.me.username)) || '';
+      await post('dg3_autobus_esterni_viaggio?on_conflict=viaggio_id', {
+        viaggio_id: t.id, posti_totali: num(t.posti_totali), tipo_servizio: 'Autobus di collega', disposizione_verificata: false, attivo: true,
+        note: 'Piantina «' + E.layout.name + '» dalla libreria, applicata' + (who ? ' da ' + who : '') + ' il ' + dateShort(today()) + '.',
+        versione: prev && prev[0] ? num(prev[0].versione) + 1 : 1, layout_id: E.layoutId, configurazione: cfg
+      }, 'resolution=merge-duplicates,return=representation');
+      if (t.autobus_id) {
+        /* il viaggio lascia il bus della flotta: stesso salvataggio di «Modifica viaggio», con le stesse fermate */
+        const st = rawStops(t), body = { titolo: t.titolo, destinazione: t.destinazione, data_partenza: t.data_partenza, ora_partenza: t.ora_partenza || null, prezzo: num(t.prezzo), posti_totali: num(t.posti_totali), autobus_id: null, autobus: null, descrizione: t.descrizione || null, pubblicato: t.pubblicato, stato: t.stato, minimo_partecipanti: num(t.minimo_partecipanti) || 40 };
+        try { await rpc('dg_save_trip_v15', { p_id: t.id, p_data: body, p_stops: st.map(s => s.nome), p_site_stops: st.filter(s => s.sul_sito !== false).map(s => s.nome) }); }
+        catch (e) { closeSheet(); return toast('Piantina registrata, ma il viaggio ha ancora il suo bus: apri «Modifica viaggio» e metti Autobus «Autobus di un collega». (' + e.message + ')', true); }
+      }
+      closeSheet(); toast('Fatto: ' + tripName(t) + ' ora usa «' + E.layout.name + '».'); E.lib = null; await load(null, true); ctx.refresh();
+    } catch (e) { el.disabled = false; toast(e.message, true); }
   },
   async pPubTripOk(el, ctx) {
     el.disabled = true;
