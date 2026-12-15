@@ -890,6 +890,10 @@ button.cell{border:0;padding:0}
 .se-f{display:flex;flex-direction:column;gap:6px;min-width:0}
 .se-f input{font:inherit;min-height:44px;border:1px solid var(--linea);border-radius:10px;padding:0 10px;background:var(--carta);min-width:0;width:100%}
 .se-2{display:grid;grid-template-columns:110px minmax(0,1fr);gap:6px}
+.se-p{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--grigio);margin:0}
+.se-p span{flex:1 1 auto;min-width:0}
+.se-f .se-p input{width:112px;flex:0 0 112px;min-height:40px;text-align:right}
+.se-p small{font-weight:700;color:var(--blu-notte)}
 .se-acts{display:flex;flex-direction:column;gap:6px}
 .se-acts button{width:40px;height:40px;border:1px solid var(--linea);border-radius:10px;background:var(--bianco);display:grid;place-items:center}
 .se-acts button:disabled{opacity:.35}
@@ -898,6 +902,7 @@ button.cell{border:0;padding:0}
 .se-sito{align-self:flex-start;margin-top:2px}
 .se-sito button{min-height:36px}
 .tag-gest{display:inline-block;align-self:flex-start;margin:3px 0 1px;padding:1px 8px;border-radius:999px;background:var(--linea-2);color:var(--grigio);font-size:12px;font-weight:600;vertical-align:2px}
+.tag-prezzo{display:inline-block;align-self:flex-start;margin:3px 6px 1px 0;padding:1px 8px;border-radius:999px;background:var(--ambra-bg);color:var(--ambra-testo);font-size:12px;font-weight:700;vertical-align:2px}
 .field textarea{font:inherit;border:1px solid var(--linea);border-radius:14px;padding:10px 14px;background:var(--bianco);resize:vertical}
 .page-head .btn.primary{width:auto}
 .row2 > *{min-width:0}

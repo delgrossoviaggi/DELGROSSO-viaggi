@@ -41,9 +41,9 @@ export function tripForm(id) {
   const t = id ? tripById(id) : null;
   const rows = t ? S.stops.filter(s => s.viaggio_id === t.id && s.attiva !== false).sort((a, b) => num(a.ordine) - num(b.ordine)) : [];
   F.split = rows.some(s => splitStops(s.nome).length > 1);
-  F.stops = rows.length ? rows.flatMap(s => splitStops(s.nome).map((n, k) => ({ nome: n, orario: k ? '' : String(s.orario || '').slice(0, 5), punto: k ? '' : s.punto_incontro || '', sito: s.sul_sito !== false })))
-    : t ? splitStops(t.luogo_partenza).map(n => ({ nome: n, orario: '', punto: '', sito: true }))
-      : ['San Severo', 'Apricena', 'San Nicandro Garganico'].map(n => ({ nome: n, orario: '', punto: '', sito: true }));
+  F.stops = rows.length ? rows.flatMap(s => splitStops(s.nome).map((n, k) => ({ nome: n, orario: k ? '' : String(s.orario || '').slice(0, 5), punto: k ? '' : s.punto_incontro || '', sito: s.sul_sito !== false, prezzo: s.prezzo != null && s.prezzo !== '' ? String(num(s.prezzo)) : '' })))
+    : t ? splitStops(t.luogo_partenza).map(n => ({ nome: n, orario: '', punto: '', sito: true, prezzo: '' }))
+      : ['San Severo', 'Apricena', 'San Nicandro Garganico'].map(n => ({ nome: n, orario: '', punto: '', sito: true, prezzo: '' }));
   F.id = id || '';
   drawForm(t);
 }
@@ -56,9 +56,10 @@ function drawForm(t) {
     <label class="field">Autobus<select id="tfBus"><option value="">Da assegnare</option>${S.fleet.map(f => `<option value="${f.id}" ${t && t.autobus_id === f.id ? 'selected' : ''}>${esc(fleetName(f))}${f.posti ? ', ' + num(f.posti) + ' posti' : ''}</option>`).join('')}</select></label>
     <p class="note warn-n" id="tfBusNote" ${t && busyNote(t.autobus_id, t.data_partenza, t.id) ? '' : 'hidden'}>${t ? esc(busyNote(t.autobus_id, t.data_partenza, t.id)) : ''}</p>
     <span class="field-l">Fermate, orari e punti d'incontro</span>
-    <p class="muted small se-help">Le fermate «Solo gestionale» le vedete voi e l'autista e le potete scegliere quando prenotate voi, ma non compaiono sul sito né sulle locandine.</p>
+    <p class="muted small se-help">Le fermate «Solo gestionale» le vedete voi e l'autista e le potete scegliere quando prenotate voi, ma non compaiono sul sito né sulle locandine. Se da una fermata si paga di più (o di meno), scrivi il prezzo accanto: il totale delle prenotazioni da lì si calcola da solo, anche sul sito.</p>
     ${F.split ? '<p class="note">Le fermate erano scritte tutte in una riga: qui le vedi una per una. Se salvi, anche il sito le mostrerà separate.</p>' : ''}
     <div class="stops-ed">${F.stops.map((s, i) => `<div class="se-row"><span class="stop-no">${i + 1}</span><div class="se-f"><input data-se="nome" data-i="${i}" value="${esc(s.nome)}" placeholder="Fermata" aria-label="Fermata ${i + 1}" autocomplete="off"><div class="se-2"><input data-se="orario" data-i="${i}" type="time" value="${esc(s.orario)}" aria-label="Orario fermata ${i + 1}"><input data-se="punto" data-i="${i}" value="${esc(s.punto)}" placeholder="Punto d'incontro" aria-label="Punto d'incontro fermata ${i + 1}" autocomplete="off"></div>
+      <label class="se-p"><span>Prezzo da questa fermata</span><input data-se="prezzo" data-i="${i}" type="number" inputmode="decimal" min="0" step="0.01" value="${esc(s.prezzo || '')}" placeholder="come la gita" aria-label="Prezzo a persona da ${esc(s.nome || 'fermata ' + (i + 1))}"><small>€</small></label>
       <div class="seg small se-sito" role="group" aria-label="Dove si vede la fermata ${i + 1}"><button type="button" class="${s.sito ? 'on' : ''}" aria-pressed="${s.sito}" data-act="seSito" data-i="${i}" data-v="1">Sul sito</button><button type="button" class="${s.sito ? '' : 'on'}" aria-pressed="${!s.sito}" data-act="seSito" data-i="${i}" data-v="0">Solo gestionale</button></div></div>
       <div class="se-acts"><button data-act="seUp" data-i="${i}" aria-label="Sposta su" ${i ? '' : 'disabled'}>↑</button><button data-act="seDel" data-i="${i}" aria-label="Togli la fermata">${ic('close')}</button></div></div>`).join('')}</div>
     <button class="btn ghost small add-scad" data-act="seAdd">${ic('plus')} Aggiungi una fermata</button>
@@ -94,6 +95,8 @@ async function saveForm(el, ctx) {
   if (!stops.length) return toast('Scrivi almeno una fermata.', true);
   if (new Set(stops.map(s => s.nome.toLowerCase())).size !== stops.length) return toast('Ci sono due fermate con lo stesso nome.', true);
   if (!stops.some(s => s.sito)) return toast('Almeno una fermata deve essere «Sul sito».', true);
+  const badPrice = stops.find(s => String(s.prezzo ?? '').trim() !== '' && !(num(s.prezzo) >= 0));
+  if (badPrice) return toast('Il prezzo della fermata «' + badPrice.nome + '» non è valido.', true);
   if (f && num(f.posti) && body.posti_totali > num(f.posti)) return toast('Questo autobus ha solo ' + num(f.posti) + ' posti.', true);
   const id = t ? t.id : uuid();
   await busy(el, 'Salvo…', async () => {
@@ -102,12 +105,16 @@ async function saveForm(el, ctx) {
     for (const s of stops) {
       try { await patch('viaggi_fermate', { viaggio_id: 'eq.' + id, nome: 'eq.' + s.nome }, { orario: s.orario || null, punto_incontro: s.punto.trim() || null }); }
       catch { warn = warn || 'Viaggio salvato, ma alcuni orari delle fermate non sono stati salvati: riprova.'; }
+      try { await patch('viaggi_fermate', { viaggio_id: 'eq.' + id, nome: 'eq.' + s.nome }, { prezzo: stopPriceValue(s.prezzo) }); }
+      catch { if (stopPriceValue(s.prezzo) != null) warn = warn || 'Viaggio salvato, ma il prezzo della fermata «' + s.nome + '» non è stato salvato: riprova.'; }
     }
     closeSheet(); toast(warn || (t ? 'Viaggio aggiornato' : 'Viaggio creato'), !!warn);
     await ctx.refresh(); if (!t) ctx.go('#/viaggio/' + id + '?tab=info');
   });
 }
 
+/* prezzo scritto accanto alla fermata: vuoto = prezzo della gita */
+const stopPriceValue = x => String(x ?? '').trim() === '' ? null : r2(num(x));
 /* salva viaggio e fermate: quelle «Solo gestionale» non vanno sul sito.
    Finché sul server c'è solo dg_save_trip_v14 salva lo stesso, e risponde false se c'erano fermate solo gestionale. */
 async function saveTrip(id, body, stops) {
@@ -157,7 +164,7 @@ async function repeatSave(el, ctx) {
   if (!isoOk(d)) return toast('Scegli la nuova data.', true);
   if (d < today()) return toast('La data è già passata.', true);
   const rows = S.stops.filter(s => s.viaggio_id === t.id && s.attiva !== false).sort((a, b) => num(a.ordine) - num(b.ordine));
-  const stops = rows.length ? rows.map(s => ({ nome: String(s.nome).trim(), orario: s.orario, punto: s.punto_incontro, sito: s.sul_sito !== false })) : splitStops(t.luogo_partenza).map(n => ({ nome: n, sito: true }));
+  const stops = rows.length ? rows.map(s => ({ nome: String(s.nome).trim(), orario: s.orario, punto: s.punto_incontro, sito: s.sul_sito !== false, prezzo: s.prezzo })) : splitStops(t.luogo_partenza).map(n => ({ nome: n, sito: true }));
   if (!stops.length) return toast('La gita di partenza non ha fermate: usa «Nuovo viaggio».', true);
   const posti = f && num(f.posti) ? Math.min(num(t.posti_totali) || num(f.posti), num(f.posti)) : num(t.posti_totali) || 50;
   const body = { titolo: v('rpTitolo').trim() || retitle(t.titolo || '', d), destinazione: t.destinazione, data_partenza: d, ora_partenza: v('rpOra') || null, prezzo: r2(num(v('rpPrezzo'))), posti_totali: posti, autobus_id: busId || null, autobus: f ? fleetName(f) : null, descrizione: t.descrizione || null, pubblicato: (document.getElementById('rpPub') || {}).checked ? 'SI' : 'NO', stato: 'Programmato', minimo_partecipanti: num(t.minimo_partecipanti) || null };
@@ -166,8 +173,8 @@ async function repeatSave(el, ctx) {
   await busy(el, 'Creo…', async () => {
     const warn = (await saveTrip(id, body, stops)) ? [] : ['sito'];
     for (const s of stops) {
-      if (!s.orario && !s.punto) continue;
-      try { await patch('viaggi_fermate', { viaggio_id: 'eq.' + id, nome: 'eq.' + s.nome }, { orario: s.orario || null, punto_incontro: s.punto || null }); } catch { warn.push('orari'); }
+      if (!s.orario && !s.punto && stopPriceValue(s.prezzo) == null) continue;
+      try { await patch('viaggi_fermate', { viaggio_id: 'eq.' + id, nome: 'eq.' + s.nome }, { orario: s.orario || null, punto_incontro: s.punto || null, ...(stopPriceValue(s.prezzo) != null ? { prezzo: stopPriceValue(s.prezzo) } : {}) }); } catch { warn.push('orari'); }
     }
     if (tl && busId && busId === t.autobus_id) {
       try { const r = await rpc('dg28_publish_trip_layout_v1', { p_viaggio_id: id, p_layout_id: tl.layout_id }); if (!r || r.success !== true) warn.push('piantina'); } catch { warn.push('piantina'); }
@@ -279,7 +286,7 @@ export function tripActions(getTrip) {
     gvEdit() { tripForm(T().id); },
     gvRep() { repeatSheet(T()); },
     gvRepOk(el, ctx) { repeatSave(el, ctx); },
-    seAdd() { F.stops.push({ nome: '', orario: '', punto: '', sito: true }); keepForm(); },
+    seAdd() { F.stops.push({ nome: '', orario: '', punto: '', sito: true, prezzo: '' }); keepForm(); },
     seSito(el) { const s = F.stops[+el.dataset.i]; if (s) { s.sito = el.dataset.v === '1'; keepForm(); } },
     seDel(el) { F.stops.splice(+el.dataset.i, 1); keepForm(); },
     seUp(el) { const i = +el.dataset.i; if (i > 0) { [F.stops[i - 1], F.stops[i]] = [F.stops[i], F.stops[i - 1]]; keepForm(); } },

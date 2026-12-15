@@ -2,7 +2,7 @@
    dg_save_booking_v13 (prenotazione e posti), dg_generate_confirmation (codice di conferma),
    dg_register_payment (acconti e saldi, con la ricevuta), dg_whatsapp_consenso (sì alle gite su WhatsApp).
    La regola dell'acconto resta: dopo 2 giorni senza acconto i posti si svincolano. */
-import { S, tripById, tripName, stopsOf, layoutFor, seatId, seatUsable, seatOwner, tripStats, nameOf, residuo, myName, contactLine, phoneKey, busGroup, active, seatsOf, seatsOfText } from './data.js';
+import { S, tripById, tripName, stopsOf, stopPrice, ownPrice, layoutFor, seatId, seatUsable, seatOwner, tripStats, nameOf, residuo, myName, contactLine, phoneKey, busGroup, active, seatsOf, seatsOfText } from './data.js';
 import { get, rpc } from './api.js';
 import { esc, eur, num, r2, today, uuid, phoneDigits, plural, titleCase, dayWords, fold } from './util.js';
 import { ic, sheet, closeSheet, toast } from './ui.js';
@@ -30,7 +30,8 @@ export function autoSeats(t, n) {
   for (let k = 0; k + n <= free.length; k++) if (free[k + n - 1] - free[k] === n - 1) return free.slice(k, k + n).map(String);
   return free.slice(0, n).map(String);
 }
-const total = () => B.totEdit !== '' ? r2(num(B.totEdit)) : r2(num((tripById(B.tid) || {}).prezzo) * B.pax);
+/* il totale segue il prezzo della fermata scelta (se ne ha uno), altrimenti quello della gita */
+const total = () => B.totEdit !== '' ? r2(num(B.totEdit)) : r2(stopPrice(tripById(B.tid), B.stop) * B.pax);
 const acconto = () => { const t = total(); return B.acc === 'meta' ? r2(t / 2) : B.acc === 'tutto' ? t : B.acc === 'altro' ? Math.min(t, r2(num(B.accAltro))) : 0; };
 
 export function newBooking(tid, preset = {}) {
@@ -106,7 +107,7 @@ function drawBooking(keep) {
     <label class="field">Telefono<input id="nbTel" data-nb="tel" type="tel" inputmode="tel" value="${esc(B.tel)}" autocomplete="off"></label>
     <div id="nbSugg">${suggestions()}</div>
     <div class="nb-row"><span class="field-l">Persone</span><div class="stepper"><button data-act="nbPax" data-v="-1" aria-label="Una persona in meno" ${B.pax <= 1 ? 'disabled' : ''}>−</button><b>${B.pax}</b><button data-act="nbPax" data-v="1" aria-label="Una persona in più" ${B.pax >= st.free ? 'disabled' : ''}>+</button></div></div>
-    <label class="field">Fermata<select id="nbStop" data-nb="stop"><option value="">Scegli la fermata</option>${stops.map(s => `<option ${B.stop === s.nome ? 'selected' : ''}>${esc(s.nome)}</option>`).join('')}</select></label>
+    <label class="field">Fermata<select id="nbStop" data-nb="stop"><option value="">Scegli la fermata</option>${stops.map(s => `<option value="${esc(s.nome)}" ${B.stop === s.nome ? 'selected' : ''}>${esc(s.nome)}${ownPrice(t, s) != null ? ' · ' + esc(eur(s.prezzo)) + ' a persona' : ''}</option>`).join('')}</select></label>
     <div class="nb-seats"><span class="field-l">Posti <small id="nbSeatsL">${B.seats.length ? 'n. ' + esc(B.seats.join(', ')) : 'da scegliere'}${layoutFor(t).length ? ` (${B.seats.length} di ${B.pax})` : ''}</small></span>${seatMapPick(t)}</div>
     <label class="field">Totale (€)<input id="nbTot" data-nb="totEdit" type="number" inputmode="decimal" min="0" step="0.01" value="${esc(B.totEdit !== '' ? B.totEdit : String(tot))}"></label>
     <span class="field-l">Acconto adesso</span>
@@ -125,7 +126,7 @@ function drawBooking(keep) {
       if (el.dataset.nb === 'nome' || el.dataset.nb === 'tel') { const s = document.getElementById('nbSugg'); if (s) s.innerHTML = suggestions(); }
       if (el.dataset.nb === 'totEdit' || el.dataset.nb === 'accAltro') { const b = document.querySelector('#sheet [data-act=nbSave]'); const a = acconto(); if (b) b.textContent = 'Salva la prenotazione' + (a > 0 ? ' e l’acconto di ' + eur(a) : ''); }
     });
-    if (el.tagName === 'SELECT') el.addEventListener('change', () => { B[el.dataset.nb] = el.value; });
+    if (el.tagName === 'SELECT') el.addEventListener('change', () => { B[el.dataset.nb] = el.value; if (el.dataset.nb === 'stop' && B.totEdit === '') drawBooking(true); });
   });
   const w = document.getElementById('nbWa'); if (w) w.onchange = () => { B.wa = w.checked; };
 }

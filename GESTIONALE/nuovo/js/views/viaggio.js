@@ -1,6 +1,6 @@
 /* SCHEDA VIAGGIO: passeggeri per fermata, piantina, fermate e informazioni.
    Un viaggio con più bus si guarda bus per bus, con il riepilogo di tutti in alto. */
-import { fleetOf, S, tripById, busGroup, groupStats, tripStats, tripName, stopsOf, isOnline, isSoldOut, isClosed, hasBus, busName, busNo,
+import { fleetOf, S, tripById, busGroup, groupStats, tripStats, tripName, stopsOf, ownPrice, isOnline, isSoldOut, isClosed, hasBus, busName, busNo,
   bookingsOf, nameOf, seatsOf, payState, residuo, accontoScaduto, layoutFor, seatId, seatUsable, seatOwner } from '../data.js';
 import { esc, eur, num, fold, dateLong, hhmm, plural, waNumber, telHref, whenIt, phoneDigits } from '../util.js';
 import { ic, empty, sheet } from '../ui.js';
@@ -143,7 +143,7 @@ function info(t) {
   ${manageCard(t)}<section class="card poster-card"><div><h3>Locandina per WhatsApp</h3><p class="muted">Un'immagine della gita con data, prezzo, fermate e la foto del bus, pronta per lo stato o per i gruppi.</p></div><button class="btn primary" data-act="poster">${ic('globe')} Crea la locandina</button></section>
   <section class="card"><h3>Fermate e orari</h3>${stops.length ? routeLine(t).replace('class="route"', 'class="route vertical"') : '<p class="muted">Nessuna fermata inserita.</p>'}</section>
   <section class="card"><h3>Dati del viaggio</h3><dl class="kv">
-    <dt>Prezzo</dt><dd>${t.prezzo ? eur(t.prezzo) + ' a persona' : '—'}</dd>
+    <dt>Prezzo</dt><dd>${t.prezzo ? eur(t.prezzo) + ' a persona' : '—'}${stopsOf(t).filter(s => ownPrice(t, s) != null).map(s => `<br><small>da ${esc(s.nome)}: ${eur(s.prezzo)}</small>`).join('')}</dd>
     <dt>Posti</dt><dd>${num(t.posti_totali)}</dd>
     <dt>Autobus</dt><dd>${hasBus(t) ? esc(busName(t)) : 'da assegnare'}</dd>
     <dt>Sul sito</dt><dd>${isOnline(t) ? 'sì' : 'no'}${isSoldOut(t) ? ', sold out' : ''}</dd>

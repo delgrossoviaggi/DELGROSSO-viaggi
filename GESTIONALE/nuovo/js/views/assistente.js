@@ -2,7 +2,7 @@
    Gli scrivi o incolli un messaggio; risponde leggendo i dati veri. Se propone delle modifiche le mostra in anteprima:
    non cambia niente finché non premi «Conferma». Le operazioni si eseguono con le stesse funzioni del database
    usate dal resto del gestionale. Sotto: gli acconti da ricevere e le attività segnalate dall'assistente. */
-import { S, nameOf, tripById, tripName } from '../data.js';
+import { S, nameOf, tripById, tripName, stopPrice } from '../data.js';
 import { fn, get, post, patch, rpc } from '../api.js';
 import { esc, eur, num, today, dateShort, whenIt, plural, uuid } from '../util.js';
 import { ic, toast } from '../ui.js';
@@ -66,7 +66,7 @@ async function run(a, ctx) {
     const pax = num(p.pax); if (pax < 1) throw new Error('Numero di posti non valido');
     const used = S.bookings.filter(b => b.viaggio_id === v.id && !/annull|cancel/i.test(String(b.stato || ''))).reduce((n, b) => n + num(b.posti), 0);
     if (num(v.posti_totali) > 0 && used + pax > num(v.posti_totali)) throw new Error('Posti insufficienti');
-    const id = uuid(), total = Math.round(num(p.total ?? num(v.prezzo) * pax) * 100) / 100, name = String(p.customer_name || '').trim();
+    const id = uuid(), total = Math.round(num(p.total ?? stopPrice(v, p.departure_stop) * pax) * 100) / 100, name = String(p.customer_name || '').trim();
     await rpc('dg_save_booking_v13', { p_id: id, p_data: { viaggio_id: v.id, cliente: name, cliente_nome: name, telefono: p.phone || null, email: p.email || null, posti: pax, totale: total, stato: 'In attesa acconto', note: p.notes || 'Inserita tramite Assistente DELGROSSO AI 360', fermata_partenza: p.departure_stop || 'Da definire', giorni_acconto: num(p.deposit_days || 2), data_prenotazione: romeDate(), viaggio_codice: v.id_viaggio || null }, p_seats: [] });
     try { await rpc('dg_generate_confirmation', { p_booking_id: id }); } catch {}
     await audit('AI_CREATE_BOOKING', 'prenotazioni', id, { trip_id: v.id, pax }); return { type: t, id };

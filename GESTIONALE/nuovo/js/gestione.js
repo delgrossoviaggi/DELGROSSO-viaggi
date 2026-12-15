@@ -1,7 +1,7 @@
 /* GESTIONE DELLA PRENOTAZIONE: modifica dei dati, sposta su un'altra gita o un altro bus,
    segna assenti, rimborso, annulla. Stesse regole e funzioni del gestionale attuale
    (dg_save_booking_v13 per prenotazione e posti, dg_register_payment per i rimborsi). */
-import { S, tripById, tripName, tripStats, stopsOf, nameOf, seatsOf, residuo, busGroup, busNo, myName } from './data.js';
+import { S, tripById, tripName, tripStats, stopsOf, stopPrice, nameOf, seatsOf, residuo, busGroup, busNo, myName } from './data.js';
 import { rpc } from './api.js';
 import { esc, eur, num, r2, today, plural, dateShort } from './util.js';
 import { ic, sheet, closeSheet, toast } from './ui.js';
@@ -36,9 +36,17 @@ function editSheet(id) {
     <label class="field">Fermata<select id="ebFerm">${(cur && !names.some(n => n.toLowerCase() === cur.toLowerCase()) ? [cur] : []).concat(names).map(n => `<option ${n.toLowerCase() === cur.toLowerCase() ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
     <div class="row2 tight"><label class="field">Persone<input id="ebPosti" type="number" inputmode="numeric" min="1" value="${num(b.posti)}"></label><label class="field">Totale (€)<input id="ebTot" type="number" inputmode="decimal" min="0" step="0.01" value="${num(b.totale)}"></label></div>
     <label class="field">Note<input id="ebNote" value="${esc(b.note || '')}" autocomplete="off"></label>
-    <p class="muted small">Se cambi le persone, i posti si riassegnano da soli (poi puoi sceglierli da «Cambia posti»). Prezzo a persona ${eur(t && t.prezzo)}. Pagato finora ${eur(b.pagato)}.</p>
+    <p class="muted small">Se cambi le persone, i posti si riassegnano da soli (poi puoi sceglierli da «Cambia posti»). Prezzo a persona <b id="ebPrezzo">${eur(stopPrice(t, cur))}</b>. Pagato finora ${eur(b.pagato)}.</p>
     <button class="btn primary" data-act="bkEditOk" data-id="${id}">Salva le modifiche</button>${back(id)}`, { title: 'Modifica ' + nameOf(b) });
-  const p = document.getElementById('ebPosti'); if (p && t) p.oninput = () => { document.getElementById('ebTot').value = r2(num(t.prezzo) * num(p.value)); };
+  /* il totale segue persone e fermata (prezzo della fermata, se ne ha uno); un totale scritto a mano resta se cambi solo la fermata */
+  const p = document.getElementById('ebPosti'), fe = document.getElementById('ebFerm'), to = document.getElementById('ebTot'), pr = document.getElementById('ebPrezzo');
+  let lastStop = cur;
+  if (p && t) p.oninput = () => { to.value = r2(stopPrice(t, fe ? fe.value : cur) * num(p.value)); };
+  if (fe && t) fe.onchange = () => {
+    if (Math.abs(num(to.value) - r2(stopPrice(t, lastStop) * num(p.value))) < 0.005) to.value = r2(stopPrice(t, fe.value) * num(p.value));
+    if (pr) pr.textContent = eur(stopPrice(t, fe.value));
+    lastStop = fe.value;
+  };
 }
 async function editOk(el, ctx) {
   const b = find(el.dataset.id); if (!b) return;
@@ -87,7 +95,7 @@ async function moveOk(el, ctx) {
 const A = { id: '', pres: 1, free: new Set(), tot: 0, edited: false };
 function absentSheet(id, keep = false) {
   const b = find(id); if (!b) return;
-  const tot = num(b.posti), paid = r2(num(b.pagato)), t = tripById(b.viaggio_id), price = num(t && t.prezzo) || r2(num(b.totale) / Math.max(1, tot));
+  const tot = num(b.posti), paid = r2(num(b.pagato)), t = tripById(b.viaggio_id), price = (t && stopPrice(t, b.fermata_partenza)) || r2(num(b.totale) / Math.max(1, tot));
   const seats = seatsOf(b);
   if (!keep || A.id !== id) { A.id = id; A.pres = tot - 1; A.edited = false; }
   const abs = tot - A.pres;
