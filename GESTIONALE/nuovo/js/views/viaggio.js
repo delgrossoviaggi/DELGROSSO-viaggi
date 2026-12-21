@@ -6,7 +6,7 @@ import { esc, eur, num, fold, dateLong, hhmm, plural, waNumber, telHref, whenIt,
 import { ic, empty, sheet } from '../ui.js';
 import { swoosh, routeLine, firstTime, stateOf, busTabs, scene, photoUrl, photoTag } from '../components.js';
 import { reminderText, waHref, needsReminder, promemoriaText, arrivoText, logSent, sentFor } from '../messaggi.js';
-import { stopIndex, onBoard, backOf, myName, isRefund, signed, extraOf, doublesOf, doubleOk } from '../data.js';
+import { stopIndex, onBoard, backOf, myName, isRefund, signed, extraOf, doublesOf, doubleOk, openArchived } from '../data.js';
 import { titleCase, dateShort, today } from '../util.js';
 import { patch, post, del, get, auth, fn } from '../api.js';
 import { openReceipt, openConfirmation } from '../pdf.js';
@@ -154,10 +154,17 @@ function info(t) {
 }
 
 let CTX = null;
+const TRIED = new Set();
 export function render(params, ctx) {
   CTX = ctx;
   const t = tripById(params.id);
-  if (!t) return `<div class="page">${empty('Viaggio non trovato', 'Forse è stato archiviato o annullato.')}<p><a class="btn ghost" href="#/viaggi">${ic('back')} Torna ai viaggi</a></p></div>`;
+  /* gita non tra quelle in programma: la cerco in archivio e la carico (conti, PDF, assenti restano possibili) */
+  if (!t && params.id && !TRIED.has(params.id)) {
+    TRIED.add(params.id);
+    openArchived(params.id).then(ok => ok ? ctx.refresh() : ctx.render());
+    return `<div class="page"><div class="boot inline"><p>Cerco la gita in archivio</p></div></div>`;
+  }
+  if (!t) return `<div class="page">${empty('Viaggio non trovato', 'Forse è stato eliminato o annullato.')}<p><a class="btn ghost" href="#/viaggi">${ic('back')} Torna ai viaggi</a></p></div>`;
   if (V.id !== t.id) { V.id = t.id; V.q = ''; V.f = 'tutti'; V.leg = defaultLeg(t); }
   /* i parametri dell'indirizzo (es. dal tabellone) valgono solo quando l'indirizzo cambia */
   if (V.hash !== location.hash) { V.hash = location.hash; if (params.tab) V.tab = params.tab; if (params.f) V.f = params.f; if (params.b) { V.tab = 'passeggeri'; setTimeout(() => bookingSheet(params.b), 0); } if (params.riempi) setTimeout(() => fillSheet(t.id), 0); }
@@ -166,6 +173,7 @@ export function render(params, ctx) {
   const tabs = [['passeggeri', 'Passeggeri', st.bs.length], ['imbarco', 'Imbarco', onb + '/' + st.pax], ['messaggi', 'Messaggi', promOk + '/' + prom.length], ['piantina', 'Piantina', st.free ? (st.free === 1 ? '1 libero' : st.free + ' liberi') : 'pieno'], ['conti', 'Conti', ''], ['info', 'Fermate e info', stopsOf(t).length + ' fermate']];
   return `<div class="page viaggio">
     ${header(t, group)}
+    ${t.archiviato_at ? `<p class="note arch-note">${ic('alert')} Gita archiviata: puoi ancora vedere conti e PDF, segnare assenti e sistemare le prenotazioni.</p>` : ''}
     <nav class="tabs" role="tablist">${tabs.map(([k, l, n]) => `<button role="tab" aria-selected="${V.tab === k}" class="${V.tab === k ? 'on' : ''}" data-act="tab" data-v="${k}">${l}${n !== '' ? ` <small>${n}</small>` : ''}</button>`).join('')}</nav>
     <div class="tab-body">${V.tab === 'piantina' ? seatMap(t) : V.tab === 'info' ? info(t) : V.tab === 'imbarco' ? imbarco(t) : V.tab === 'messaggi' ? messaggi(t) : V.tab === 'conti' ? contiTab(t, CTX) : passengers(t)}</div>
   </div>`;

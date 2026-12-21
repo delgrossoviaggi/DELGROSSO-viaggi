@@ -33,7 +33,7 @@ async function gestBridge(action, payload={}){
 }
 
 const DG_EMERGENCY_CATALOG = '/assets/viaggi-fallback-20261117.json';
-function dgEmergencyBanner(show){
+function dgEmergencyBanner(show,snapshot){
   if(typeof document==='undefined')return;
   const old=document.getElementById('dg-emergency-banner');
   if(!show){old?.remove();return}
@@ -43,7 +43,7 @@ function dgEmergencyBanner(show){
   panel.id='dg-emergency-banner';
   panel.setAttribute('role','status');
   panel.style.cssText='margin:18px auto;max-width:1160px;padding:15px 18px;border:2px solid #e8aa53;background:#fff7e8;color:#513b1e;border-radius:12px;line-height:1.6;font-size:14px';
-  panel.innerHTML='<strong>⚠ Aggiornamento temporaneo delle partenze</strong><div>Il collegamento live con il Gestionale è momentaneamente indisponibile. Le date e i prezzi sono quelli dell’ultimo elenco verificato il 17 novembre; posti disponibili e prenotazioni online non sono confermati. <a href="https://wa.me/393208815899" target="_blank" rel="noopener" style="font-weight:800;color:#664000;text-decoration:underline">Chiedi disponibilità su WhatsApp 320 881 5899</a>.</div>';
+  panel.innerHTML='<strong>⚠ Aggiornamento temporaneo delle partenze</strong><div>Il collegamento live con il Gestionale è momentaneamente indisponibile. Le date e i prezzi sono quelli dell’ultimo elenco verificato il '+(snapshot&&/^\d{4}-\d{2}-\d{2}$/.test(snapshot)?new Intl.DateTimeFormat('it-IT',{day:'numeric',month:'long'}).format(new Date(snapshot+'T12:00:00')):'giorno indicato')+'; posti disponibili e prenotazioni online non sono confermati. <a href="https://wa.me/393208815899" target="_blank" rel="noopener" style="font-weight:800;color:#664000;text-decoration:underline">Chiedi disponibilità su WhatsApp 320 881 5899</a>.</div>';
   host.prepend(panel);
 }
 // Non cancellare mai viaggi storici nel DB. Questa regola controlla soltanto il catalogo pubblico.
@@ -72,7 +72,7 @@ async function getGestionaleTrips(){
     if(!copy||copy.source!=='supabase-gestionale-public-trips-readonly'||!Array.isArray(copy.trips)||copy.trips.length<1)throw error;
     const now=dgTodayRome();
     window.__dgOfflineCatalog=true;
-    dgEmergencyBanner(true);
+    dgEmergencyBanner(true,copy.snapshot_date);
     return copy.trips.filter(t=>dgPublicTripIsCurrent(t,now)).map(t=>({...t,offline_catalog:true}));
   }
 }

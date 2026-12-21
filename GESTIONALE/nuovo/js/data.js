@@ -9,6 +9,18 @@ export const S = {
   loadedAt: 0, loading: false, error: ''
 };
 
+/* gite archiviate aperte a mano (dall'elenco «Archiviate» o da un collegamento): restano caricate finché la pagina è aperta */
+export const ARCH = new Set();
+export async function openArchived(id) {
+  const one = await get('viaggi', { select: 'id,bis_parent_id', id: 'eq.' + id, limit: '1' }).catch(() => []);
+  const t = one && one[0]; if (!t) return false;
+  const root = t.bis_parent_id || t.id;
+  const group = await get('viaggi', { select: 'id', or: '(id.eq.' + root + ',bis_parent_id.eq.' + root + ')', limit: '20' }).catch(() => [{ id }]);
+  for (const x of group || []) ARCH.add(x.id);
+  ARCH.add(id);
+  return true;
+}
+
 const TRIP_COLS = 'id,id_viaggio,titolo,destinazione,luogo_partenza,descrizione,minimo_partecipanti,data_partenza,ora_partenza,prezzo,stato,pubblicato,posti_totali,autobus_id,bis_parent_id,bis_numero,archiviato_at,locandina,sold_out_manual';
 const BOOK_COLS = 'id,viaggio_id,cliente,cliente_nome,telefono,email,posti,totale,pagato,acconto,stato,posti_selezionati,fermata_partenza,giorni_acconto,created_at,note,checkin_effettuato,checked_in_at,checkin_stato,checkin_operatore,riserva_aziendale';
 
@@ -17,7 +29,9 @@ export async function loadAll() {
   try {
     const from = addDays(today(), -10);
     const trips = await get('viaggi', { select: TRIP_COLS, data_partenza: 'gte.' + from, archiviato_at: 'is.null', order: 'data_partenza.asc,titolo.asc', limit: '300' });
-    S.trips = (trips || []).filter(t => !/annullat/i.test(String(t.stato || '')))
+    const keep = [...ARCH].filter(id => !(trips || []).some(t => t.id === id));
+    const extra = keep.length ? await get('viaggi', { select: TRIP_COLS, id: 'in.(' + keep.join(',') + ')' }).catch(() => []) : [];
+    S.trips = [...(trips || []).filter(t => !/annullat/i.test(String(t.stato || ''))), ...(extra || [])]
       .sort((a, b) => String(a.data_partenza).localeCompare(String(b.data_partenza)) || num(a.bis_numero) - num(b.bis_numero) || String(a.titolo).localeCompare(String(b.titolo)));
     const ids = S.trips.map(t => t.id), inList = 'in.(' + ids.join(',') + ')', none = Promise.resolve([]);
     const [bookings, seats, stops, tl, bl, ext, fleet, closures, cash, sent, wait, back, pays, closes, docs, mans] = await Promise.all([

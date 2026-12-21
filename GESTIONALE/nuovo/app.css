@@ -1601,3 +1601,5 @@ button.cell.seat{cursor:pointer}
 .q-list .comp-hint{grid-column:1/-1}
 .check-row{display:flex;gap:10px;align-items:flex-start;padding:8px 0;font-size:15px;line-height:1.35}.check-row input{width:20px;height:20px;margin-top:1px;flex:none}
 .bus-pdfs{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.vx-list .vx-link{display:flex;align-items:center;gap:10px;flex:1 1 auto;min-width:0;color:inherit;text-decoration:none}.vx-list .vx-link>span:first-child{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:1px}.vx-list .vx-link .vx-n{color:var(--blu,#1a4aa8);font-weight:700;display:flex;align-items:center;gap:4px}
+.arch-note{display:flex;gap:8px;align-items:flex-start;margin:0 0 12px}
