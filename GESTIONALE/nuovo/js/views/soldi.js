@@ -6,14 +6,29 @@ import { auth, rpc } from '../api.js';
 import { esc, eur, num, r2, today, dateLong, dateShort, clock, titleCase, plural, cap } from '../util.js';
 import { ic, empty, sheet, closeSheet, toast } from '../ui.js';
 import { openReceipt } from '../pdf.js';
-import { ACC, loadAcc, transferSheet, transferOk, spesaGenSheet, sgPick, spesaGenOk, entrataSheet, enPick, entrataOk, quoteTab, compTab, compNewSheet, compOk, compLinkSheet, compLinkOk, compPaySheet, compPayOk, annoTab, Y, other, excelAnno } from '../conti.js';
+import { ACC, loadAcc, isAdmin, transferSheet, transferOk, spesaGenSheet, sgPick, spesaGenOk, entrataSheet, enPick, entrataOk, quoteTab, compTab, compNewSheet, compOk, compLinkSheet, compLinkOk, compPaySheet, compPayOk, annoTab, Y, other, excelAnno } from '../conti.js';
 import { sharedActions } from '../prenota.js';
 
-const V = { counted: '', note: '', busy: false, tab: 'oggi' };
+const V = { counted: '', note: '', busy: false, tab: 'oggi', who: null, oc: null, ocLoading: false, ocErr: '' };
 const TABS = [['oggi', 'Oggi'], ['anno', 'Contabilità'], ['quote', 'Quote'], ['compensi', 'Compensi']];
 const opOf = id => auth.operators.find(o => o.user_id === id);
 const opName = (id, fallback) => { const o = opOf(id); return o ? titleCase(o.nome || o.username) : titleCase(fallback || 'Senza operatore'); };
-const cashNow = () => S.cash && S.cash.success && S.cash.saldo_teorico != null ? num(S.cash.saldo_teorico) : null;
+/* la cassa che si sta guardando: la mia (S.cash) oppure, per l'amministratore, quella dell'altro operatore (V.oc) */
+const viewOp = () => V.who && isAdmin() && auth.me && V.who !== auth.me.user_id ? opOf(V.who) || null : null;
+const curCash = () => viewOp() ? V.oc : S.cash;
+const cashNow = () => { const c = curCash(); return c && c.success && c.saldo_teorico != null ? num(c.saldo_teorico) : null; };
+async function loadOther(ctx) {
+  const o = viewOp(); if (!o || V.ocLoading) return;
+  V.ocLoading = true; V.ocErr = '';
+  try { V.oc = await rpc('dg_cash_preview_for', { p_user_id: o.user_id }); }
+  catch (e) { V.oc = null; V.ocErr = /dg_cash_preview_for|function|schema cache/i.test(e.message) ? 'La cassa di ' + titleCase(o.nome || o.username) + ' sarà disponibile dopo l’aggiornamento del database.' : e.message; }
+  V.ocLoading = false; if (ctx) ctx.render();
+}
+function whoSwitch() {
+  const o = isAdmin() ? other() : null; if (!o) return '';
+  const on = viewOp();
+  return `<div class="seg who" role="group" aria-label="Di chi è la cassa"><button class="${on ? '' : 'on'}" aria-pressed="${!on}" data-act="who" data-v="">La mia cassa</button><button class="${on ? 'on' : ''}" aria-pressed="${!!on}" data-act="who" data-v="${o.user_id}">Cassa di ${esc(titleCase(o.nome || o.username))}</button></div>`;
+}
 
 function diffLine() {
   const theo = cashNow();
@@ -23,28 +38,29 @@ function diffLine() {
 }
 
 function closing() {
-  const c = S.cash && S.cash.success ? S.cash : null, me = auth.me && auth.me.user_id;
-  const others = auth.operators.filter(o => o.user_id !== me).map(o => { const x = S.closesToday.find(z => z.operatore_user_id === o.user_id);
+  const vo = viewOp(), cc = curCash(), c = cc && cc.success ? cc : null, me = auth.me && auth.me.user_id, who = vo ? titleCase(vo.nome || vo.username) : '';
+  const others = vo ? '' : auth.operators.filter(o => o.user_id !== me).map(o => { const x = S.closesToday.find(z => z.operatore_user_id === o.user_id);
     return `<li><span class="avatar small">${esc(titleCase(o.nome || o.username).charAt(0))}</span><span><b>${esc(titleCase(o.nome || o.username))}</b><small>${x ? `ha chiuso alle ${esc(clock(x.created_at))}, contati ${eur(x.contanti_contati)}` : 'non ha ancora chiuso la cassa'}</small></span>${x ? `<span class="chip ok">chiusa</span>` : ''}</li>`; }).join('');
   const done = c && c.today_closed;
   return `<section class="card close-card${done ? ' done' : ''}">
-    <h3>Chiusura della sera</h3>
-    ${done ? `<div class="closed-ok">${ic('check')}<div><b>La tua cassa di oggi è chiusa</b><small>Contati ${eur(c.today_counted)}${Math.abs(num(c.today_difference)) >= 0.01 ? `, differenza ${eur(c.today_difference)}` : ', tutto tornava'}${c.today_note ? '. Nota: ' + esc(c.today_note) : ''}</small></div></div>`
-      : `<p class="muted">Conta i contanti che hai davvero e scrivi la cifra: il gestionale la confronta con il conto della cassa.</p>
+    <h3>Chiusura della sera${vo ? ' di ' + esc(who) : ''}</h3>
+    ${done ? `<div class="closed-ok">${ic('check')}<div><b>${vo ? 'La cassa di ' + esc(who) + ' di oggi è chiusa' : 'La tua cassa di oggi è chiusa'}</b><small>Contati ${eur(c.today_counted)}${Math.abs(num(c.today_difference)) >= 0.01 ? `, differenza ${eur(c.today_difference)}` : ', tutto tornava'}${c.today_note ? '. Nota: ' + esc(c.today_note) : ''}</small></div></div>`
+      : `<p class="muted">${vo ? 'Scrivi quanti contanti ha davvero ' + esc(who) + ': il gestionale li confronta con il conto della sua cassa. Resta scritto che l’hai chiusa tu.' : 'Conta i contanti che hai davvero e scrivi la cifra: il gestionale la confronta con il conto della cassa.'}</p>
       <label class="field">Contanti contati (€)<input data-input="counted" type="number" inputmode="decimal" min="0" step="0.01" value="${esc(V.counted)}" placeholder="0,00"></label>
       <p class="diff" id="diffLine" aria-live="polite">${diffLine()}</p>
       <label class="field">Nota (serve solo se c'è differenza)<input data-input="note" value="${esc(V.note)}" autocomplete="off"></label>
-      <button class="btn primary" data-act="chiudi"${c ? '' : ' disabled'}>Chiudi la cassa di oggi</button>`}
+      <button class="btn primary" data-act="chiudi"${c ? '' : ' disabled'}>${vo ? 'Chiudi la cassa di ' + esc(who) : 'Chiudi la cassa di oggi'}</button>`}
     ${others ? `<ul class="op-close">${others}</ul>` : ''}
   </section>`;
 }
 
 function cashHero() {
-  const c = S.cash && S.cash.success ? S.cash : null;
-  if (!c) return `<section class="cash-hero"><small>Contanti che dovresti avere in mano</small><b class="cash-n">—</b><p>Non riesco a calcolare la cassa. Tocca aggiorna in alto.</p></section>`;
+  const vo = viewOp(), cc = curCash(), c = cc && cc.success ? cc : null;
+  const head = vo ? 'Contanti che dovrebbe avere ' + esc(titleCase(vo.nome || vo.username)) : 'Contanti che dovresti avere in mano';
+  if (!c) return `<section class="cash-hero"><small>${head}</small><b class="cash-n">—</b><p>${vo ? (V.ocLoading ? 'Calcolo la cassa…' : esc(V.ocErr || 'Non riesco a calcolare la cassa.')) : 'Non riesco a calcolare la cassa. Tocca aggiorna in alto.'}</p></section>`;
   const line = (l, v, sign = '') => num(v) ? `<div><dt>${l}</dt><dd>${sign}${eur(v)}</dd></div>` : '';
   return `<section class="cash-hero">
-    <small>Contanti che dovresti avere in mano</small>
+    <small>${head}</small>
     <b class="cash-n">${eur(c.saldo_teorico)}</b>
     <dl class="cash-lines">
       <div><dt>Dall'ultima chiusura${c.previous_date ? ' del ' + esc(dateShort(c.previous_date)) : ''}</dt><dd>${eur(c.saldo_iniziale)}</dd></div>
@@ -80,8 +96,13 @@ export function render(params, ctx) {
   if (params && params.tab && TABS.some(t => t[0] === params.tab) && V.hash !== location.hash) { V.hash = location.hash; V.tab = params.tab; }
   const o = other();
   let body;
-  if (V.tab === 'oggi') body = `<div class="soldi-grid">${cashHero()}${closing()}</div>
-    <div class="cash-acts">${o ? `<button class="btn ghost" data-act="transfer">${ic('swap')} Consegna contanti a ${esc(titleCase(o.nome || o.username))}</button>` : ''}<button class="btn ghost" data-act="spesaGen">${ic('plus')} Nuova spesa</button><button class="btn ghost" data-act="entrata">${ic('plus')} Nuova entrata</button></div>
+  const vo = viewOp();
+  if (vo && !V.oc && !V.ocLoading && !V.ocErr) loadOther(ctx);
+  const vn = vo ? esc(titleCase(vo.nome || vo.username)) : '';
+  if (V.tab === 'oggi') body = `${whoSwitch()}${vo ? `<p class="for-note">${ic('swap')}<span>Stai guardando la cassa di <b>${vn}</b>: spese, entrate, consegne e chiusura le registri tu per conto suo, e resta scritto.</span></p>` : ''}<div class="soldi-grid">${cashHero()}${closing()}</div>
+    <div class="cash-acts">${vo
+      ? `<button class="btn ghost" data-act="transferFrom">${ic('swap')} ${vn} consegna contanti a te</button><button class="btn ghost" data-act="spesaFor">${ic('plus')} Spesa pagata da ${vn}</button><button class="btn ghost" data-act="entrataFor">${ic('plus')} Entrata di ${vn}</button>`
+      : `${o ? `<button class="btn ghost" data-act="transfer">${ic('swap')} Consegna contanti a ${esc(titleCase(o.nome || o.username))}</button>` : ''}<button class="btn ghost" data-act="spesaGen">${ic('plus')} Nuova spesa</button><button class="btn ghost" data-act="entrata">${ic('plus')} Nuova entrata</button>`}</div>
     ${incassi()}`;
   else if (ACC.error) body = `${empty('Conti non disponibili', ACC.error)}<button class="btn ghost" data-act="accReload">${ic('refresh')} Riprova</button>`;
   else if (!ACC.data) { loadAcc(ctx); body = '<div class="boot inline"><p>Carico i conti</p></div>'; }
@@ -102,9 +123,13 @@ export const actions = {
   ...sharedActions,
   sTab(el, ctx) { V.tab = el.dataset.v; if (V.tab !== 'oggi') loadAcc(null, true).then(() => ctx.render()); ctx.go('#/soldi?tab=' + V.tab, { replace: true }); },
   accReload(el, ctx) { loadAcc(ctx, true); },
-  transfer() { transferSheet(); }, trOk(el, ctx) { transferOk(el, ctx); },
-  entrata() { entrataSheet(); }, enCat(el) { enPick(el, 'cat'); }, enMet(el) { enPick(el, 'met'); }, enOk(el, ctx) { entrataOk(el, ctx); },
-  spesaGen() { spesaGenSheet(); }, sgCat(el) { sgPick(el, 'cat'); }, sgMet(el) { sgPick(el, 'met'); }, sgOk(el, ctx) { spesaGenOk(el, ctx); },
+  who(el, ctx) { V.who = el.dataset.v || null; V.oc = null; V.ocErr = ''; V.counted = ''; V.note = ''; ctx.render(); },
+  transferFrom() { const vo = viewOp(); if (vo) transferSheet(vo.user_id); },
+  spesaFor() { const vo = viewOp(); if (vo) spesaGenSheet(vo.user_id); },
+  entrataFor() { const vo = viewOp(); if (vo) entrataSheet(vo.user_id); },
+  transfer() { transferSheet(); }, trOk(el, ctx) { V.oc = null; transferOk(el, ctx); },
+  entrata() { entrataSheet(); }, enCat(el) { enPick(el, 'cat'); }, enMet(el) { enPick(el, 'met'); }, enOk(el, ctx) { V.oc = null; entrataOk(el, ctx); },
+  spesaGen() { spesaGenSheet(); }, sgCat(el) { sgPick(el, 'cat'); }, sgMet(el) { sgPick(el, 'met'); }, sgOk(el, ctx) { V.oc = null; spesaGenOk(el, ctx); },
   compNew() { compNewSheet(); }, compOk(el, ctx) { compOk(el, ctx); }, compLink(el) { compLinkSheet(el.dataset.id); }, compLinkOk(el, ctx) { compLinkOk(el, ctx); }, compPay(el) { compPaySheet(el.dataset.id); }, compPayOk(el, ctx) { compPayOk(el, ctx); },
   annoY(el, ctx) { Y.year = el.dataset.v; ctx.render(); }, annoM(el, ctx) { Y.mode = el.dataset.v; ctx.render(); },
   ricevuta(el) { openReceipt(el.dataset.id); },
@@ -113,15 +138,19 @@ export const actions = {
     if (V.counted === '' || !(num(V.counted) >= 0)) return toast('Scrivi quanti contanti hai contato.', true);
     const counted = r2(num(V.counted)), theo = cashNow(), d = theo == null ? 0 : r2(counted - theo);
     if (Math.abs(d) >= 0.01 && V.note.trim().length < 3) return toast(`C'è una differenza di ${eur(d)}: scrivi il motivo nella nota.`, true);
+    const vo = viewOp(), vn = vo ? esc(titleCase(vo.nome || vo.username)) : '';
     sheet(`<p class="big-q">Contati <b>${eur(counted)}</b>${theo != null ? `, il gestionale si aspetta <b>${eur(theo)}</b>` : ''}.</p>
       <p>${Math.abs(d) >= 0.01 ? `Differenza di <b>${eur(d)}</b>, con la nota: «${esc(V.note.trim())}».` : 'Tutto torna.'}</p>
-      <p class="muted">Dopo la chiusura la cassa di domani riparte da ${eur(counted)}.</p>
-      <button class="btn primary" data-act="chiudiOk">Sì, chiudi la cassa</button><button class="btn ghost" data-act="closeSheet">Annulla</button>`, { title: 'Chiudere la cassa di oggi?' });
+      <p class="muted">Dopo la chiusura la cassa ${vo ? 'di ' + vn + ' ' : ''}di domani riparte da ${eur(counted)}.${vo ? ' Resta scritto che l’hai chiusa tu per conto di ' + vn + '.' : ''}</p>
+      <button class="btn primary" data-act="chiudiOk">Sì, chiudi la cassa</button><button class="btn ghost" data-act="closeSheet">Annulla</button>`, { title: vo ? 'Chiudere la cassa di ' + vn + '?' : 'Chiudere la cassa di oggi?' });
   },
   async chiudiOk(el, ctx) {
     if (V.busy) return; V.busy = true; el.disabled = true; el.textContent = 'Chiudo…';
     try {
-      await rpc('dg_close_cash_day_v2', { p_counted: r2(num(V.counted)), p_note: V.note.trim() || null, p_date: today() });
+      const vo = viewOp();
+      if (vo) await rpc('dg_close_cash_day_for', { p_user_id: vo.user_id, p_counted: r2(num(V.counted)), p_note: V.note.trim() || null });
+      else await rpc('dg_close_cash_day_v2', { p_counted: r2(num(V.counted)), p_note: V.note.trim() || null, p_date: today() });
+      V.oc = null;
       closeSheet(); toast('Cassa di oggi chiusa'); V.counted = ''; V.note = '';
       await ctx.refresh();
     } catch (e) { toast(e.message, true); el.disabled = false; el.textContent = 'Sì, chiudi la cassa'; }

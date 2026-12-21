@@ -41,29 +41,53 @@ const tripOf = id => (ACC.data && ACC.data.trips.find(t => t.id === id)) || trip
 const tname = t => t ? titleCase(String(t.titolo || t.destinazione || 'Gita').replace(/\s*[-–—]?\s*\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}.*$/, '').replace(/\s*[—-]\s*BIS.*$/i, '')) : 'Gita';
 
 /* ---------- consegna contanti e spesa generale ---------- */
-export function transferSheet() {
-  const o = other(); if (!o) return toast('Serve l’altro operatore attivo.', true);
-  sheet(`<label class="field">Contanti consegnati a ${esc(titleCase(o.nome || o.username))} (€)<input id="trImp" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="0,00"></label>
+/* «per conto di»: solo l'amministratore registra spese, entrate e consegne della cassa di un altro operatore
+   (il gestionale lo usa Nicola anche per la cassa di Raffaele). Resta scritto chi l'ha registrato. */
+export const isAdmin = () => !!(auth.me && auth.me.ruolo === 'admin');
+const forOp = id => (id && isAdmin() && auth.me && id !== auth.me.user_id) ? auth.operators.find(o => o.user_id === id) || null : null;
+const nm = o => titleCase(o.nome || o.username);
+const forNote = o => 'Registrata da ' + nm(auth.me) + ' per conto di ' + nm(o) + ' (nuovo gestionale)';
+const TR = { from: null };
+export function transferSheet(fromId) {
+  const from = forOp(fromId), to = from ? auth.me : other();
+  if (!to) return toast('Serve l’altro operatore attivo.', true);
+  TR.from = from ? from.user_id : null;
+  sheet(`<label class="field">${from ? `Contanti che ${esc(nm(from))} ha consegnato a te` : `Contanti consegnati a ${esc(nm(to))}`} (€)<input id="trImp" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="0,00"></label>
     <label class="field">Nota (facoltativa)<input id="trNote" placeholder="es. saldi Napoli 8/12" autocomplete="off"></label>
-    <p class="muted small">Esce dai tuoi contanti ed entra in quelli di ${esc(titleCase(o.nome || o.username))}.</p>
-    <button class="btn primary" data-act="trOk">Registra la consegna</button>`, { title: 'Consegna contanti' });
+    <p class="muted small">${from ? `Esce dai contanti di ${esc(nm(from))} ed entra nei tuoi. Resta scritto che l’hai registrata tu per conto di ${esc(nm(from))}.` : `Esce dai tuoi contanti ed entra in quelli di ${esc(nm(to))}.`}</p>
+    <button class="btn primary" data-act="trOk">Registra la consegna</button>`, { title: from ? 'Consegna da ' + nm(from) : 'Consegna contanti' });
 }
 export async function transferOk(el, ctx) {
-  const o = other(), imp = r2(num((document.getElementById('trImp') || {}).value)), note = ((document.getElementById('trNote') || {}).value || '').trim();
-  if (!o) return; if (!(imp > 0)) return toast('Scrivi quanto hai consegnato.', true);
+  const from = forOp(TR.from), to = from ? auth.me : other(), imp = r2(num((document.getElementById('trImp') || {}).value)), note = ((document.getElementById('trNote') || {}).value || '').trim();
+  if (!to) return; if (!(imp > 0)) return toast(from ? 'Scrivi quanto ti ha consegnato.' : 'Scrivi quanto hai consegnato.', true);
   el.disabled = true; el.textContent = 'Registro…';
-  try { await rpc('dg_transfer_cash', { p_to_user_id: o.user_id, p_amount: imp, p_note: note || 'Consegna contanti (nuovo gestionale)' }); closeSheet(); toast('Consegna registrata: ' + eur(imp)); ACC.data = null; ctx.refresh(); }
-  catch (e) { el.disabled = false; el.textContent = 'Riprova'; toast(e.message, true); }
+  try {
+    if (from) await rpc('dg_transfer_cash_for', { p_from_user_id: from.user_id, p_to_user_id: to.user_id, p_amount: imp, p_note: note || 'Consegna contanti (nuovo gestionale)' });
+    else await rpc('dg_transfer_cash', { p_to_user_id: to.user_id, p_amount: imp, p_note: note || 'Consegna contanti (nuovo gestionale)' });
+    closeSheet(); toast('Consegna registrata: ' + eur(imp)); ACC.data = null; ctx.refresh();
+  } catch (e) { el.disabled = false; el.textContent = 'Riprova'; toast(e.message, true); }
 }
-const SP = { cat: 'Parcheggio', met: 'Contanti' };
-export function spesaGenSheet() {
+const SP = { cat: 'Parcheggio', met: 'Contanti', for: null };
+const tripOpt = t => `<option value="${t.id}">${esc(dateShort(t.data_partenza))}, ${esc(tname(t))}${num(t.bis_numero) > 1 ? ' bus ' + num(t.bis_numero) : ''}</option>`;
+/* gite per la spesa: quelle caricate più quelle degli ultimi 60 giorni (anche archiviate), dalla più vicina a oggi */
+async function fillTrips(selId) {
+  const from = new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 10);
+  let rec = []; try { rec = await get('viaggi', { select: 'id,titolo,destinazione,data_partenza,bis_numero,bis_parent_id', data_partenza: 'gte.' + from, order: 'data_partenza.asc', limit: '200' }); } catch {}
+  const sel = document.getElementById(selId); if (!sel || !rec || !rec.length) return;
+  const all = new Map(); for (const t of [...S.trips, ...rec]) if (t && t.id && t.data_partenza >= from) all.set(t.id, t);
+  const d0 = today(), list = [...all.values()].sort((a, b) => Math.abs(Date.parse(a.data_partenza) - Date.parse(d0)) - Math.abs(Date.parse(b.data_partenza) - Date.parse(d0)) || String(a.data_partenza).localeCompare(String(b.data_partenza)) || num(a.bis_numero) - num(b.bis_numero)).slice(0, 60);
+  const keep = sel.value; sel.innerHTML = '<option value="">Nessuna</option>' + list.map(tripOpt).join(''); sel.value = keep;
+}
+export function spesaGenSheet(forId) {
+  const o = forOp(forId); SP.for = o ? o.user_id : null;
   const near = S.trips.filter(t => t.data_partenza >= today().slice(0, 8) + '01' || true).slice(0, 40);
-  sheet(`<div class="chips">${CAT.map(c => `<button class="chip pick ${SP.cat === c ? 'on' : ''}" data-act="sgCat" data-v="${esc(c)}" aria-pressed="${SP.cat === c}">${esc(c)}</button>`).join('')}</div>
+  setTimeout(() => fillTrips('sgTrip'), 0);
+  sheet(`${o ? `<p class="for-note">${ic('swap')}<span>Spesa pagata da <b>${esc(nm(o))}</b>: esce dai suoi contanti. Resta scritto che l’hai registrata tu.</span></p>` : ''}<div class="chips">${CAT.map(c => `<button class="chip pick ${SP.cat === c ? 'on' : ''}" data-act="sgCat" data-v="${esc(c)}" aria-pressed="${SP.cat === c}">${esc(c)}</button>`).join('')}</div>
     <label class="field">Importo (€)<input id="sgImp" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="0,00"></label>
     <div class="seg met">${['Contanti', 'Carta', 'POS', 'Bonifico'].map(m => `<button class="${SP.met === m ? 'on' : ''}" data-act="sgMet" data-v="${m}" aria-pressed="${SP.met === m}">${m}</button>`).join('')}</div>
-    <label class="field">Gita (facoltativa)<select id="sgTrip"><option value="">Nessuna</option>${near.map(t => `<option value="${t.id}">${esc(dateShort(t.data_partenza))}, ${esc(tname(t))}${num(t.bis_numero) > 1 ? ' bus ' + num(t.bis_numero) : ''}</option>`).join('')}</select></label>
+    <label class="field">Gita (facoltativa)<select id="sgTrip"><option value="">Nessuna</option>${near.map(tripOpt).join('')}</select></label>
     <label class="field">Descrizione (facoltativa)<input id="sgDesc" autocomplete="off"></label>
-    <button class="btn primary" data-act="sgOk">Registra la spesa</button>`, { title: 'Nuova spesa' });
+    <button class="btn primary" data-act="sgOk">Registra la spesa</button>`, { title: o ? 'Spesa pagata da ' + nm(o) : 'Nuova spesa' });
 }
 export function sgPick(el, key) { SP[key] = el.dataset.v; el.parentElement.querySelectorAll('button').forEach(b => { const on = b === el; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); }
 export async function spesaGenOk(el, ctx) {
@@ -71,21 +95,23 @@ export async function spesaGenOk(el, ctx) {
   const imp = r2(num(v('sgImp'))); if (!(imp > 0)) return toast('Scrivi l’importo.', true);
   el.disabled = true;
   try {
-    await post('economia_movimenti', { tipo: 'Uscita', categoria: SP.cat, descrizione: v('sgDesc').trim() || SP.cat, importo: imp, data_movimento: today(), metodo: SP.met, viaggio_id: v('sgTrip') || null, origine: 'manuale', note: 'Registrata dal nuovo gestionale' });
+    const o = forOp(SP.for);
+    await post('economia_movimenti', { tipo: 'Uscita', categoria: SP.cat, descrizione: v('sgDesc').trim() || SP.cat, importo: imp, data_movimento: today(), metodo: SP.met, viaggio_id: v('sgTrip') || null, origine: 'manuale', note: o ? forNote(o) : 'Registrata dal nuovo gestionale', ...(o ? { operatore_user_id: o.user_id, operatore: nm(o) } : {}) });
     closeSheet(); toast('Spesa registrata: ' + eur(imp)); ACC.data = null; ctx.refresh();
   } catch (e) { el.disabled = false; toast(e.message, true); }
 }
 
 /* altre entrate (non incassi delle gite): contributi, rimborsi ricevuti, vendite… come «Nuova entrata» dell'Economia web */
 const ECAT = ['Contributo', 'Rimborso ricevuto', 'Vendita', 'Noleggio extra', 'Altro'];
-const EN = { cat: 'Altro', met: 'Contanti' };
-export function entrataSheet() {
-  sheet(`<div class="chips">${ECAT.map(c => `<button class="chip pick ${EN.cat === c ? 'on' : ''}" data-act="enCat" data-v="${esc(c)}" aria-pressed="${EN.cat === c}">${esc(c)}</button>`).join('')}</div>
+const EN = { cat: 'Altro', met: 'Contanti', for: null };
+export function entrataSheet(forId) {
+  const o = forOp(forId); EN.for = o ? o.user_id : null;
+  sheet(`${o ? `<p class="for-note">${ic('swap')}<span>Entrata nei contanti di <b>${esc(nm(o))}</b>. Resta scritto che l’hai registrata tu.</span></p>` : ''}<div class="chips">${ECAT.map(c => `<button class="chip pick ${EN.cat === c ? 'on' : ''}" data-act="enCat" data-v="${esc(c)}" aria-pressed="${EN.cat === c}">${esc(c)}</button>`).join('')}</div>
     <label class="field">Importo (€)<input id="enImp" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="0,00"></label>
     <div class="seg met">${['Contanti', 'POS', 'Bonifico'].map(m => `<button class="${EN.met === m ? 'on' : ''}" data-act="enMet" data-v="${m}" aria-pressed="${EN.met === m}">${m}</button>`).join('')}</div>
     <label class="field">Descrizione<input id="enDesc" autocomplete="off" placeholder="es. Contributo del Comune"></label>
     <p class="muted small">Per i soldi dei clienti delle gite usa «Incassa» sulla prenotazione: così finiscono anche nella ricevuta.</p>
-    <button class="btn primary" data-act="enOk">Registra l’entrata</button>`, { title: 'Nuova entrata' });
+    <button class="btn primary" data-act="enOk">Registra l’entrata</button>`, { title: o ? 'Entrata di ' + nm(o) : 'Nuova entrata' });
 }
 export function enPick(el, key) { EN[key] = el.dataset.v; el.parentElement.querySelectorAll('button').forEach(b => { const on = b === el; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); }
 export async function entrataOk(el, ctx) {
@@ -93,7 +119,8 @@ export async function entrataOk(el, ctx) {
   const imp = r2(num(v('enImp'))); if (!(imp > 0)) return toast('Scrivi l’importo.', true);
   el.disabled = true;
   try {
-    await post('economia_movimenti', { tipo: 'Entrata', categoria: EN.cat, descrizione: v('enDesc').trim() || EN.cat, importo: imp, data_movimento: today(), metodo: EN.met, origine: 'manuale', note: 'Registrata dal nuovo gestionale' });
+    const o = forOp(EN.for);
+    await post('economia_movimenti', { tipo: 'Entrata', categoria: EN.cat, descrizione: v('enDesc').trim() || EN.cat, importo: imp, data_movimento: today(), metodo: EN.met, origine: 'manuale', note: o ? forNote(o) : 'Registrata dal nuovo gestionale', ...(o ? { operatore_user_id: o.user_id, operatore: nm(o) } : {}) });
     closeSheet(); toast('Entrata registrata: ' + eur(imp)); ACC.data = null; ctx.refresh();
   } catch (e) { el.disabled = false; toast(e.message, true); }
 }
