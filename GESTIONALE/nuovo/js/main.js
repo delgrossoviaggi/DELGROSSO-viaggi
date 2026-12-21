@@ -119,7 +119,7 @@ function draw(opts = {}) {
   const view = ROUTES[ctx.route];
   const fe = opts.keepFocus || (document.activeElement && document.activeElement.dataset && document.activeElement.dataset.input ? document.activeElement : null);
   const focus = fe ? { k: fe.dataset.input, dk: fe.dataset.k || '', pos: fe.selectionStart } : null;
-  const body = !S.loadedAt && S.loading ? '<div class="boot inline"><p>Carico i dati</p></div>' : view.render(ctx.params, ctx);
+  const body = !S.loadedAt && !S.error ? '<div class="boot inline"><p>Carico i dati</p></div>' : view.render(ctx.params, ctx);
   app.innerHTML = shell(body);
   document.title = (view.title || 'Gestionale') + ' · DELGROSSO';
   if (focus) { const el = app.querySelector(`[data-input="${focus.k}"]${focus.dk ? `[data-k="${focus.dk}"]` : ''}`); if (el) { el.focus(); try { el.setSelectionRange(focus.pos, focus.pos); } catch {} } }

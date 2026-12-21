@@ -159,7 +159,7 @@ export function render(params, ctx) {
   CTX = ctx;
   const t = tripById(params.id);
   /* gita non tra quelle in programma: la cerco in archivio e la carico (conti, PDF, assenti restano possibili) */
-  if (!t && params.id && !TRIED.has(params.id)) {
+  if (!t && params.id && S.loadedAt && !TRIED.has(params.id)) {
     TRIED.add(params.id);
     openArchived(params.id).then(ok => ok ? ctx.refresh() : ctx.render());
     return `<div class="page"><div class="boot inline"><p>Cerco la gita in archivio</p></div></div>`;
