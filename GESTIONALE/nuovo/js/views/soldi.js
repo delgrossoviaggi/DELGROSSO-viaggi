@@ -6,7 +6,7 @@ import { auth, rpc } from '../api.js';
 import { esc, eur, num, r2, today, dateLong, dateShort, clock, titleCase, plural, cap } from '../util.js';
 import { ic, empty, sheet, closeSheet, toast } from '../ui.js';
 import { openReceipt } from '../pdf.js';
-import { ACC, loadAcc, transferSheet, transferOk, spesaGenSheet, sgPick, spesaGenOk, entrataSheet, enPick, entrataOk, quoteTab, compTab, compNewSheet, compOk, compLinkSheet, compLinkOk, annoTab, Y, other, excelAnno } from '../conti.js';
+import { ACC, loadAcc, transferSheet, transferOk, spesaGenSheet, sgPick, spesaGenOk, entrataSheet, enPick, entrataOk, quoteTab, compTab, compNewSheet, compOk, compLinkSheet, compLinkOk, compPaySheet, compPayOk, annoTab, Y, other, excelAnno } from '../conti.js';
 import { sharedActions } from '../prenota.js';
 
 const V = { counted: '', note: '', busy: false, tab: 'oggi' };
@@ -105,7 +105,7 @@ export const actions = {
   transfer() { transferSheet(); }, trOk(el, ctx) { transferOk(el, ctx); },
   entrata() { entrataSheet(); }, enCat(el) { enPick(el, 'cat'); }, enMet(el) { enPick(el, 'met'); }, enOk(el, ctx) { entrataOk(el, ctx); },
   spesaGen() { spesaGenSheet(); }, sgCat(el) { sgPick(el, 'cat'); }, sgMet(el) { sgPick(el, 'met'); }, sgOk(el, ctx) { spesaGenOk(el, ctx); },
-  compNew() { compNewSheet(); }, compOk(el, ctx) { compOk(el, ctx); }, compLink(el) { compLinkSheet(el.dataset.id); }, compLinkOk(el, ctx) { compLinkOk(el, ctx); },
+  compNew() { compNewSheet(); }, compOk(el, ctx) { compOk(el, ctx); }, compLink(el) { compLinkSheet(el.dataset.id); }, compLinkOk(el, ctx) { compLinkOk(el, ctx); }, compPay(el) { compPaySheet(el.dataset.id); }, compPayOk(el, ctx) { compPayOk(el, ctx); },
   annoY(el, ctx) { Y.year = el.dataset.v; ctx.render(); }, annoM(el, ctx) { Y.mode = el.dataset.v; ctx.render(); },
   ricevuta(el) { openReceipt(el.dataset.id); },
   excel(el) { excelAnno(el); },

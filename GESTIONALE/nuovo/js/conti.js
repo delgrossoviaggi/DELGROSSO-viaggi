@@ -123,11 +123,12 @@ export function compTab() {
   const rows = A.comp.map(c => { const got = r2(A.liq.filter(l => l.compenso_id === c.id).reduce((a, l) => a + num(l.importo), 0)); return { ...c, got, rem: Math.max(0, r2(num(c.importo_compenso) - got)) }; });
   const mat = r2(rows.reduce((a, c) => a + num(c.importo_compenso), 0)), got = r2(rows.reduce((a, c) => a + c.got, 0));
   const free = A.tr.filter(t => nic && raf && t.da_operatore_user_id === raf.user_id && t.a_operatore_user_id === nic.user_id && !used.has(t.id));
+  const isRaf = !!(raf && auth.me && auth.me.user_id === raf.user_id);
   return `<div class="fine-nums q-tot"><div><small>Maturato</small><b>${eur(mat)}</b></div><div><small>Ricevuto</small><b>${eur(got)}</b></div><div class="res"><small>Da ricevere</small><b>${eur(Math.max(0, r2(mat - got)))}</b></div></div>
     <button class="btn primary wide-btn" data-act="compNew">${ic('plus')} Registra un compenso</button>
     ${rows.length ? `<ul class="q-list">${rows.map(c => { const t = c.viaggio_id && tripOf(c.viaggio_id);
-      return `<li><div class="q-t"><b>${esc(c.descrizione || 'Compenso')}</b><small>${esc(dateShort(c.data_compenso))}${t ? ', ' + esc(tname(t)) : ''}, ricevuto ${eur(c.got)} di ${eur(c.importo_compenso)}</small></div>${c.rem > 0 ? `<span class="chip part">mancano ${eur(c.rem)}</span>${free.some(f => num(f.importo) <= c.rem + .005) ? `<button class="btn ghost small" data-act="compLink" data-id="${c.id}">Abbina pagamento</button>` : ''}` : '<span class="chip ok">pagato</span>'}</li>`; }).join('')}</ul>` : empty('Nessun compenso registrato')}
-    <p class="muted small">Il pagamento del compenso è una consegna di contanti da Raffaele a Nicola: si registra con «Consegna contanti» e poi si abbina qui.</p>`;
+      return `<li><div class="q-t"><b>${esc(c.descrizione || 'Compenso')}</b><small>${esc(dateShort(c.data_compenso))}${t ? ', ' + esc(tname(t)) : ''}, ricevuto ${eur(c.got)} di ${eur(c.importo_compenso)}</small></div>${c.rem > 0 ? `<span class="chip part">mancano ${eur(c.rem)}</span>${isRaf ? `<button class="btn primary small" data-act="compPay" data-id="${c.id}">Pagato a Nicola (${eur(c.rem)})</button>` : ''}${free.some(f => num(f.importo) <= c.rem + .005) ? `<button class="btn ghost small" data-act="compLink" data-id="${c.id}">Abbina pagamento</button>` : isRaf ? '' : '<small class="muted comp-hint">Lo segna Raffaele con «Pagato a Nicola»</small>'}` : '<span class="chip ok">pagato</span>'}</li>`; }).join('')}</ul>` : empty('Nessun compenso registrato')}
+    <p class="muted small">Quando Raffaele dà il compenso in contanti tocca «Pagato a Nicola»: registra la consegna dalla sua cassa e segna il compenso come pagato, in un passaggio solo.</p>`;
 }
 export function compNewSheet() {
   const trips = (ACC.data ? ACC.data.trips : S.trips).filter(t => !t.bis_parent_id).sort((a, b) => String(b.data_partenza).localeCompare(String(a.data_partenza))).slice(0, 60);
@@ -160,6 +161,35 @@ export async function compLinkOk(el, ctx) {
   const t = A.tr.find(x => x.id === s.value); el.disabled = true;
   try { await post('dg_compensi_nicola_liquidazioni', { compenso_id: c.id, trasferimento_id: t.id, importo: num(t.importo) }); closeSheet(); toast('Pagamento abbinato'); await loadAcc(ctx, true); }
   catch (e) { el.disabled = false; toast(e.message, true); }
+}
+
+/* «Pagato a Nicola»: solo Raffaele. Consegna di contanti Raffaele → Nicola (dg_transfer_cash) e abbinamento al compenso, in un passaggio. */
+export function compPaySheet(id) {
+  const A = ACC.data, c = A && A.comp.find(x => x.id === id), raf = raffaele(), nic = nicola(); if (!c) return;
+  if (!raf || !nic || !auth.me || auth.me.user_id !== raf.user_id) return toast('Il pagamento lo registra Raffaele dal suo account.', true);
+  const got = A.liq.filter(l => l.compenso_id === id).reduce((a, l) => a + num(l.importo), 0), rem = r2(num(c.importo_compenso) - got);
+  if (!(rem > 0)) return toast('Compenso già pagato.', true);
+  sheet(`<p class="nb-trip">${esc(c.descrizione || 'Compenso')}: <b>${eur(rem)}</b></p>
+    <p>Hai dato a Nicola <b>${eur(rem)}</b> in contanti?</p>
+    <p class="muted small">Registro la consegna dalla tua cassa e segno il compenso come pagato. Non tocca le quote né gli incassi dei passeggeri.</p>
+    <button class="btn primary" data-act="compPayOk" data-id="${id}">Sì, pagato ${eur(rem)}</button>`, { title: 'Pagato a Nicola' });
+}
+export async function compPayOk(el, ctx) {
+  const A = ACC.data, c = A && A.comp.find(x => x.id === el.dataset.id), nic = nicola(); if (!c || !nic) return;
+  const got = A.liq.filter(l => l.compenso_id === c.id).reduce((a, l) => a + num(l.importo), 0), rem = r2(num(c.importo_compenso) - got);
+  if (!(rem > 0)) return toast('Compenso già pagato.', true);
+  el.disabled = true; el.textContent = 'Registro…';
+  let tid = null;
+  try {
+    const r = await rpc('dg_transfer_cash', { p_to_user_id: nic.user_id, p_amount: rem, p_note: 'Compenso Nicola - ' + String(c.descrizione || '').slice(0, 120) });
+    tid = r && (r.id || (Array.isArray(r) && r[0] && r[0].id));
+  } catch (e) { el.disabled = false; el.textContent = 'Riprova'; return toast(e.message, true); }
+  try {
+    if (!tid) throw new Error('manca il numero della consegna');
+    await post('dg_compensi_nicola_liquidazioni', { compenso_id: c.id, trasferimento_id: tid, importo: rem });
+    closeSheet(); toast('Fatto: ' + eur(rem) + ' a Nicola, compenso pagato');
+  } catch (e) { closeSheet(); toast('Consegna registrata ma non abbinata: tocca «Abbina pagamento».', true); }
+  await loadAcc(ctx, true);
 }
 
 /* ---------- contabilità per anno ---------- */

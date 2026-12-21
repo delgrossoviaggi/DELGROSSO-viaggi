@@ -1598,3 +1598,4 @@ button.cell.seat{cursor:pointer}
 .sp-map-head h2{margin:2px 0 0;font-size:19px}
 .sp-map .pk-bar{bottom:calc(var(--tab-h) + env(safe-area-inset-bottom));padding-left:2px;padding-right:2px}
 @media (min-width:960px){.sp-map .pk-bar{bottom:0}}
+.q-list .comp-hint{grid-column:1/-1}
