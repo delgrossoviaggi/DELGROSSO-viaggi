@@ -1599,3 +1599,5 @@ button.cell.seat{cursor:pointer}
 .sp-map .pk-bar{bottom:calc(var(--tab-h) + env(safe-area-inset-bottom));padding-left:2px;padding-right:2px}
 @media (min-width:960px){.sp-map .pk-bar{bottom:0}}
 .q-list .comp-hint{grid-column:1/-1}
+.check-row{display:flex;gap:10px;align-items:flex-start;padding:8px 0;font-size:15px;line-height:1.35}.check-row input{width:20px;height:20px;margin-top:1px;flex:none}
+.bus-pdfs{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}

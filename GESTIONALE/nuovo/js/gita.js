@@ -3,7 +3,7 @@
    Le spese sono le stesse «Spese ed entrate» del gestionale attuale (economia_movimenti):
    quelle in contanti entrano da sole nella cassa di chi le registra.
    Le quote seguono la regola dg_transfer_quote_v61: non è un nuovo pagamento e non sposta contanti. */
-import { S, busGroup, bookingsOf, tripName, residuo, onBoard, backOf, myName } from './data.js';
+import { S, busGroup, bookingsOf, tripName, residuo, onBoard, backOf, myName, busNo } from './data.js';
 import { get, post, rpc, fn, auth, upload as putFile } from './api.js';
 import { esc, eur, num, r2, today, plural, titleCase, whenIt, dayWords } from './util.js';
 import { ic, sheet, closeSheet, toast, empty } from './ui.js';
@@ -93,7 +93,9 @@ export function contiTab(t, ctx) {
       </dl>
       <p class="muted small">Le quote sono solo acconti e saldi incassati: il compenso di Nicola è a parte e non c'entra.</p>
       ${myQ > 0.004 && other ? `<button class="btn ghost" data-act="quotePassa">Passa le mie quote a ${esc(opN(other))} (${eur(myQ)})</button>` : ''}
-      <button class="btn primary" data-act="finePdf">${ic('doc')} PDF di fine gita</button>
+      <button class="btn primary" data-act="chiusura">${ic('check')} Chiudi la gita in un passaggio</button>
+      <button class="btn ghost" data-act="finePdf">${ic('doc')} PDF di fine gita</button>
+      <div class="bus-pdfs">${g.map(x => `<button class="btn ghost small" data-act="contiBus" data-id="${x.id}">${ic('doc')} Conti ${g.length > 1 ? 'bus ' + busNo(x) : 'del bus'} in PDF</button>`).join('')}</div>
     </section>
     ${comp ? `<section class="card comp-card"><div class="sec-row"><h3>Compenso di Nicola</h3><span class="total-chip">${eur(comp)}</span></div>
       <ul class="spese">${compRows.map(x => `<li><div class="sp-who"><b>${esc(x.descrizione || 'Compenso')}</b><small>${x.got == null ? 'registrato tra le spese' : x.got >= num(x.importo_compenso) - .004 ? 'ricevuto da Raffaele' : 'ricevuto ' + eur(x.got) + ' di ' + eur(x.importo_compenso)}</small></div><b>${eur(x.importo_compenso)}</b></li>`).join('')}</ul>
@@ -191,6 +193,88 @@ export async function quoteDo(el, t, ctx) {
     closeSheet(); toast('Quote passate: ' + eur(moved));
   } catch (e) { toast((moved ? 'Passati ' + eur(moved) + ' su ' + eur(amount) + '. ' : '') + e.message, true); closeSheet(); }
   await loadConti(t, ctx, true);
+}
+
+/* ---------- CHIUSURA DELLA GITA IN UN PASSAGGIO ----------
+   Nicola: spese pagate da lui, il suo compenso, le quote a Raffaele e la consegna dei contanti (quote meno spese).
+   Raffaele: spese pagate da lui e, se c'è, il compenso dato a Nicola («Pagato a Nicola»).
+   Ogni pezzo usa le stesse tabelle e funzioni di sempre; niente viene fatto due volte. */
+const CH_CATS = ['Parcheggio', 'Pedaggi', 'Pranzo', 'Compenso autista', 'Altro'];
+const CH = { edited: false };
+const ops2 = () => auth.operators.filter(o => /^(nicola|raffaele)$/i.test(String(o.username || '')));
+const dmy = iso => String(iso || '').slice(0, 10).split('-').reverse().join('/');
+export function chiusuraSheet(t) {
+  const root = rootOf(t), c = C[root], me = auth.me && auth.me.user_id, ops = ops2();
+  const meOp = ops.find(o => o.user_id === me), other = ops.find(o => o.user_id !== me);
+  if (!c || !c.eco || !meOp || !other) return toast('Conti della gita non pronti: riprova tra un attimo.', true);
+  const isNic = /^nicola$/i.test(meOp.username || ''), on = titleCase(other.nome || other.username);
+  const myQ = r2(myQuoteRows(c, me).reduce((a, x) => a + x.avail, 0)), hasComp = (c.comp || []).length > 0;
+  const pend = (c.comp || []).filter(x => num(x.importo_compenso) - num(x.got) > 0.004);
+  CH.edited = false;
+  sheet(`<p class="muted small">Scrivi solo le spese che hai pagato <b>tu in contanti</b> per questa gita: il resto lo calcolo io.</p>
+    <div class="row2 tight">${CH_CATS.map((k, i) => `<label class="field">${esc(k)} (€)<input id="ch${i}" class="ch-in" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0"></label>`).join('')}</div>
+    <label class="field">Cos'è «Altro» (facoltativo)<input id="chAltro" autocomplete="off" placeholder="es. mance, biglietti"></label>
+    ${isNic && !hasComp ? `<label class="check-row"><input id="chComp" type="checkbox" checked> <span>Registra il mio compenso per questa gita</span></label>
+      <label class="field">Compenso (€)<input id="chCompImp" type="number" inputmode="decimal" min="0" step="0.01" value="50"></label>
+      <p class="muted small">Poi Raffaele lo segna pagato con «Pagato a Nicola».</p>` : ''}
+    ${!isNic && pend.length ? pend.map(x => `<label class="check-row"><input class="chPay" data-id="${x.id}" type="checkbox"> <span>Ho dato a Nicola il compenso «${esc(x.descrizione || 'Compenso')}» (${eur(r2(num(x.importo_compenso) - num(x.got)))})</span></label>`).join('') : ''}
+    ${isNic && myQ > 0.004 ? `<dl class="kv"><dt>Le tue quote su questa gita</dt><dd>${eur(myQ)}</dd><dt>Spese pagate da te</dt><dd id="chSpese">${eur(0)}</dd><dt><b>Contanti da dare a ${esc(on)}</b></dt><dd><b id="chDai">${eur(myQ)}</b></dd></dl>
+      <label class="check-row"><input id="chQuote" type="checkbox" checked> <span>Passa le mie quote a ${esc(on)} (${eur(myQ)})</span></label>
+      <label class="check-row"><input id="chCash" type="checkbox" checked> <span>Registra la consegna dei contanti a ${esc(on)}</span></label>
+      <label class="field">Contanti che consegni (€)<input id="chDaiImp" type="number" inputmode="decimal" min="0" step="0.01" value="${myQ.toFixed(2)}"></label>`
+      : isNic ? `<p class="muted small">Non hai quote su questa gita: registro solo le spese${!hasComp ? ' e il compenso' : ''}.</p>` : ''}
+    <button class="btn primary" data-act="chiusuraOk">Registra tutto</button><button class="btn ghost" data-act="closeSheet">Annulla</button>`, { title: 'Chiudi la gita' });
+  const upd = () => {
+    const sp = r2(CH_CATS.reduce((a, _, i) => a + Math.max(0, num((document.getElementById('ch' + i) || {}).value)), 0));
+    const e = document.getElementById('chSpese'), d = document.getElementById('chDai'), inp = document.getElementById('chDaiImp');
+    if (e) e.textContent = eur(sp); if (d) d.textContent = eur(Math.max(0, r2(myQ - sp)));
+    if (inp && !CH.edited) inp.value = Math.max(0, r2(myQ - sp)).toFixed(2);
+  };
+  document.querySelectorAll('#sheet .ch-in').forEach(i => { i.oninput = upd; });
+  const di = document.getElementById('chDaiImp'); if (di) di.oninput = () => { CH.edited = true; };
+}
+export async function chiusuraOk(el, t, ctx) {
+  const root = rootOf(t), c = C[root], m = busGroup(t)[0] || t, me = auth.me && auth.me.user_id, ops = ops2();
+  const meOp = ops.find(o => o.user_id === me), other = ops.find(o => o.user_id !== me), nic = ops.find(o => /^nicola$/i.test(o.username || ''));
+  if (!c || !meOp || !other) return;
+  const isNic = /^nicola$/i.test(meOp.username || ''), v = id => (document.getElementById(id) || {}).value || '', chk = id => !!(document.getElementById(id) || {}).checked;
+  const spese = CH_CATS.map((k, i) => ({ k, imp: r2(Math.max(0, num(v('ch' + i)))) })).filter(x => x.imp > 0);
+  const spTot = r2(spese.reduce((a, x) => a + x.imp, 0)), altro = v('chAltro').trim(), name = tripName(m) + ' ' + dmy(m.data_partenza);
+  const comp = isNic && chk('chComp') ? r2(num(v('chCompImp'))) : 0;
+  const rows = isNic && chk('chQuote') ? myQuoteRows(c, me) : [], qTot = r2(rows.reduce((a, x) => a + x.avail, 0));
+  const cash = isNic && chk('chCash') ? r2(num(v('chDaiImp'))) : 0;
+  const pays = [...document.querySelectorAll('#sheet .chPay:checked')].map(x => (c.comp || []).find(y => y.id === x.dataset.id)).filter(Boolean);
+  if (!spese.length && !comp && !qTot && !cash && !pays.length) return toast('Non c\'è niente da registrare.', true);
+  if (cash > 0 && cash > qTot + 0.004 && chk('chQuote')) { if (!confirm('Consegni ' + eur(cash) + ', più delle tue quote (' + eur(qTot) + '). Va bene così?')) return; }
+  el.disabled = true; const done = [], step = s => { el.textContent = s + '…'; };
+  try {
+    for (const x of spese) {
+      step('Spesa ' + x.k);
+      await post('economia_movimenti', { tipo: 'Uscita', categoria: x.k, descrizione: (x.k === 'Altro' && altro ? altro : x.k) + ' - ' + name, importo: x.imp, data_movimento: today(), metodo: 'Contanti', viaggio_id: m.id, origine: 'manuale', note: 'Chiusura gita dal nuovo gestionale' });
+      done.push('spesa ' + x.k.toLowerCase() + ' ' + eur(x.imp));
+    }
+    if (comp > 0) { step('Compenso'); await post('dg_compensi_nicola', { data_compenso: m.data_partenza, descrizione: 'Compenso Nicola - ' + name, importo_compenso: comp, viaggio_id: m.id, note: null }); done.push('compenso ' + eur(comp)); }
+    for (const x of pays) {
+      step('Compenso a Nicola'); const rem = r2(num(x.importo_compenso) - num(x.got));
+      const r = await rpc('dg_transfer_cash', { p_to_user_id: nic.user_id, p_amount: rem, p_note: 'Compenso Nicola - ' + String(x.descrizione || '').slice(0, 120) });
+      const tid = r && (r.id || (Array.isArray(r) && r[0] && r[0].id)); if (!tid) throw new Error('consegna del compenso senza numero: abbinala da Soldi, Compensi');
+      await post('dg_compensi_nicola_liquidazioni', { compenso_id: x.id, trasferimento_id: tid, importo: rem }); done.push('compenso pagato a Nicola ' + eur(rem));
+    }
+    if (rows.length) {
+      let moved = 0, n = 0;
+      for (const x of rows) { n++; step('Quote ' + n + '/' + rows.length); await rpc('dg_transfer_quote_v61', { p_tipo_origine: 'viaggio', p_pagamento_id: x.p.id, p_da_operatore_user_id: me, p_a_operatore_user_id: other.user_id, p_importo: x.avail, p_nota: 'Quote ' + name, p_request_id: crypto.randomUUID() }); moved = r2(moved + x.avail); }
+      done.push('quote passate ' + eur(moved));
+    }
+    if (cash > 0) {
+      step('Consegna contanti');
+      await rpc('dg_transfer_cash', { p_to_user_id: other.user_id, p_amount: cash, p_note: 'Chiusura ' + name + ': quote ' + eur(qTot) + (spTot ? ' meno spese ' + eur(spTot) : '') });
+      done.push('consegnati ' + eur(cash) + ' a ' + titleCase(other.nome || other.username));
+    }
+    sheet(`<div class="closed-ok">${ic('check')}<div><b>Gita chiusa</b><small>${esc(done.join(', '))}.</small></div></div><button class="btn ghost" data-act="closeSheet">Chiudi</button>`, { title: 'Chiudi la gita' });
+  } catch (e) {
+    sheet(`<p class="note">${done.length ? 'Fatto: ' + esc(done.join(', ')) + '.<br>' : ''}Si è fermato qui: ${esc(e.message)}</p><p class="muted small">Quello che è già stato registrato resta; il resto puoi rifarlo da qui senza doppioni (spese e compenso già fatti: non riscriverli).</p><button class="btn ghost" data-act="closeSheet">Chiudi</button>`, { title: 'Chiudi la gita' });
+  }
+  await loadConti(t, ctx, true); if (ctx && ctx.refresh) ctx.refresh();
 }
 
 /* ---------- PDF di fine gita (preparato dal server, solo logo ufficiale) ---------- */

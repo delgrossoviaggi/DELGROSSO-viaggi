@@ -45,12 +45,12 @@ function pdfBytes(pages,title="Riepilogo gestionale"){
  return out;
 }
 class Sheet{
- constructor(kind='RIEPILOGO QUOTE'){this.kind=kind;this.pages=[];this.y=0;this.newPage()}
+ constructor(kind='RIEPILOGO QUOTE',sub=''){this.kind=kind;this.sub=sub;this.pages=[];this.y=0;this.newPage()}
  add(code){this.pages[this.pages.length-1].push(code)}
  box(x,y,w,h,color){this.add(color.join(' ')+' rg '+x.toFixed(2)+' '+(H-y-h).toFixed(2)+' '+w.toFixed(2)+' '+h.toFixed(2)+' re f')}
  rule(x,y,w,color=[0.78,0.83,0.9]){this.add(color.join(' ')+' RG 0.5 w '+x+' '+(H-y).toFixed(2)+' m '+(x+w)+' '+(H-y).toFixed(2)+' l S')}
  label(txt,x,y,size=9,bold=false,color=[0.12,0.19,0.31]){this.add(color.join(' ')+' rg BT /F'+(bold?'2':'1')+' '+size+' Tf 1 0 0 1 '+x.toFixed(2)+' '+(H-y).toFixed(2)+' Tm <'+hex(txt)+'> Tj ET')}
- newPage(){this.pages.push([]);this.y=110;this.box(0,0,W,82,[1,1,1]);this.add('q 126.3 0 0 66 42 '+(H-8-66).toFixed(2)+' cm /ImLogo Do Q');this.label(this.kind,244,39,13,true,[0.07,0.16,0.31]);this.label(this.kind==='CONFERMA PRENOTAZIONE'?'RIEPILOGO PRENOTAZIONE - USO AZIENDALE':'VIAGGIO / PARTENZA - REPORT INTERNO',244,57,8,false,[0.35,0.45,0.59]);this.box(0,82,W,5,[0.07,0.16,0.31]);}
+ newPage(){this.pages.push([]);this.y=110;this.box(0,0,W,82,[1,1,1]);this.add('q 126.3 0 0 66 42 '+(H-8-66).toFixed(2)+' cm /ImLogo Do Q');this.label(this.kind,244,39,13,true,[0.07,0.16,0.31]);this.label(this.sub||(this.kind==='CONFERMA PRENOTAZIONE'?'RIEPILOGO PRENOTAZIONE - USO AZIENDALE':'VIAGGIO / PARTENZA - REPORT INTERNO'),244,57,8,false,[0.35,0.45,0.59]);this.box(0,82,W,5,[0.07,0.16,0.31]);}
  ensure(space){if(this.y+space>H-67)this.newPage()}
  heading(txt){this.ensure(37);this.y+=8;this.box(42,this.y-14,W-84,27,[0.91,0.94,0.99]);this.label(txt,49,this.y+3,11,true);this.y+=30}
  paragraph(txt,style=''){const width=95;const words=text(txt).split(' ');let line='';for(const word of words){if((line+' '+word).length>width){this.ensure(16);this.label(line,43,this.y,8,style==='bold');this.y+=14;line=word}else line+=(line?' ':'')+word}if(line){this.ensure(16);this.label(line,43,this.y,8,style==='bold');this.y+=14}}
@@ -446,5 +446,7 @@ function makeOperationalPdf(groups,opts={}){
  return doc.finish();
 }
 
-root.DG2Pdf={makeTripPdf,saveTripPdf,makeBookingPdf,saveBookingPdf,makeOperatorPdf,saveOperatorPdf,makeLayoutPdf,saveLayoutPdf,makeRosterPdf,makeOperationalPdf};if(typeof module!=='undefined'&&module.exports)module.exports=root.DG2Pdf;
+/* PDF su misura (lista semplice per fermata, conti del bus): stessa pagina, stesso logo ufficiale, stesso piè di pagina */
+function makeCustomPdf(kind,sub,build){const doc=new Sheet(kind,sub);build(doc,{W,H,text,euro,date});return doc.finish()}
+root.DG2Pdf={makeCustomPdf,makeTripPdf,saveTripPdf,makeBookingPdf,saveBookingPdf,makeOperatorPdf,saveOperatorPdf,makeLayoutPdf,saveLayoutPdf,makeRosterPdf,makeOperationalPdf};if(typeof module!=='undefined'&&module.exports)module.exports=root.DG2Pdf;
 })(typeof window!=='undefined'?window:globalThis);

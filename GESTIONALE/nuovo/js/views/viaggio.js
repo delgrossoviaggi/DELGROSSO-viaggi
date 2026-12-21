@@ -12,7 +12,8 @@ import { patch, post, del, get, auth, fn } from '../api.js';
 import { openReceipt, openConfirmation } from '../pdf.js';
 import { fillSheet, fillActions } from '../riempi.js';
 import { waitBanner, waitSheet, addWait, askRemove, removeWait, markContacted } from '../attesa.js';
-import { contiTab, loadConti, spesaSheet, pickCat, pickMet, saveSpesa, quoteSheet, quoteDo, finePdf } from '../gita.js';
+import { contiTab, loadConti, spesaSheet, pickCat, pickMet, saveSpesa, quoteSheet, quoteDo, finePdf, chiusuraSheet, chiusuraOk } from '../gita.js';
+import { listaBusPdf, contiBusPdf } from '../buspdf.js';
 import { posterSheet, posterShare, posterDown } from '../locandina.js';
 import { newBooking, sharedActions } from '../prenota.js';
 import { manageButtons, manageActions } from '../gestione.js';
@@ -237,7 +238,7 @@ function imbarco(t) {
       <span class="br-who"><b>${esc(nameOf(b))}</b><small>${plural(num(b.posti), 'persona', 'persone')}${seats.length ? ', posti ' + esc(seats.join(' ')) : ''}${sp.tutti ? `: salgono tutti qui (dalla nota), prenotato a ${esc(b.fermata_partenza || '?')}` : sp.away.length ? `: qui ne salgono ${sp.qui}, ${esc(sp.away.map(y => (y.n || 'altri') + ' a ' + (stops[y.i] ? stops[y.i].nome : '?')).join(', '))}` : ''}</small>${ok && b.checked_in_at ? `<small class="ok">salito ${esc(whenIt(b.checked_in_at))}</small>` : ''}${(() => { const x = noteInfo(b, t); return x ? `<small class="br-note ${x.level}">${ic(x.level === 'alert' ? 'alert' : 'pin')} ${esc(x.note.length > 140 ? x.note.slice(0, 140) + '…' : x.note)}</small>` : ''; })()}</span>
       ${residuo(b) > 0 ? `<span class="chip none">deve ${eur(residuo(b))}</span>` : ''}
     </button>`; };
-  return `<div class="driver-acts"><button class="btn primary" data-act="autista">${ic('phone')} Link per l'autista</button><button class="btn ghost" data-act="listaPdf">${ic('doc')} Lista in PDF</button><button class="btn ghost" data-act="foglio">${ic('seat')} Piantina e fermate PDF</button><button class="btn ghost" data-act="imbCsv">${ic('down')} CSV per fermata</button></div>${(() => { const al = all.map(b => ({ b, x: noteInfo(b, t) })).filter(y => y.x && y.x.level === 'alert'); return al.length ? `<section class="banner warn-b note-alerts">${ic('alert')}<div><b>${al.length === 1 ? 'Una nota parla di fermate' : al.length + ' note parlano di fermate'}: controlla</b><ul>${al.map(y => `<li><b>${esc(alertText(y.b, t, y.x))}</b><span>«${esc(y.x.note.length > 160 ? y.x.note.slice(0, 160) + '…' : y.x.note)}»</span>${y.x.fuori && waNumber(y.b.telefono) ? `<a class="btn wa small" href="${esc(waHref(y.b.telefono, fuoriText(y.b, t)))}" target="_blank" rel="noopener">${ic('chat')} Scrivigli: sale alla fermata prevista</a>` : ''}</li>`).join('')}</ul></div></section>` : ''; })()}${legSwitch(on, tot, S.backReady ? pp(all.filter(backOf)) : null)}<div class="board-sum"><div><b>${on}</b><span>/${tot} saliti</span></div><span class="meter"><i style="--w:${tot ? Math.round(on / tot * 100) : 0}%"></i></span></div>
+  return `<div class="driver-acts"><button class="btn primary" data-act="autista">${ic('phone')} Link per l'autista</button><button class="btn ghost" data-act="listaSemplice">${ic('doc')} Lista per fermata (semplice)</button><button class="btn ghost" data-act="contiBus" data-id="${t.id}">${ic('doc')} Conti del bus in PDF</button><button class="btn ghost" data-act="listaPdf">${ic('doc')} Lista in PDF</button><button class="btn ghost" data-act="foglio">${ic('seat')} Piantina e fermate PDF</button><button class="btn ghost" data-act="imbCsv">${ic('down')} CSV per fermata</button></div>${(() => { const al = all.map(b => ({ b, x: noteInfo(b, t) })).filter(y => y.x && y.x.level === 'alert'); return al.length ? `<section class="banner warn-b note-alerts">${ic('alert')}<div><b>${al.length === 1 ? 'Una nota parla di fermate' : al.length + ' note parlano di fermate'}: controlla</b><ul>${al.map(y => `<li><b>${esc(alertText(y.b, t, y.x))}</b><span>«${esc(y.x.note.length > 160 ? y.x.note.slice(0, 160) + '…' : y.x.note)}»</span>${y.x.fuori && waNumber(y.b.telefono) ? `<a class="btn wa small" href="${esc(waHref(y.b.telefono, fuoriText(y.b, t)))}" target="_blank" rel="noopener">${ic('chat')} Scrivigli: sale alla fermata prevista</a>` : ''}</li>`).join('')}</ul></div></section>` : ''; })()}${legSwitch(on, tot, S.backReady ? pp(all.filter(backOf)) : null)}<div class="board-sum"><div><b>${on}</b><span>/${tot} saliti</span></div><span class="meter"><i style="--w:${tot ? Math.round(on / tot * 100) : 0}%"></i></span></div>
     ${groups.map(g => { const fn = g.i >= 0 ? fromNotes(g.i) : [], nOf = b => (SP.get(b.id).away.find(y => y.i === g.i) || {}).n || 0;
       const n = g.bs.reduce((a, b) => a + qui(b), 0) + fn.reduce((a, b) => a + nOf(b), 0), k = g.bs.filter(onBoard).reduce((a, b) => a + qui(b), 0) + fn.filter(onBoard).reduce((a, b) => a + nOf(b), 0);
       return `<section class="board-stop">
@@ -428,6 +429,10 @@ export const actions = {
   quotePassa() { quoteSheet(tripById(V.id)); },
   quoteOk(el, ctx) { quoteDo(el, tripById(V.id), ctx); },
   finePdf() { finePdf(tripById(V.id)); },
+  chiusura() { chiusuraSheet(tripById(V.id)); },
+  chiusuraOk(el, ctx) { chiusuraOk(el, tripById(V.id), ctx); },
+  listaSemplice() { const t = tripById(V.id); if (t) listaBusPdf(t); },
+  contiBus(el) { const t = tripById(el.dataset.id || V.id); if (t) contiBusPdf(t); },
   contiReload(el, ctx) { loadConti(tripById(V.id), ctx, true); },
   conferma(el) { openConfirmation(el.dataset.id); },
   arrivo(el) { arrivoSheet(tripById(V.id), Number(el.dataset.v)); },

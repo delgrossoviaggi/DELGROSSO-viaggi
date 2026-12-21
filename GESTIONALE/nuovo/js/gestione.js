@@ -21,7 +21,7 @@ async function busy(el, label, fn) { el.disabled = true; const t = el.textConten
 export const manageButtons = b => `<div class="manage-grid">
   <button class="mg" data-act="bkEdit" data-id="${b.id}">${ic('edit')}<span>Modifica dati</span></button>
   <button class="mg" data-act="bkMove" data-id="${b.id}">${ic('next')}<span>Sposta su un'altra gita</span></button>
-  ${num(b.posti) > 1 ? `<button class="mg" data-act="bkAbsent" data-id="${b.id}">${ic('people')}<span>Segna assenti</span></button>` : ''}
+  <button class="mg" data-act="bkAbsent" data-id="${b.id}">${ic('people')}<span>Segna assenti</span></button>
   ${num(b.pagato) > 0 ? `<button class="mg" data-act="bkRefund" data-id="${b.id}">${ic('money')}<span>Registra un rimborso</span></button>` : ''}
   <button class="mg danger" data-act="bkCancel" data-id="${b.id}">${ic('close')}<span>Annulla prenotazione</span></button>
 </div>`;
@@ -91,29 +91,33 @@ async function moveOk(el, ctx) {
   });
 }
 
-/* ---------- segna assenti: la prenotazione si riduce a chi si è presentato ---------- */
+/* ---------- segna assenti: la prenotazione si riduce a chi si è presentato.
+   Se non viene nessuno la prenotazione si annulla e i soldi pagati restano (quota trattenuta, nessun rimborso). ---------- */
 const A = { id: '', pres: 1, free: new Set(), tot: 0, edited: false };
 function absentSheet(id, keep = false) {
   const b = find(id); if (!b) return;
   const tot = num(b.posti), paid = r2(num(b.pagato)), t = tripById(b.viaggio_id), price = (t && stopPrice(t, b.fermata_partenza)) || r2(num(b.totale) / Math.max(1, tot));
   const seats = seatsOf(b);
-  if (!keep || A.id !== id) { A.id = id; A.pres = tot - 1; A.edited = false; }
+  if (!keep || A.id !== id) { A.id = id; A.pres = Math.max(0, tot - 1); A.edited = false; }
   const abs = tot - A.pres;
   if (!keep || A.free.size !== abs) A.free = new Set(seats.slice(seats.length - abs));
   if (!A.edited) A.tot = r2(Math.max(paid, num(b.totale) - abs * price));
+  const none = A.pres === 0;
   sheet(`<p class="nb-trip">${esc(nameOf(b))}: prenotati ${tot}, pagato ${eur(paid)} su ${eur(b.totale)}</p>
-    <div class="nb-row"><span class="field-l">Quanti si sono presentati?</span><div class="stepper"><button data-act="abStep" data-id="${id}" data-v="-1" ${A.pres <= 1 ? 'disabled' : ''} aria-label="Uno in meno">−</button><b>${A.pres}</b><button data-act="abStep" data-id="${id}" data-v="1" ${A.pres >= tot - 1 ? 'disabled' : ''} aria-label="Uno in più">+</button></div></div>
-    ${seats.length ? `<span class="field-l">Posti da liberare: scegline ${abs}</span><div class="chips">${seats.map(s => `<button class="chip pick ${A.free.has(s) ? 'on' : ''}" data-act="abSeat" data-v="${esc(s)}" aria-pressed="${A.free.has(s)}">n. ${esc(s)}</button>`).join('')}</div>` : ''}
-    <label class="field">Nuovo totale della prenotazione (€)<input id="abTot" type="number" inputmode="decimal" min="0" step="0.01" value="${A.tot.toFixed(2)}"></label>
+    <div class="nb-row"><span class="field-l">Quanti si sono presentati?</span><div class="stepper"><button data-act="abStep" data-id="${id}" data-v="-1" ${A.pres <= 0 ? 'disabled' : ''} aria-label="Uno in meno">−</button><b>${A.pres}</b><button data-act="abStep" data-id="${id}" data-v="1" ${A.pres >= tot - 1 ? 'disabled' : ''} aria-label="Uno in più">+</button></div></div>
+    ${none ? `<p class="note">Non viene nessuno: la prenotazione si annulla e ${seats.length ? 'i posti n. ' + esc(seats.join(', ')) + ' tornano liberi' : 'non occupa più posti'}. ${paid > 0 ? 'I ' + eur(paid) + ' già pagati restano a noi: nessun rimborso.' : 'Non aveva pagato niente.'}</p>`
+      : seats.length ? `<span class="field-l">Posti da liberare: scegline ${abs}</span><div class="chips">${seats.map(s => `<button class="chip pick ${A.free.has(s) ? 'on' : ''}" data-act="abSeat" data-v="${esc(s)}" aria-pressed="${A.free.has(s)}">n. ${esc(s)}</button>`).join('')}</div>` : ''}
+    ${none ? '<p class="muted small">Sulla prenotazione resta una nota con data e importo trattenuto.</p>' : `<label class="field">Nuovo totale della prenotazione (€)<input id="abTot" type="number" inputmode="decimal" min="0" step="0.01" value="${A.tot.toFixed(2)}"></label>
     <dl class="kv"><dt>Non più dovuti</dt><dd id="abOff">${eur(Math.max(0, r2(num(b.totale) - A.tot)))}</dd><dt>Resta da pagare</dt><dd id="abLeft">${eur(Math.max(0, r2(A.tot - paid)))}</dd></dl>
-    <p class="muted small">Proposta: gli assenti non pagano la loro quota (${eur(price)} a testa), ma quello che è già stato pagato non si restituisce. Sulla prenotazione resta una nota.</p>
-    <button class="btn primary" data-act="abOk" data-id="${id}">Conferma: ${A.pres} presenti su ${tot}</button>${back(id)}`, { title: 'Segna assenti' });
+    <p class="muted small">Proposta: gli assenti non pagano la loro quota (${eur(price)} a testa), ma quello che è già stato pagato non si restituisce. Sulla prenotazione resta una nota.</p>`}
+    <button class="btn primary" data-act="abOk" data-id="${id}">${none ? 'Conferma: non viene nessuno' : `Conferma: ${A.pres} presenti su ${tot}`}</button>${back(id)}`, { title: 'Segna assenti' });
   const i = document.getElementById('abTot');
   if (i) i.oninput = () => { A.tot = r2(num(i.value)); A.edited = true; document.getElementById('abOff').textContent = eur(Math.max(0, r2(num(b.totale) - A.tot))); document.getElementById('abLeft').textContent = eur(Math.max(0, r2(A.tot - paid))); };
 }
 async function absentOk(el, ctx) {
   const b = find(el.dataset.id); if (!b) return;
   const tot = num(b.posti), paid = r2(num(b.pagato)), seats = seatsOf(b), absent = tot - A.pres;
+  if (A.pres === 0) return noneCame(el, ctx, b);
   if (seats.length && A.free.size !== absent) return toast('Scegli ' + plural(absent, 'posto', 'posti') + ' da liberare (ora ' + A.free.size + ').', true);
   if (A.tot < paid - 0.004) return toast('Il totale non può scendere sotto a quanto già pagato (' + eur(paid) + '). Per restituire soldi usa «Registra un rimborso».', true);
   const off = Math.max(0, r2(num(b.totale) - A.tot));
@@ -121,6 +125,16 @@ async function absentOk(el, ctx) {
   await busy(el, 'Salvo…', async () => {
     await rpc('dg_save_booking_v13', { p_id: b.id, p_seats: seats.filter(s => !A.free.has(s)), p_data: body(b, { posti: A.pres, totale: A.tot, note: [b.note, line].filter(Boolean).join(' ') }) });
     closeSheet(); toast('Fatto: ' + A.pres + ' presenti, totale ' + eur(A.tot)); ctx.refresh();
+  });
+}
+
+/* nessuno si è presentato: prenotazione annullata, posti liberi, soldi pagati trattenuti (il totale scende a quanto già pagato) */
+async function noneCame(el, ctx, b) {
+  const tot = num(b.posti), paid = r2(num(b.pagato));
+  const line = dayIt() + ': non è venuto nessuno (' + plural(tot, 'prenotato', 'prenotati') + '). ' + (paid > 0 ? 'I ' + eur(paid) + ' pagati restano a noi, quota trattenuta: nessun rimborso' : 'Non aveva pagato niente') + ' (deciso da ' + (myName() || 'operatore') + ').';
+  await busy(el, 'Salvo…', async () => {
+    await rpc('dg_save_booking_v13', { p_id: b.id, p_seats: [], p_data: body(b, { stato: 'Annullata', totale: paid, note: [b.note, line].filter(Boolean).join(' ') }) });
+    closeSheet(); toast(paid > 0 ? 'Fatto: annullata, ' + eur(paid) + ' trattenuti' : 'Fatto: prenotazione annullata'); ctx.refresh();
   });
 }
 
