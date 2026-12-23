@@ -10,7 +10,9 @@
 alter table dg_private.paypal_config add column if not exists obbligatorio boolean not null default true;
 alter table dg_private.paypal_config add column if not exists obbligatorio_dal timestamptz;
 alter table dg_private.paypal_config add column if not exists minuti_pagamento integer not null default 20;
-update dg_private.paypal_config set obbligatorio_dal=coalesce(obbligatorio_dal, now()) where id=1 and obbligatorio;
+-- Si applica SPENTA: si accende quando sito e funzione dg-paypal sono pubblicati (dal gestionale «Rendi obbligatorio»
+-- oppure con: update dg_private.paypal_config set obbligatorio=true, obbligatorio_dal=now() where id=1;).
+update dg_private.paypal_config set obbligatorio=false, obbligatorio_dal=null where id=1;
 
 -- Scadenza del pagamento per una prenotazione dal sito (null = la regola non vale per questa prenotazione).
 create or replace function dg_private.paypal_scadenza(p_booking uuid)
