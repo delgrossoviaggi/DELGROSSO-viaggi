@@ -42,7 +42,7 @@ assert.equal(trips.length,backup.trips.filter(t=>t.data_partenza>=todayRome).len
 assert(trips.length>=1,'Catalogo di emergenza scaduto: tutte le gite sono passate, rigeneralo (assets/viaggi-fallback-20261117.json)');
 assert(trips.every(x=>x.offline_catalog===true));
 assert.equal(sandbox.window.__dgOfflineCatalog,true);
-assert(requests.length===2);
+assert(requests.length===3,'due tentativi dal vivo, poi il catalogo di emergenza');
 const avail=vm.runInContext('gestTripAvailability',sandbox)(trips.find(t=>!t.sold_out)||trips[0]);
 assert.equal(avail.known,false,'Never claim live free seats while backend down');
 console.log('DG40 PASS: read-only fallback, no hidden bookings, valid JS, safe V2 routing.');

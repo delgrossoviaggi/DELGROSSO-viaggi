@@ -145,15 +145,15 @@ function paySheet(id) {
 export const actions = {
   foReload(el, ctx) { D.forn = null; D.error = ''; load(ctx, true); },
   foTab(el, ctx) { V.tab = el.dataset.v; ctx.render(); },
-  foNew() { fornSheet(''); }, foEdit(el) { fornSheet(el.dataset.id); },
+  foNew() { fornSheet(''); }, foEdit(el) { return fornSheet(el.dataset.id); },
   foCat(el) { F.cat = F.cat === el.dataset.v ? '' : el.dataset.v; pick('foCat', F.cat); },
-  foOk(el, ctx) { fornSave(el, ctx); },
-  coNew(el) { costSheet('', el.dataset.t || ''); }, coEdit(el) { costSheet(el.dataset.id); },
+  foOk(el, ctx) { return fornSave(el, ctx); },
+  coNew(el) { costSheet('', el.dataset.t || ''); }, coEdit(el) { return costSheet(el.dataset.id); },
   coCat(el) { C.cat = el.dataset.v; pick('coCat', C.cat); },
   coStato(el) { C.stato = el.dataset.v; pick('coStato', C.stato); const b = document.getElementById('coMetBox'); if (b) b.hidden = C.stato !== 'Pagato'; },
   coMet(el) { C.met = el.dataset.v; pick('coMet', C.met); },
-  coOk(el, ctx) { costSave(el, ctx); },
-  coPay(el) { paySheet(el.dataset.id); },
+  coOk(el, ctx) { return costSave(el, ctx); },
+  coPay(el) { return paySheet(el.dataset.id); },
   coPayOk(el, ctx) {
     const c = D.costi.find(x => x.id === C.id); if (!c) return;
     const d = (document.getElementById('cpData') || {}).value || today();

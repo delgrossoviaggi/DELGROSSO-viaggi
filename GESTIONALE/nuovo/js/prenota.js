@@ -221,8 +221,8 @@ export const pay = {
 export { openReceipt, openConfirmation };
 /* azioni dei pannelli di prenotazione e incasso: valgono in ogni pagina */
 export const sharedActions = {
-  nbPick(el) { nb.pick(el); }, nbFav() { nb.fav(); }, nbPax(el) { nb.pax(el); }, nbSeat(el) { nb.seat(el); }, nbAcc(el) { nb.acc(el); }, nbMet(el) { nb.met(el); },
-  nbSave(el, ctx) { nb.save(el, ctx); },
-  incassa(el) { paySheet(el.dataset.id); }, payAmt(el) { pay.amt(el); }, payMet(el) { pay.met(el); }, payOk(el, ctx) { pay.ok(el, ctx); },
-  ricevuta(el) { openReceipt(el.dataset.id); }, conferma(el) { openConfirmation(el.dataset.id); }
+  nbPick(el) { return nb.pick(el); }, nbFav() { nb.fav(); }, nbPax(el) { return nb.pax(el); }, nbSeat(el) { return nb.seat(el); }, nbAcc(el) { return nb.acc(el); }, nbMet(el) { return nb.met(el); },
+  nbSave(el, ctx) { return nb.save(el, ctx); },
+  incassa(el) { return paySheet(el.dataset.id); }, payAmt(el) { return pay.amt(el); }, payMet(el) { return pay.met(el); }, payOk(el, ctx) { return pay.ok(el, ctx); },
+  ricevuta(el) { return openReceipt(el.dataset.id); }, conferma(el) { return openConfirmation(el.dataset.id); }
 };

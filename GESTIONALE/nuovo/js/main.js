@@ -1,7 +1,8 @@
 /* Avvio del nuovo gestionale DELGROSSO: accesso, menu, indirizzi delle pagine, aggiornamento dati. */
-import { restore, authorize, login, logout, auth, toWeb } from './api.js';
-import { S, loadAll, myName } from './data.js';
-import { esc } from './util.js';
+import { restore, authorize, login, logout, auth, toWeb, sessionUser } from './api.js';
+import { S, loadAll, myName, openCopy } from './data.js';
+import { dropCopy } from './copia.js';
+import { esc, whenIt } from './util.js';
 import { ic, toast, closeSheet } from './ui.js';
 import { swoosh } from './components.js';
 import * as oggi from './views/oggi.js';
@@ -88,6 +89,15 @@ function loginView() {
   </main>`;
 }
 
+/* cosa non va, in parole semplici: senza linea, dati vecchi, un pezzo mancante */
+function notices() {
+  const again = '<button class="link" data-act="reload">Riprova</button>';
+  if (S.offline) return `<p class="banner warn-b" role="alert"><span>${S.loadedAt ? `<b>Sei senza collegamento.</b> Vedi i dati salvati ${esc(whenIt(S.loadedAt))}: puoi consultarli, ma non registrare. Riprovo da solo.` : `<b>Collegamento non riuscito.</b> ${esc(S.error)}`} ${again}</span></p>`;
+  if (S.error) return `<p class="banner bad" role="alert">${esc(S.error)} ${again}</p>`;
+  if (S.partial.length) return `<p class="banner warn-b" role="status"><span>Non sono riuscito ad aggiornare: ${esc(S.partial.join(', '))}. ${again}</span></p>`;
+  return '';
+}
+
 function shell(inner) {
   const cur = navKey(ctx.route);
   const link = ([k, l, i]) => `<a href="#/${k}" class="${cur === k ? 'on' : ''}" ${cur === k ? 'aria-current="page"' : ''}>${ic(i)}<span>${l}</span></a>`;
@@ -108,7 +118,7 @@ function shell(inner) {
         </div>
       </div>
     </header>
-    <main id="main" tabindex="-1">${S.error ? `<p class="banner bad" role="alert">${esc(S.error)} <button class="link" data-act="reload">Riprova</button></p>` : ''}${inner}</main>
+    <main id="main" tabindex="-1">${notices()}${inner}</main>
     <nav class="tabbar" aria-label="Menu">${NAV.map(link).join('')}</nav>
   </div>`;
 }
@@ -119,7 +129,10 @@ function draw(opts = {}) {
   const view = ROUTES[ctx.route];
   const fe = opts.keepFocus || (document.activeElement && document.activeElement.dataset && document.activeElement.dataset.input ? document.activeElement : null);
   const focus = fe ? { k: fe.dataset.input, dk: fe.dataset.k || '', pos: fe.selectionStart } : null;
-  const body = !S.loadedAt && !S.error ? '<div class="boot inline"><p>Carico i dati</p></div>' : view.render(ctx.params, ctx);
+  let body;
+  /* una pagina che va in errore non lascia lo schermo bianco: si vede il messaggio e il menu resta */
+  try { body = !S.loadedAt && !S.error ? '<div class="boot inline"><p>Carico i dati</p></div>' : !S.loadedAt ? '' : view.render(ctx.params, ctx); }
+  catch (e) { console.error(e); body = '<section class="card"><h2>Questa pagina non si è aperta</h2><p>I tuoi dati sono al sicuro. Tocca «Riprova»; se succede ancora, usa un’altra voce del menu.</p><div class="todo-acts"><button class="btn primary" data-act="reload">Riprova</button><a class="btn ghost" href="#/oggi">Vai a Oggi</a></div></section>'; }
   app.innerHTML = shell(body);
   document.title = (view.title || 'Gestionale') + ' · DELGROSSO';
   if (focus) { const el = app.querySelector(`[data-input="${focus.k}"]${focus.dk ? `[data-k="${focus.dk}"]` : ''}`); if (el) { el.focus(); try { el.setSelectionRange(focus.pos, focus.pos); } catch {} } }
@@ -134,19 +147,38 @@ function route() {
   if (changed) window.scrollTo(0, 0);
 }
 
-async function refresh(manual) {
-  if (S.loading) return;
-  S.loading = true; if (manual) draw();
-  await loadAll();
-  draw();
-  if (manual && !S.error) toast('Dati aggiornati');
+/* se si chiede un aggiornamento mentre ce n'è già uno (es. appena registrato un incasso) se ne fa subito un altro:
+   prima andava perso e si vedevano i dati di prima */
+let running = null, again = false;
+/* aggiornamento automatico: se non è cambiato niente la pagina non si ridisegna (niente scatti) */
+const stamp = () => { try { return JSON.stringify([S.trips, S.bookings, S.seats, S.stops, S.cash, S.sent, S.wait, S.back, S.paysToday, S.closesToday, S.fleet, S.scad, S.tripLayouts, S.error, S.partial, S.offline]); } catch { return ''; } };
+async function refresh(manual, quiet) {
+  if (running) { again = true; return running; }
+  running = (async () => {
+    const before = quiet ? stamp() : ''; let asked = false;
+    S.loading = true; if (manual) draw();
+    do { again = false; await loadAll(); asked = asked || again; } while (again && !S.offline);
+    if (!quiet || asked || S.offline || before !== stamp()) draw();
+    if (manual && !S.error && !S.partial.length) toast('Dati aggiornati');
+  })();
+  try { await running; } finally { running = null; S.loading = false; }
 }
+/* aggiornamento automatico: mai mentre si scrive, si sceglie o c'è un pannello aperto */
+const working = () => { const a = document.activeElement; return !!document.getElementById('sheet') || !!(a && a.closest && a.closest('#app input:not([data-input]), #app textarea, #app select')); };
+const auto = max => { if (document.visibilityState === 'visible' && state === 'ready' && !working() && Date.now() - (S.offline ? lastTry : S.loadedAt) > max) { lastTry = Date.now(); if (auth.me) refresh(false, true); else start(); } };
+let lastTry = 0;
 
 async function start() {
   auth.onExpired = () => { state = 'login'; loginError = 'Accesso scaduto: entra di nuovo.'; draw(); };
+  auth.onLogout = () => { dropCopy(); };
   if (!restore()) { state = 'login'; draw(); return; }
   draw();
-  try { await authorize(); } catch (e) { logout(); state = 'login'; loginError = /connessione/i.test(e.message) ? e.message : ''; draw(); return; }
+  try { await authorize(); } catch (e) {
+    if (state === 'login') return;
+    /* manca la linea: l'accesso resta valido, si apre la copia salvata e si riprova da soli */
+    if (e.net) { S.error = e.message; S.offline = true; lastTry = Date.now(); if (!S.loadedAt) await openCopy(sessionUser()); state = 'ready'; route(); return; }
+    logout(); state = 'login'; loginError = ''; draw(); return;
+  }
   state = 'ready'; route(); await refresh(false);
 }
 
@@ -161,6 +193,15 @@ document.addEventListener('submit', async e => {
 });
 /* toccando un avviso con il gestionale già aperto: si va alla prenotazione */
 if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { const u = e.data && e.data.dgGo; if (u && typeof u === 'string' && u.startsWith(location.origin)) location.href = u; });
+/* un'operazione alla volta: il doppio tocco mentre si sta registrando non la fa partire due volte, e un errore si vede sempre */
+const doing = new Set();
+async function act1(a, act, fn, e) {
+  const k = act + '|' + (a.dataset.id || '') + '|' + (a.dataset.v || '');
+  if (doing.has(k)) return;
+  try { const r = fn(a, ctx, e); if (r && typeof r.then === 'function') { doing.add(k); await r; } }
+  catch (err) { console.error(err); toast(err && err.message && err.message.length < 160 ? err.message : 'Operazione non riuscita: riprova.', true); }
+  finally { doing.delete(k); }
+}
 document.addEventListener('click', e => {
   /* link WhatsApp: si apre normalmente, la pagina registra che il messaggio è stato aperto */
   const lg = e.target.closest('a[data-log]');
@@ -168,13 +209,13 @@ document.addEventListener('click', e => {
   const a = e.target.closest('[data-act]'); if (!a) return;
   const act = a.dataset.act;
   if (act === 'closeSheet') { closeSheet(); return; }
-  if (act === 'reload') { refresh(true); return; }
+  if (act === 'reload') { if (auth.me) refresh(true); else start(); return; }
   if (act === 'cerca') { openSearch(); return; }
   if (act === 'tema') { setTema(a.dataset.v); draw(); toast('Aspetto: ' + a.textContent.trim()); return; }
   if (act === 'logout') { logout(); state = 'login'; loginError = ''; draw(); return; }
   if (act === 'toWeb') { toWeb(); return; }
   const fn = ROUTES[ctx.route].actions && ROUTES[ctx.route].actions[act];
-  if (fn) { e.preventDefault(); fn(a, ctx, e); }
+  if (fn) { e.preventDefault(); act1(a, act, fn, e); }
 });
 document.addEventListener('input', e => {
   const el = e.target.closest('[data-input]'); if (!el) return;
@@ -188,7 +229,8 @@ document.addEventListener('keydown', e => {
   if (state === 'ready' && ((e.key === '/' && !typing) || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k'))) { e.preventDefault(); openSearch(); }
 });
 window.addEventListener('hashchange', () => { if (state === 'ready') route(); });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && state === 'ready' && Date.now() - S.loadedAt > 60000) refresh(false); });
-setInterval(() => { if (document.visibilityState === 'visible' && state === 'ready' && !document.getElementById('sheet') && Date.now() - S.loadedAt > 120000) refresh(false); }, 30000);
+document.addEventListener('visibilitychange', () => auto(60000));
+window.addEventListener('online', () => { if (S.offline) auto(0); });
+setInterval(() => auto(S.offline ? 20000 : 120000), 10000);
 
 start();

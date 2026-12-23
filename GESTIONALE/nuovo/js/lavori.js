@@ -147,9 +147,9 @@ export function quotePdf(id) {
   });
 }
 export const lavoriActions = {
-  rnEdit(el) { rentalSheet(el.dataset.id || ''); }, rnOk(el, ctx) { rentalOk(el, ctx); },
-  rnPay(el) { rentalPaySheet(el.dataset.id); }, rpOk(el, ctx) { rentalPayOk(el, ctx); },
+  rnEdit(el) { rentalSheet(el.dataset.id || ''); }, rnOk(el, ctx) { return rentalOk(el, ctx); },
+  rnPay(el) { return rentalPaySheet(el.dataset.id); }, rpOk(el, ctx) { return rentalPayOk(el, ctx); },
   rpPick(el) { el.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === el)); },
-  rnRcpt(el) { rentalReceipt(el.dataset.id, el.dataset.n); },
-  qtEdit(el) { quoteFormSheet(el.dataset.id || ''); }, qtOk(el, ctx) { quoteFormOk(el, ctx); }, qtPdf(el) { quotePdf(el.dataset.id); }
+  rnRcpt(el) { return rentalReceipt(el.dataset.id, el.dataset.n); },
+  qtEdit(el) { quoteFormSheet(el.dataset.id || ''); }, qtOk(el, ctx) { return quoteFormOk(el, ctx); }, qtPdf(el) { return quotePdf(el.dataset.id); }
 };

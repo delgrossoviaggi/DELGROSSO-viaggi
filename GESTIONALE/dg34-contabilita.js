@@ -49,6 +49,11 @@
   }
   throw Error(tab+': troppi dati per il caricamento completo. Non sono stati calcolati totali parziali.');
  }
+ let annoScelto='',lastYears=[];
+ const oggiRoma=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Rome'}).format(new Date());
+ const anno=()=>annoScelto||oggiRoma().slice(0,4);
+ const yearsOf=t=>{const now=oggiRoma(),ys=new Set([now.slice(0,4)]);t.trips.forEach(x=>ys.add(String(x.data_partenza||'').slice(0,4)));if(now.slice(5,7)==='12')ys.add(String(+now.slice(0,4)+1));return [...ys].filter(y=>/^20\d\d$/.test(y)).sort()};
+ document.addEventListener('change',e=>{if(e.target?.id!=='dg34-anno')return;annoScelto=e.target.value;activeTrip='';snapshot=null;expires=0;renderRoute(state.page,{force:true})});
  async function load(force=false){
   const user=guardLogin();
   if(snapshot&&snapshot.user!==user){snapshot=null;expires=0;loading=null}
@@ -65,6 +70,14 @@
     if(guardLogin()!==user)throw Error('Operatore cambiato durante il caricamento. Ripetere la sincronizzazione.');
     const failures=REQUIRED.filter(k=>data.errors[k]);
     if(failures.length)throw Error('Archivi contabili non leggibili ('+failures.map(k=>R[k][0]+': '+data.errors[k]).join(' | ')+'). Nessun totale parziale è stato visualizzato.');
+    /* un anno alla volta: gli incassi contano per data della gita, consegne e noleggi per il loro giorno */
+    data.years=yearsOf(data.tables);
+    const tripYear=new Map(data.tables.trips.map(t=>[t.id,String(t.data_partenza||'').slice(0,4)]));
+    const payYear=p=>tripYear.get(p.viaggio_id)||String(p.data_pagamento||p.created_at||'').slice(0,4);
+    data.tables.payments=data.tables.payments.filter(p=>payYear(p)===anno());
+    data.tables.transfers=data.tables.transfers.filter(t=>String(t.data_trasferimento||'').slice(0,4)===anno());
+    if(data.tables.rentalPayments)data.tables.rentalPayments=data.tables.rentalPayments.filter(p=>String(p.data_pagamento||p.created_at||'').slice(0,4)===anno());
+    lastYears=data.years;
     const Model=window.DG2OperatorLedger;
     if(!Model?.build)throw Error('Modulo contabile mancante: controlla suite/operator-ledger.js nello ZIP.');
     data.model=Model.build({trips:data.tables.trips,bookings:data.tables.bookings,payments:data.tables.payments,operators:data.tables.operators,transfers:data.tables.transfers});
@@ -111,7 +124,7 @@
  const problems=data=>Object.entries(data.errors).map(([k,x])=>R[k][0]+': '+x);
  function routeMenu(){
   const list=[['dg34-cassa','Cassa generale'],['dg34-nicola','Contabilità Nicola'],['dg34-raffaele','Contabilità Raffaele'],['dg34-economia','Economia e noleggi'],['dg34-moduli','Tutte le sezioni V2'],['dg34-diagnostica','Verifica Supabase']];
-  return `<div class="dg34-tabs">${list.map(([p,s])=>`<button type="button" data-dg34="route" data-route="${p}" class="${state?.page===p?'active':''}">${safe(s)}</button>`).join('')}</div>`;
+  return `<div class="dg34-filters"><label>Anno (il 1° gennaio si riparte da zero)<select id="dg34-anno">${(lastYears.length?lastYears:[anno()]).map(y=>`<option ${y===anno()?'selected':''}>${y}</option>`).join('')}</select></label></div><div class="dg34-tabs">${list.map(([p,s])=>`<button type="button" data-dg34="route" data-route="${p}" class="${state?.page===p?'active':''}">${safe(s)}</button>`).join('')}</div>`;
  }
  function totalsTable(data){const profiles=data.model.profiles,rental=data.rentals;
   const labels=[['nicola','Nicola'],['raffaele','Raffaele'],['nonAttribuiti','Da attribuire']];

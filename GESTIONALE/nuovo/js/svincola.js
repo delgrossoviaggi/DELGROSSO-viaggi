@@ -69,5 +69,5 @@ export const svincolaActions = {
   svincola() { X.off = new Set(); pick(); },
   svOk() { if (chosen().length) confirm(); },
   svBack() { pick(); },
-  svGo(el, ctx) { run(el, ctx); }
+  svGo(el, ctx) { return run(el, ctx); }
 };

@@ -31,10 +31,10 @@ export async function loadConti(t, ctx, force = false) {
     ]);
     const pids = (pays || []).map(p => p.id);
     const [comp, liq] = await Promise.all([
-      get('dg_compensi_nicola', { select: 'id,data_compenso,viaggio_id,descrizione,importo_compenso', viaggio_id: 'in.(' + ids.join(',') + ')' }).catch(() => []),
-      get('dg_compensi_nicola_liquidazioni', { select: 'compenso_id,importo' }).catch(() => [])
+      get('dg_compensi_nicola', { select: 'id,data_compenso,viaggio_id,descrizione,importo_compenso', viaggio_id: 'in.(' + ids.join(',') + ')' }),
+      get('dg_compensi_nicola_liquidazioni', { select: 'compenso_id,importo' })
     ]);
-    const qt = pids.length ? await get('dg_quote_transfers_v61', { select: 'pagamento_id,da_operatore_user_id,a_operatore_user_id,importo,created_at', tipo_origine: 'eq.viaggio', pagamento_id: 'in.(' + pids.join(',') + ')', limit: '3000' }).catch(() => []) : [];
+    const qt = pids.length ? await get('dg_quote_transfers_v61', { select: 'pagamento_id,da_operatore_user_id,a_operatore_user_id,importo,created_at', tipo_origine: 'eq.viaggio', pagamento_id: 'in.(' + pids.join(',') + ')', limit: '3000' }) : [];
     C[root] = { eco: eco || [], pays: pays || [], qt: qt || [], comp: (comp || []).map(x => ({ ...x, got: r2((liq || []).filter(l => l.compenso_id === x.id).reduce((a, l) => a + num(l.importo), 0)) })), loading: false, error: '' };
   } catch (e) { C[root] = { loading: false, error: e.message }; }
   if (ctx) ctx.render();

@@ -6,7 +6,7 @@ import { auth, rpc } from '../api.js';
 import { esc, eur, num, r2, today, dateLong, dateShort, clock, titleCase, plural, cap } from '../util.js';
 import { ic, empty, sheet, closeSheet, toast } from '../ui.js';
 import { openReceipt } from '../pdf.js';
-import { ACC, loadAcc, isAdmin, transferSheet, transferOk, spesaGenSheet, sgPick, spesaGenOk, entrataSheet, enPick, entrataOk, quoteTab, compTab, compNewSheet, compOk, compLinkSheet, compLinkOk, compPaySheet, compPayOk, annoTab, Y, other, excelAnno } from '../conti.js';
+import { ACC, loadAcc, isAdmin, transferSheet, transferOk, spesaGenSheet, sgPick, spesaGenOk, entrataSheet, enPick, entrataOk, quoteTab, compTab, compNewSheet, compOk, compLinkSheet, compLinkOk, compPaySheet, compPayOk, annoTab, Y, pickYear, other, excelAnno } from '../conti.js';
 import { sharedActions } from '../prenota.js';
 
 const V = { counted: '', note: '', busy: false, tab: 'oggi', who: null, oc: null, ocLoading: false, ocErr: '' };
@@ -127,13 +127,14 @@ export const actions = {
   transferFrom() { const vo = viewOp(); if (vo) transferSheet(vo.user_id); },
   spesaFor() { const vo = viewOp(); if (vo) spesaGenSheet(vo.user_id); },
   entrataFor() { const vo = viewOp(); if (vo) entrataSheet(vo.user_id); },
-  transfer() { transferSheet(); }, trOk(el, ctx) { V.oc = null; transferOk(el, ctx); },
-  entrata() { entrataSheet(); }, enCat(el) { enPick(el, 'cat'); }, enMet(el) { enPick(el, 'met'); }, enOk(el, ctx) { V.oc = null; entrataOk(el, ctx); },
-  spesaGen() { spesaGenSheet(); }, sgCat(el) { sgPick(el, 'cat'); }, sgMet(el) { sgPick(el, 'met'); }, sgOk(el, ctx) { V.oc = null; spesaGenOk(el, ctx); },
-  compNew() { compNewSheet(); }, compOk(el, ctx) { compOk(el, ctx); }, compLink(el) { compLinkSheet(el.dataset.id); }, compLinkOk(el, ctx) { compLinkOk(el, ctx); }, compPay(el) { compPaySheet(el.dataset.id); }, compPayOk(el, ctx) { compPayOk(el, ctx); },
+  transfer() { transferSheet(); }, trOk(el, ctx) { V.oc = null; return transferOk(el, ctx); },
+  entrata() { entrataSheet(); }, enCat(el) { return enPick(el, 'cat'); }, enMet(el) { return enPick(el, 'met'); }, enOk(el, ctx) { V.oc = null; return entrataOk(el, ctx); },
+  spesaGen() { spesaGenSheet(); }, sgCat(el) { return sgPick(el, 'cat'); }, sgMet(el) { return sgPick(el, 'met'); }, sgOk(el, ctx) { V.oc = null; return spesaGenOk(el, ctx); },
+  compNew() { compNewSheet(); }, compOk(el, ctx) { return compOk(el, ctx); }, compLink(el) { return compLinkSheet(el.dataset.id); }, compLinkOk(el, ctx) { return compLinkOk(el, ctx); }, compPay(el) { return compPaySheet(el.dataset.id); }, compPayOk(el, ctx) { return compPayOk(el, ctx); },
+  qAnno(el, ctx) { pickYear(el.dataset.v); ctx.render(); },
   annoY(el, ctx) { Y.year = el.dataset.v; ctx.render(); }, annoM(el, ctx) { Y.mode = el.dataset.v; ctx.render(); },
-  ricevuta(el) { openReceipt(el.dataset.id); },
-  excel(el) { excelAnno(el); },
+  ricevuta(el) { return openReceipt(el.dataset.id); },
+  excel(el) { return excelAnno(el); },
   chiudi() {
     if (V.counted === '' || !(num(V.counted) >= 0)) return toast('Scrivi quanti contanti hai contato.', true);
     const counted = r2(num(V.counted)), theo = cashNow(), d = theo == null ? 0 : r2(counted - theo);

@@ -81,7 +81,7 @@ export const actions = {
   mzTab(el, ctx) { V.tab = el.dataset.v; ctx.render(); },
   mzReload(el, ctx) { D.error = ''; load(ctx, true); },
   anChiuse(el, ctx) { V.chiuse = el.dataset.v === '1'; ctx.render(); },
-  anNew() { anSheet(''); }, anEdit(el) { anSheet(el.dataset.id); },
+  anNew() { anSheet(''); }, anEdit(el) { return anSheet(el.dataset.id); },
   anPrio(el) { A.prio = el.dataset.v; pick('anPrio', A.prio); },
   anStato(el) { A.stato = el.dataset.v; pick('anStato', A.stato); },
   async anOk(el, ctx) {
@@ -100,7 +100,7 @@ export const actions = {
     try { await patch('anomalie_gestionale', { id: 'eq.' + el.dataset.id }, { stato: 'Risolta', data_risoluzione: today(), updated_at: new Date().toISOString() }); toast('Segnato come risolto'); await load(ctx, true); }
     catch (e) { el.disabled = false; toast(e.message, true); }
   },
-  ckNew(el) { ckSheet('', el.dataset.bus || '', el.dataset.t || ''); }, ckEdit(el) { ckSheet(el.dataset.id); },
+  ckNew(el) { ckSheet('', el.dataset.bus || '', el.dataset.t || ''); }, ckEdit(el) { return ckSheet(el.dataset.id); },
   ckTog(el) { const k = el.dataset.k; C.vals[k] = !C.vals[k]; el.classList.toggle('on', C.vals[k]); el.setAttribute('aria-pressed', C.vals[k]); },
   ckAll() { for (const [k] of CHECK) C.vals[k] = true; document.querySelectorAll('#sheet .ck-item').forEach(b => { b.classList.add('on'); b.setAttribute('aria-pressed', 'true'); }); },
   async ckOk(el, ctx) {

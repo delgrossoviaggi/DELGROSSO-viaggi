@@ -1,13 +1,22 @@
 /* Dati del gestionale in memoria e regole di calcolo (posti, incassi, gruppi di bus).
    Le regole sono le stesse del gestionale attuale: qui sono solo scritte in un posto solo. */
-import { get, rpc, auth } from './api.js';
+import { get, getAll, rpc, auth } from './api.js';
+import { putCopy, getCopy } from './copia.js';
 import { num, r2, today, addDays, titleCase, daysBetween, dayOf } from './util.js';
 
 export const S = {
   trips: [], bookings: [], seats: [], stops: [], tripLayouts: [], busLayouts: [], extLayouts: [],
   fleet: [], closures: [], cash: null, sent: [], wait: [], back: [], backReady: false, paysToday: [], closesToday: [], scad: [],
-  loadedAt: 0, loading: false, error: ''
+  loadedAt: 0, loading: false, error: '', partial: [], offline: false, savedAt: 0
 };
+/* copia sul dispositivo dell'ultimo caricamento riuscito: se manca la linea si apre quella, in sola lettura */
+const COPY_KEYS = ['trips', 'bookings', 'seats', 'stops', 'tripLayouts', 'busLayouts', 'extLayouts', 'fleet', 'closures', 'sent', 'wait', 'back', 'backReady', 'paysToday', 'closesToday', 'scad'];
+function saveCopy() { if (auth.me) putCopy(auth.me.user_id, Object.fromEntries(COPY_KEYS.map(k => [k, S[k]]))); }
+export async function openCopy(userId) {
+  const c = await getCopy(userId); if (!c) return false;
+  for (const k of COPY_KEYS) if (c.data[k] !== undefined) S[k] = c.data[k];
+  S.cash = null; S.savedAt = c.at; S.loadedAt = c.at; return true;
+}
 
 /* gite archiviate aperte a mano (dall'elenco «Archiviate» o da un collegamento): restano caricate finché la pagina è aperta */
 export const ARCH = new Set();
@@ -25,44 +34,48 @@ const TRIP_COLS = 'id,id_viaggio,titolo,destinazione,luogo_partenza,descrizione,
 const BOOK_COLS = 'id,viaggio_id,cliente,cliente_nome,telefono,email,posti,totale,pagato,acconto,stato,posti_selezionati,fermata_partenza,giorni_acconto,created_at,note,checkin_effettuato,checked_in_at,checkin_stato,checkin_operatore,riserva_aziendale';
 
 export async function loadAll() {
-  S.loading = true; S.error = '';
+  S.loading = true; S.error = ''; S.partial = [];
+  /* un pezzo che non arriva non svuota la pagina: resta l'ultimo dato buono e lo si dice in alto */
+  const opt = (label, p, old) => p.catch(() => { S.partial.push(label); return old; });
   try {
     const from = addDays(today(), -10);
     const trips = await get('viaggi', { select: TRIP_COLS, data_partenza: 'gte.' + from, archiviato_at: 'is.null', order: 'data_partenza.asc,titolo.asc', limit: '300' });
     const keep = [...ARCH].filter(id => !(trips || []).some(t => t.id === id));
     const extra = keep.length ? await get('viaggi', { select: TRIP_COLS, id: 'in.(' + keep.join(',') + ')' }).catch(() => []) : [];
-    S.trips = [...(trips || []).filter(t => !/annullat/i.test(String(t.stato || ''))), ...(extra || [])]
+    const list = [...(trips || []).filter(t => !/annullat/i.test(String(t.stato || ''))), ...(extra || [])]
       .sort((a, b) => String(a.data_partenza).localeCompare(String(b.data_partenza)) || num(a.bis_numero) - num(b.bis_numero) || String(a.titolo).localeCompare(String(b.titolo)));
-    const ids = S.trips.map(t => t.id), inList = 'in.(' + ids.join(',') + ')', none = Promise.resolve([]);
+    const ids = list.map(t => t.id), inList = 'in.(' + ids.join(',') + ')', none = Promise.resolve([]);
     const [bookings, seats, stops, tl, bl, ext, fleet, closures, cash, sent, wait, back, pays, closes, docs, mans] = await Promise.all([
-      ids.length ? get('prenotazioni', { select: BOOK_COLS, viaggio_id: inList, limit: '4000' }) : none,
-      ids.length ? get('prenotazione_posti', { select: 'viaggio_id,prenotazione_id,posto', viaggio_id: inList, limit: '8000' }) : none,
+      ids.length ? getAll('prenotazioni', { select: BOOK_COLS, viaggio_id: inList }) : none,
+      ids.length ? getAll('prenotazione_posti', { select: 'viaggio_id,prenotazione_id,posto', viaggio_id: inList }) : none,
       ids.length ? get('viaggi_fermate', { select: 'viaggio_id,nome,orario,punto_incontro,ordine,attiva,sul_sito,prezzo', viaggio_id: inList })
         .catch(() => get('viaggi_fermate', { select: 'viaggio_id,nome,orario,punto_incontro,ordine,attiva,sul_sito', viaggio_id: inList }))
-        .catch(() => get('viaggi_fermate', { select: 'viaggio_id,nome,orario,punto_incontro,ordine,attiva', viaggio_id: inList })).catch(() => []) : none,
-      ids.length ? get('dg28_trip_layouts', { select: 'viaggio_id,autobus_id,layout_id,configurazione', viaggio_id: inList }).catch(() => []) : none,
-      get('dg28_bus_layouts', { select: 'autobus_id,configurazione' }).catch(() => []),
-      ids.length ? get('dg3_autobus_esterni_viaggio', { select: 'viaggio_id,posti_totali,configurazione', viaggio_id: inList, attivo: 'eq.true' }).catch(() => []) : none,
-      get('flotta', { select: 'id,titolo,marca,modello,posti,targa,attivo,foto_gallery', order: 'titolo.asc' }).catch(() => []),
-      ids.length ? get('dg_viaggi_chiusure', { select: 'viaggio_id,chiusa_at', viaggio_id: inList, stato_chiusura: 'eq.CHIUSA' }).catch(() => []) : none,
-      rpc('dg_cash_preview_v2', { p_date: today() }).catch(() => null),
-      ids.length ? get('dg_whatsapp_invii', { select: 'tipo,viaggio_id,prenotazione_id,inviato_il,inviato_da', viaggio_id: inList, tipo: 'in.(promemoria,arrivo,sollecito,gita)', order: 'inviato_il.desc', limit: '5000' }).catch(() => []) : none,
-      ids.length ? get('lista_attesa', { select: 'id,viaggio_id,nome,cognome,telefono,fermata_partenza,posti,stato,priorita,note,contattato_at,created_at', viaggio_id: inList, stato: 'eq.In attesa', order: 'priorita.desc,created_at.asc' }).catch(() => []) : none,
+        .catch(() => get('viaggi_fermate', { select: 'viaggio_id,nome,orario,punto_incontro,ordine,attiva', viaggio_id: inList })).catch(() => { S.partial.push('fermate'); return S.stops; }) : none,
+      ids.length ? opt('piantine', get('dg28_trip_layouts', { select: 'viaggio_id,autobus_id,layout_id,configurazione', viaggio_id: inList }), S.tripLayouts) : none,
+      opt('piantine', get('dg28_bus_layouts', { select: 'autobus_id,configurazione' }), S.busLayouts),
+      ids.length ? opt('bus esterni', get('dg3_autobus_esterni_viaggio', { select: 'viaggio_id,posti_totali,configurazione', viaggio_id: inList, attivo: 'eq.true' }), S.extLayouts) : none,
+      opt('bus', get('flotta', { select: 'id,titolo,marca,modello,posti,targa,attivo,foto_gallery', order: 'titolo.asc' }), S.fleet),
+      ids.length ? opt('chiusure', get('dg_viaggi_chiusure', { select: 'viaggio_id,chiusa_at', viaggio_id: inList, stato_chiusura: 'eq.CHIUSA' }), S.closures) : none,
+      opt('cassa', rpc('dg_cash_preview_v2', { p_date: today() }), null),
+      ids.length ? opt('messaggi inviati', get('dg_whatsapp_invii', { select: 'tipo,viaggio_id,prenotazione_id,inviato_il,inviato_da', viaggio_id: inList, tipo: 'in.(promemoria,arrivo,sollecito,gita)', order: 'inviato_il.desc', limit: '5000' }), S.sent) : none,
+      ids.length ? opt('lista d’attesa', get('lista_attesa', { select: 'id,viaggio_id,nome,cognome,telefono,fermata_partenza,posti,stato,priorita,note,contattato_at,created_at', viaggio_id: inList, stato: 'eq.In attesa', order: 'priorita.desc,created_at.asc' }), S.wait) : none,
       ids.length ? get('dg_rientro_appello', { select: 'prenotazione_id,viaggio_id,risalito_at,operatore', viaggio_id: inList }).catch(() => null) : none,
-      get('pagamenti', { select: 'id,prenotazione_id,viaggio_id,cliente,importo,tipo,stato,metodo,metodo_pagamento,receipt_number,receipt_professional_path,created_at,data_pagamento,incassato_da,incassato_da_user_id', created_at: 'gte.' + addDays(today(), -1) + 'T00:00:00Z', order: 'created_at.desc', limit: '500' }).catch(() => []),
-      get('cassa_chiusure', { select: 'data_chiusura,operatore_user_id,operatore,saldo_teorico,contanti_contati,differenza,note,created_at', data_chiusura: 'eq.' + today() }).catch(() => []),
-      get('documenti_gestionali', { select: 'id,categoria,titolo,flotta_id,scadenza,note,storage_path', flotta_id: 'not.is.null', scadenza: 'not.is.null', order: 'scadenza.asc', limit: '1000' }).catch(() => []),
-      get('manutenzioni_flotta', { select: 'id,tipo,descrizione,flotta_id,prossima_data', prossima_data: 'not.is.null', order: 'prossima_data.asc', limit: '1000' }).catch(() => [])
+      opt('incassi di oggi', get('pagamenti', { select: 'id,prenotazione_id,viaggio_id,cliente,importo,tipo,stato,metodo,metodo_pagamento,receipt_number,receipt_professional_path,created_at,data_pagamento,incassato_da,incassato_da_user_id', created_at: 'gte.' + addDays(today(), -1) + 'T00:00:00Z', order: 'created_at.desc', limit: '500' }), null),
+      opt('chiusure di cassa', get('cassa_chiusure', { select: 'data_chiusura,operatore_user_id,operatore,saldo_teorico,contanti_contati,differenza,note,created_at', data_chiusura: 'eq.' + today() }), S.closesToday),
+      opt('scadenze', get('documenti_gestionali', { select: 'id,categoria,titolo,flotta_id,scadenza,note,storage_path', flotta_id: 'not.is.null', scadenza: 'not.is.null', order: 'scadenza.asc', limit: '1000' }), null),
+      opt('scadenze', get('manutenzioni_flotta', { select: 'id,tipo,descrizione,flotta_id,prossima_data', prossima_data: 'not.is.null', order: 'prossima_data.asc', limit: '1000' }), null)
     ]);
     Object.assign(S, {
-      bookings: bookings || [], seats: seats || [], stops: stops || [], tripLayouts: tl || [], busLayouts: bl || [],
+      trips: list, bookings: bookings || [], seats: seats || [], stops: stops || [], tripLayouts: tl || [], busLayouts: bl || [],
       extLayouts: ext || [], fleet: (fleet || []).filter(f => f.attivo !== false), closures: closures || [], cash, sent: sent || [],
       wait: wait || [], back: back || [], backReady: back !== null,
-      paysToday: (pays || []).filter(p => dayOf(p.created_at) === today() && !/annullat|bozza/i.test(String(p.stato || ''))), closesToday: closes || [],
-      scad: [...(docs || []).map(d => ({ id: d.id, kind: 'doc', tipo: d.categoria || 'Scadenza', flotta_id: d.flotta_id, data: d.scadenza, note: d.note || '', foto: d.storage_path || '' })), ...(mans || []).map(m => ({ id: m.id, kind: 'man', tipo: m.tipo || 'Manutenzione', flotta_id: m.flotta_id, data: m.prossima_data, note: m.descrizione || '' }))].sort((a, b) => String(a.data).localeCompare(String(b.data))),
-      loadedAt: Date.now()
+      paysToday: pays === null ? S.paysToday.filter(p => dayOf(p.created_at) === today()) : pays.filter(p => dayOf(p.created_at) === today() && !/annullat|bozza/i.test(String(p.stato || ''))), closesToday: closes || [],
+      scad: docs === null || mans === null ? S.scad : [...(docs || []).map(d => ({ id: d.id, kind: 'doc', tipo: d.categoria || 'Scadenza', flotta_id: d.flotta_id, data: d.scadenza, note: d.note || '', foto: d.storage_path || '' })), ...(mans || []).map(m => ({ id: m.id, kind: 'man', tipo: m.tipo || 'Manutenzione', flotta_id: m.flotta_id, data: m.prossima_data, note: m.descrizione || '' }))].sort((a, b) => String(a.data).localeCompare(String(b.data))),
+      loadedAt: Date.now(), offline: false, savedAt: 0
     });
-  } catch (e) { S.error = e.message; }
+    S.partial = [...new Set(S.partial)];
+    saveCopy();
+  } catch (e) { S.error = e.message; S.offline = !!e.net; }
   S.loading = false;
 }
 

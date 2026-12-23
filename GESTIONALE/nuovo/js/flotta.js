@@ -62,7 +62,7 @@ export function maintSheet(bus = '') {
 }
 export const fleetActions = {
   fbNew() { busSheet(''); },
-  fbEdit(el) { busSheet(el.dataset.id); },
+  fbEdit(el) { return busSheet(el.dataset.id); },
   fuNew(el) { fuelSheet(el.dataset.id || ''); },
   maNew(el) { maintSheet(el.dataset.id || ''); },
   async fbSave(el, ctx) {

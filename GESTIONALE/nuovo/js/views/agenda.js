@@ -111,8 +111,8 @@ export const actions = {
   agReload(el, ctx) { load(ctx, true); },
   agNew(el) { newSheet(el.dataset.v); },
   agPrio(el) { D.prio = el.dataset.v; document.querySelectorAll('#sheet [data-act=agPrio]').forEach(b => { const on = b === el; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); },
-  agOk(el, ctx) { setDone(el, ctx, true); },
-  agRe(el, ctx) { setDone(el, ctx, false); },
+  agOk(el, ctx) { return setDone(el, ctx, true); },
+  agRe(el, ctx) { return setDone(el, ctx, false); },
   async agSave(el, ctx) {
     const v = id => ((document.getElementById(id) || {}).value || '').trim();
     const tit = v('agTit'), data = v('agData');

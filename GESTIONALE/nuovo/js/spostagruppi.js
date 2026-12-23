@@ -171,9 +171,9 @@ export function pkOpenPage(tripId) {
   if (PK.trip !== t.id || PK.from !== 'page') { PK.trip = t.id; PK.from = 'page'; pkPick(null); }
 }
 export const pkActions = {
-  pk(el) { pkToggle(el); },
-  pkSwap(el) { pkSwap(el); },
-  pkGroup(el) { pkGroup(el); },
+  pk(el) { return pkToggle(el); },
+  pkSwap(el) { return pkSwap(el); },
+  pkGroup(el) { return pkGroup(el); },
   pkBack() { pkPick(null); pkDraw(); },
-  pkSave(el, ctx) { pkSave(el, ctx); }
+  pkSave(el, ctx) { return pkSave(el, ctx); }
 };

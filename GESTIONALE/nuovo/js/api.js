@@ -9,7 +9,7 @@ const STORE = 'dg-nuovo-session';
 
 let session = null;
 let refreshing = null;
-export const auth = { me: null, operators: [], all: [], onExpired: () => {} };
+export const auth = { me: null, operators: [], all: [], onExpired: () => {}, onLogout: () => {} };
 
 function save(s) {
   session = { ...s, expires_at: s.expires_at || Math.floor(Date.now() / 1000) + num(s.expires_in || 3600) };
@@ -34,7 +34,9 @@ export async function toWeb(target = '') {
 export function logout() {
   session = null; auth.me = null;
   try { localStorage.removeItem(STORE); } catch {}
+  auth.onLogout();
 }
+export const sessionUser = () => (session && session.user && session.user.id) || '';
 export function restore() {
   try { session = JSON.parse(localStorage.getItem(STORE) || 'null'); } catch { session = null; }
   return !!(session && session.refresh_token);
@@ -65,30 +67,55 @@ export function friendly(m) {
   return s.slice(0, 240);
 }
 
+/* Linea ballerina o server che si riavvia: le LETTURE si riprovano da sole (3 volte in tutto).
+   Le scritture (incassi, prenotazioni, consegne) non si ripetono mai da sole: si rischierebbe di registrarle due volte. */
+const wait = ms => new Promise(ok => setTimeout(ok, ms));
+const fail = (msg, extra) => Object.assign(new Error(msg), extra);
 async function raw(path, opt = {}, withAuth = true) {
+  const read = !opt.method || opt.method === 'GET' || opt.retry === true;
+  for (let n = 0; ; n++) {
+    try { return await once(path, opt, withAuth); }
+    catch (e) { if (!read || !e.net || e.stop || n >= 2) throw e; await wait(n ? 1800 : 600); }
+  }
+}
+async function once(path, opt, withAuth) {
   const headers = { apikey: KEY, Accept: 'application/json', ...(opt.headers || {}) };
   if (withAuth) { await ensureToken(); headers.Authorization = 'Bearer ' + session.access_token; }
+  if (isWrite(opt) && navigator.onLine === false) throw fail('Sei senza linea: non è stato registrato niente. Riprova quando torna.', { net: true });
   const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), opt.timeout || 20000);
   let res;
-  try { res = await fetch(API + path, { ...opt, headers, signal: ctl.signal, cache: 'no-store' }); }
-  catch (e) { throw new Error(e.name === 'AbortError' ? 'Connessione lenta: riprova tra poco.' : 'Nessuna connessione internet.'); }
-  finally { clearTimeout(tm); }
-  const text = await res.text();
+  try { res = await fetch(API + path, { method: opt.method, body: opt.body, headers, signal: ctl.signal, cache: 'no-store' }); }
+  catch (e) { clearTimeout(tm); throw netError(e, opt); }
+  let text = '';
+  try { text = await res.text(); } catch (e) { throw netError(e, opt); } finally { clearTimeout(tm); }
   let data = null;
   if (text) { try { data = JSON.parse(text); } catch { data = text; } }
   if (!res.ok) {
-    if (res.status === 401 && withAuth) { logout(); auth.onExpired(); throw new Error('Accesso scaduto: entra di nuovo.'); }
+    if (res.status === 429) throw fail('Troppe richieste insieme: aspetta un minuto e riprova.', { net: true, stop: true });
+    /* se il server ha risposto con un motivo, vale quello (l'operazione non è stata fatta); altrimenti non si sa */
+    const told = data && typeof data === 'object' && (data.message || data.error);
+    if (res.status >= 500 && !(told && isWrite(opt))) throw fail(isWrite(opt) ? UNSURE : 'Il server non risponde: riprova tra poco.', { net: true });
+    if (res.status === 401 && withAuth) { logout(); auth.onExpired(); throw fail('Accesso scaduto: entra di nuovo.', { auth: true }); }
     throw new Error(friendly(data && (data.message || data.error_description || data.msg || data.error) || ('Errore ' + res.status)));
   }
   return data;
 }
 
+/* una scrittura interrotta a metà può essere arrivata lo stesso: prima di ripeterla si controlla */
+const UNSURE = 'Non so se è stato registrato: aggiorna e controlla prima di ripetere.';
+const isWrite = opt => !!opt.method && opt.method !== 'GET' && opt.retry !== true;
+const netError = (e, opt) => fail(isWrite(opt) ? UNSURE : e.name === 'AbortError' ? 'Connessione lenta: riprova tra poco.' : 'Nessuna connessione internet.', { net: true });
+
 async function ensureToken(margin = 90) {
   if (!session || !session.refresh_token) throw new Error('Accesso richiesto.');
   if (num(session.expires_at) * 1000 > Date.now() + margin * 1000) return;
+  /* un'altra finestra può averlo già rinnovato: si prende quello, invece di chiedere di entrare di nuovo */
+  try { const o = JSON.parse(localStorage.getItem(STORE) || 'null'); if (o && o.user && session.user && o.user.id === session.user.id && num(o.expires_at) > num(session.expires_at)) { session = o; if (num(session.expires_at) * 1000 > Date.now() + margin * 1000) return; } } catch {}
   if (refreshing) return refreshing;
   refreshing = (async () => {
-    const next = await raw('/auth/v1/token?grant_type=refresh_token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: session.refresh_token }) }, false);
+    let next;
+    try { next = await raw('/auth/v1/token?grant_type=refresh_token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: session.refresh_token }), retry: true }, false); }
+    catch (e) { if (!e.net) { logout(); auth.onExpired(); throw fail('Accesso scaduto: entra di nuovo.', { auth: true }); } throw e; }
     if (!next || !next.access_token || (session.user && next.user && next.user.id !== session.user.id)) throw new Error('Sessione non valida.');
     save(next);
   })();
@@ -118,10 +145,13 @@ export async function signed(bucket, path, sec = 600) {
 export const upload = (bucket, path, file) => raw('/storage/v1/object/' + bucket + '/' + path.split('/').map(encodeURIComponent).join('/'), { method: 'POST', headers: { 'Content-Type': file.type || 'application/octet-stream', 'x-upsert': 'false' }, body: file, timeout: 90000 });
 /* funzioni del server (PDF con il logo ufficiale) */
 export const fn = (name, body) => raw('/functions/v1/' + name, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}), timeout: 45000 });
-export const rpc = (name, args) => raw('/rest/v1/rpc/' + name, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(args || {}) });
+export const rpc = (name, args) => raw('/rest/v1/rpc/' + name, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(args || {}), retry: READ_RPC.has(name) });
+
+/* funzioni del database che leggono soltanto: si possono riprovare senza rischi */
+const READ_RPC = new Set(['is_gestionale_admin', 'dg_cash_preview_v2', 'dg_cash_preview_for']);
 
 export async function login(username, password) {
-  const data = await raw('/functions/v1/dg2-operator-login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }) }, false);
+  const data = await raw('/functions/v1/dg2-operator-login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }), retry: true }, false);
   if (!data || !data.access_token) throw new Error('Nome o password non corretti.');
   save(data);
   try { await authorize(); } catch (e) { logout(); throw e; }
@@ -130,8 +160,9 @@ export async function login(username, password) {
 export async function authorize() {
   const ok = await rpc('is_gestionale_admin', {});
   if (ok !== true) throw new Error('Questo account non è un operatore del gestionale.');
+  const uidNow = session.user && session.user.id;
   const rows = await get('operatori_gestionale', { select: 'user_id,username,nome,attivo,ruolo' });
-  const uid = session.user && session.user.id;
+  const uid = uidNow;
   auth.me = (rows || []).find(o => o.user_id === uid && o.attivo === true) || null;
   if (!auth.me) throw new Error('Operatore non attivo.');
   auth.all = rows || [];

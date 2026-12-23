@@ -180,14 +180,14 @@ async function cancelOk(el, ctx) {
 }
 
 export const manageActions = {
-  bkEdit(el) { editSheet(el.dataset.id); }, bkEditOk(el, ctx) { editOk(el, ctx); },
-  bkMove(el) { moveSheet(el.dataset.id); }, bkMoveOk(el, ctx) { moveOk(el, ctx); },
-  bkAbsent(el) { absentSheet(el.dataset.id); },
+  bkEdit(el) { return editSheet(el.dataset.id); }, bkEditOk(el, ctx) { return editOk(el, ctx); },
+  bkMove(el) { return moveSheet(el.dataset.id); }, bkMoveOk(el, ctx) { return moveOk(el, ctx); },
+  bkAbsent(el) { return absentSheet(el.dataset.id); },
   abStep(el) { A.pres += Number(el.dataset.v); A.edited = false; A.free = new Set(); absentSheet(el.dataset.id, true); },
   abSeat(el) { const v = el.dataset.v; A.free.has(v) ? A.free.delete(v) : A.free.add(v); const on = A.free.has(v); el.classList.toggle('on', on); el.setAttribute('aria-pressed', on); },
-  abOk(el, ctx) { absentOk(el, ctx); },
-  bkRefund(el) { refundSheet(el.dataset.id); },
+  abOk(el, ctx) { return absentOk(el, ctx); },
+  bkRefund(el) { return refundSheet(el.dataset.id); },
   rfMet(el) { document.querySelectorAll('#sheet [data-act=rfMet]').forEach(b => { const on = b === el; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); },
-  rfOk(el, ctx) { refundOk(el, ctx); },
-  bkCancel(el) { cancelSheet(el.dataset.id); }, bkCancelOk(el, ctx) { cancelOk(el, ctx); }
+  rfOk(el, ctx) { return refundOk(el, ctx); },
+  bkCancel(el) { return cancelSheet(el.dataset.id); }, bkCancelOk(el, ctx) { return cancelOk(el, ctx); }
 };

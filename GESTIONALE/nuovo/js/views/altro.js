@@ -97,6 +97,6 @@ export const actions = {
   scadNew(el) { D.tipo = 'Assicurazione'; scadSheet(el.dataset.id); },
   scadEdit(el) { const x = S.scad.find(s => s.id === el.dataset.id); if (x) scadSheet(x.flotta_id, x.id); },
   scadTipo(el) { D.tipo = el.dataset.v; document.querySelectorAll('#sheet [data-act=scadTipo]').forEach(b => { const on = b === el; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); },
-  scadSave(el, ctx) { scadSave(el, ctx); }
+  scadSave(el, ctx) { return scadSave(el, ctx); }
 };
 export const inputs = { ...calcInputs };

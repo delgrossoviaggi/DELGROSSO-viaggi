@@ -58,18 +58,35 @@ function dgPublicTripIsCurrent(trip,today=dgTodayRome()){
   if(/annullat|rinviat/i.test(String(trip.stato||'')))return false;
   return true;
 }
+/* Ultimo elenco visto dal vivo su questo dispositivo (solo dati pubblici delle gite): se il collegamento manca
+   si usa il più recente tra questo e il catalogo di emergenza pubblicato con il sito. */
+const DG_LAST_LIVE='dg-ultime-partenze';
+function dgSaveLive(trips){try{localStorage.setItem(DG_LAST_LIVE,JSON.stringify({snapshot_date:dgTodayRome(),trips}))}catch{}}
+function dgLastLive(){try{const c=JSON.parse(localStorage.getItem(DG_LAST_LIVE)||'null');return c&&Array.isArray(c.trips)&&c.trips.length&&/^\d{4}-\d{2}-\d{2}$/.test(c.snapshot_date)?c:null}catch{return null}}
+/* un errore passeggero non fa scattare subito l'avviso: se la risposta negativa è arrivata in fretta si riprova una volta */
+async function dgLiveTrips(){
+  const start=Date.now();
+  try{return await gestBridge('trips')}
+  catch(error){
+    if(Date.now()-start>3000)throw error;
+    await new Promise(ok=>setTimeout(ok,700));
+    return gestBridge('trips');
+  }
+}
 async function getGestionaleTrips(){
   try{
-    const data=await gestBridge('trips');
+    const data=await dgLiveTrips();
     if(!Array.isArray(data))throw new Error('Catalogo live non valido.');
+    if(data.length)dgSaveLive(data);
     window.__dgOfflineCatalog=false;
     dgEmergencyBanner(false);
     return data.filter(t=>dgPublicTripIsCurrent(t));
   }catch(error){
-    const res=await fetch(DG_EMERGENCY_CATALOG,{cache:'no-store'});
-    if(!res.ok)throw error;
-    const copy=await res.json();
-    if(!copy||copy.source!=='supabase-gestionale-public-trips-readonly'||!Array.isArray(copy.trips)||copy.trips.length<1)throw error;
+    const seen=dgLastLive();let copy=null;
+    try{const res=await fetch(DG_EMERGENCY_CATALOG,{cache:'no-store'});if(res.ok)copy=await res.json()}catch{}
+    if(!copy||copy.source!=='supabase-gestionale-public-trips-readonly'||!Array.isArray(copy.trips)||copy.trips.length<1)copy=null;
+    if(seen&&(!copy||seen.snapshot_date>=copy.snapshot_date))copy=seen;
+    if(!copy)throw error;
     const now=dgTodayRome();
     window.__dgOfflineCatalog=true;
     dgEmergencyBanner(true,copy.snapshot_date);

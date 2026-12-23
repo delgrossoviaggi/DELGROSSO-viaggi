@@ -1486,7 +1486,7 @@ Oppure: Mario Rossi mi ha dato 20 € di acconto per Napoli, contanti."></textar
 <section class="page" id="page-contabilitaquote">
 <div class="section-title"><h2>Contabilità Quote · Nicola & Raffaele</h2><div class="section-actions"><button class="btn btn-secondary" onclick="dgQuoteRefresh()">↻ Aggiorna</button><button class="btn btn-primary" onclick="dgQuotePrint()">Stampa riepilogo</button><button class="btn btn-primary" onclick="dg61OpenQuoteTransfer()">⇄ Trasferisci quota</button></div></div>
 <div class="dgquote-wrap"><div class="dgquote-hint">Dati provenienti dai pagamenti caricati dal gestionale. I movimenti senza incassatore identificato restano <b>Da attribuire</b>. I trasferimenti di cassa non costituiscono nuovi incassi.</div>
-<div class="dgquote-tools"><label>Ricerca viaggio <input id="dgQuoteSearch" type="search" placeholder="Nome, data, codice…" oninput="dgQuoteRender()"></label><label>Operatore <select id="dgQuoteWho" onchange="dgQuoteRender()"><option value="">Tutti</option><option value="nicola">Nicola</option><option value="raffaele">Raffaele</option><option value="unassigned">Da attribuire</option></select></label></div>
+<div class="dgquote-tools"><label>Anno delle gite <select id="dgQuoteYear" onchange="dgQuoteRender()"></select></label><label>Ricerca viaggio <input id="dgQuoteSearch" type="search" placeholder="Nome, data, codice…" oninput="dgQuoteRender()"></label><label>Operatore <select id="dgQuoteWho" onchange="dgQuoteRender()"><option value="">Tutti</option><option value="nicola">Nicola</option><option value="raffaele">Raffaele</option><option value="unassigned">Da attribuire</option></select></label></div>
 <div id="dgQuoteMetrics" class="dgquote-metrics"></div><div id="dgQuoteBody"></div></div>
 </section>
 <section class="page" id="page-whatsapp">
@@ -1891,7 +1891,7 @@ async function loadAll(forceFresh=false,background=false){
     ['audit_log_gestionale','select=*&order=created_at.desc&limit=150'],['archivio_documenti','select=*&order=updated_at.desc'],
     ['economia_movimenti','select=*&order=data_movimento.desc,created_at.desc'],['carburante_flotta','select=*&order=data_rifornimento.desc,created_at.desc'],
     ['manutenzioni_flotta','select=*&order=data_intervento.desc,created_at.desc'],['anomalie_gestionale','select=*&order=created_at.desc'],['checklist_mezzi','select=*&order=data_check.desc,created_at.desc'],['dg_blocchi_flotta','select=*'],
-    ['operatori_gestionale','select=*&order=nome.asc'],['fornitori','select=*&order=ragione_sociale.asc'],['lista_attesa','select=*&order=created_at.asc'],['crm_attivita','select=*&order=created_at.desc'],['documenti_gestionali','select=*&order=created_at.desc'],['cassa_trasferimenti','select=*&order=created_at.desc'],['dg_quote_transfers_v61','select=*&order=created_at.desc&limit=500'],['dg_whatsapp_inbox_v61','select=*&order=received_at.desc&limit=200'],['dg_whatsapp_trip_invites_v61','select=*'],['dg_whatsapp_optins_v61','select=*'],['dg_alert_operativi','select=*&order=data_evento.asc'],['dg_viaggi_redditivita','select=*&order=data_partenza.desc'],['dg_viaggi_chiusure','select=*&order=chiusa_at.desc'],['dg_system_health','select=*']
+    ['operatori_gestionale','select=*&order=nome.asc'],['fornitori','select=*&order=ragione_sociale.asc'],['lista_attesa','select=*&order=created_at.asc'],['crm_attivita','select=*&order=created_at.desc'],['documenti_gestionali','select=*&order=created_at.desc'],['cassa_trasferimenti','select=*&order=created_at.desc'],['dg_quote_transfers_v61','select=*&order=created_at.desc&limit=1000'],['dg_whatsapp_inbox_v61','select=*&order=received_at.desc&limit=200'],['dg_whatsapp_trip_invites_v61','select=*'],['dg_whatsapp_optins_v61','select=*'],['dg_alert_operativi','select=*&order=data_evento.asc'],['dg_viaggi_redditivita','select=*&order=data_partenza.desc'],['dg_viaggi_chiusure','select=*&order=chiusa_at.desc'],['dg_system_health','select=*']
   ];
   const dg59ReuseFleet=background && window.matchMedia('(max-width:768px)').matches
     && state.page!=='flotta' && (state.flotta||[]).length>0
@@ -6829,10 +6829,14 @@ function records(){
   return Object.entries(saldo).filter(([o,a])=>a>0.001).map(([o,a])=>({...p,_owner:o,_amount:Math.round(a*100)/100}));
  });
 }
+/* ogni 1° gennaio le quote ripartono da zero: si contano per anno della gita, gli anni passati restano consultabili */
+function yearOf(p){const id=String(p._trip).split(':')[1];const t=p.tipo==='viaggio'?(state.viaggi||[]).find(x=>x.id===id):(state.noleggi||[]).find(x=>x.id===id);return String(t?.data_partenza||p.data||'').slice(0,4)}
+function years(all){const now=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Rome'}).format(new Date()),sel=document.getElementById('dgQuoteYear');const ys=new Set([now.slice(0,4)]);all.forEach(p=>{const y=yearOf(p);if(/^20\d\d$/.test(y))ys.add(y)});if(now.slice(5,7)==='12')ys.add(String(+now.slice(0,4)+1));const cur=sel?.value||now.slice(0,4);if(sel)sel.innerHTML=[...ys].sort().map(y=>'<option'+(y===cur?' selected':'')+'>'+y+'</option>').join('');return cur}
 window.dgQuoteRender=function(){
  const target=document.getElementById('dgQuoteBody');if(!target)return;
+ const everything=records(),year=years(everything);
  const q=clean(document.getElementById('dgQuoteSearch')?.value);const filter=document.getElementById('dgQuoteWho')?.value||'';
- const filtered=records().filter(p=>(!q||clean(p._title+' '+p._trip+' '+p.cliente).includes(q))&&(!filter||filter==='unassigned'&&p._owner==='Da attribuire'||clean(p._owner)===filter));
+ const filtered=everything.filter(p=>yearOf(p)===year&&(!q||clean(p._title+' '+p._trip+' '+p.cliente).includes(q))&&(!filter||filter==='unassigned'&&p._owner==='Da attribuire'||clean(p._owner)===filter));
  const sums={Nicola:0,Raffaele:0,'Da attribuire':0};filtered.forEach(p=>sums[p._owner]+=p._amount);
  document.getElementById('dgQuoteMetrics').innerHTML=[...Object.entries(sums),['Totale',filtered.reduce((a,p)=>a+p._amount,0)]].map(([n,v])=>'<div class="dgquote-metric"><span>'+n+'</span><strong>'+euro(v)+'</strong></div>').join('');
  const groups=new Map();filtered.forEach(p=>{if(!groups.has(p._trip))groups.set(p._trip,[]);groups.get(p._trip).push(p)});
@@ -8140,7 +8144,7 @@ html body.dg44-ready.dg44-authenticated #app.app.on > main.main #page-dashboard.
 <!-- DG34: contabilità originale V2, integrata e verificata con Supabase -->
 <link rel="stylesheet" href="./dg34-contabilita.css?v=20261116-dg34">
 <script src="./suite/operator-ledger.js?v=20261116-dg34"></script>
-<script src="./dg34-contabilita.js?v=20261116-dg34" defer></script>
+<script src="./dg34-contabilita.js?v=20270101-anno" defer></script>
 <link rel="stylesheet" href="./dg-compenso-nicola.css?v=20261221-v2">
 <script defer src="./dg-compenso-nicola.js?v=20261221-v2"></script>
 <link rel="stylesheet" href="./dg-sposta-clienti-posti.css?v=20261119-v1">
@@ -8149,7 +8153,7 @@ html body.dg44-ready.dg44-authenticated #app.app.on > main.main #page-dashboard.
 <script defer src="./dg99-sposta-gruppi.js?v=20261214-dg99"></script>
 <!-- DG84: modulo acconti caricato nell'HTML esterno, non all'interno del template di stampa JavaScript. -->
 <link rel="stylesheet" href="./dg82-acconti.css?v=20261119-dg84">
-<script defer src="./dg82-acconti.js?v=20261204-contatti"></script>
+<script defer src="./dg82-acconti.js?v=20270101"></script>
 <link rel="stylesheet" href="./dg85-prenotazioni.css?v=20261119-dg85">
 <script defer src="./dg85-prenotazioni.js?v=20261119-dg85"></script>
 <link rel="stylesheet" href="./dg86-menu-semplice.css?v=20261126-dg86">

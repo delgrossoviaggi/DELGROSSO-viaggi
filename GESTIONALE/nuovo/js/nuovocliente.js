@@ -37,5 +37,5 @@ async function save(el, force) {
   } catch (e) { el.disabled = false; toast(/permission|policy|42501/i.test(e.message) ? 'Non hai il permesso di aggiungere clienti.' : e.message, true); }
 }
 export const nuovoClienteActions = {
-  ncOk(el) { save(el, el.dataset.force === '1'); }
+  ncOk(el) { return save(el, el.dataset.force === '1'); }
 };

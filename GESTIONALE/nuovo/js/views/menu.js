@@ -9,10 +9,22 @@ import { messageSheet } from '../messaggio.js';
 import { openSearch } from '../cerca.js';
 import { sharedActions } from '../prenota.js';
 import { actions as viaggiActions } from './viaggi.js';
+import { actions as prenotazioniActions } from './prenotazioni.js';
 import { newClientSheet, nuovoClienteActions } from '../nuovocliente.js';
 
 /* voce: [nome come nella versione web, icona, destinazione, dove si trova nel nuovo]
    destinazione: '#/…' pagina di questo gestionale · 'trip:<scheda>' prima si sceglie il viaggio · 'web:<pagina>' versione web · 'fn:<azione>' */
+/* le cose di ogni giorno, dette come si dicono: un tocco e si comincia */
+const TASKS = [
+  ['Nuova prenotazione', 'plus', 'fn:prenota', 'Scegli la gita, poi nome e posti'],
+  ['Incassa acconto o saldo', 'money', '#/prenotazioni?f=dapagare', 'Chi deve ancora pagare'],
+  ['Lista passeggeri', 'people', 'trip:passeggeri', 'Chi c’è su una gita, telefoni e pagamenti'],
+  ['Piantina dei posti', 'seat', 'trip:piantina', 'Chi è seduto dove'],
+  ['Conti di una gita', 'money', 'trip:conti', 'Incassi, spese e quote di una gita'],
+  ['Quote Nicola / Raffaele', 'swap', '#/soldi?tab=quote', 'Di quest’anno, gita per gita'],
+  ['Chiudi la cassa', 'check', '#/soldi?tab=oggi', 'Contanti di oggi e chiusura della sera'],
+  ['Nuova gita', 'bus', 'fn:nuovoViaggio', 'Crea una partenza e mettila sul sito']
+];
 const DAILY = [
   ['Scrivania', 'today', '#/oggi', 'Oggi'],
   ['Control Room · Posti e passeggeri', 'seat', 'trip:piantina', 'Scegli il viaggio, poi Piantina'],
@@ -120,19 +132,21 @@ function item([label, icon, to, where], i) {
 
 export function render() {
   const q = fold(V.q.trim());
-  const head = `<header class="page-head"><h1>Menu</h1><p>Le stesse voci della versione web, negli stessi gruppi</p></header>
+  const head = `<header class="page-head"><h1>Menu</h1><p>Cosa devi fare?</p></header>
     <div class="toolbar"><label class="search">${ic('search')}<input type="search" data-input="mq" value="${esc(V.q)}" placeholder="Cerca una voce del menu" aria-label="Cerca una voce del menu"></label></div>`;
   if (q) {
-    const all = [...DAILY.map(x => [x, 'Uso quotidiano']), ...GROUPS.flatMap(([, g, xs]) => xs.map(x => [x, g]))];
-    const hits = all.filter(([x, g]) => fold(x[0] + ' ' + x[3] + ' ' + g).includes(q));
+    const all = [...TASKS.map(x => [x, 'Ogni giorno']), ...DAILY.map(x => [x, 'Uso quotidiano']), ...GROUPS.flatMap(([, g, xs]) => xs.map(x => [x, g]))];
+    const seen = new Set(), hits = all.filter(([x, g]) => fold(x[0] + ' ' + x[3] + ' ' + g).includes(q) && !seen.has(x[0] + x[2]) && seen.add(x[0] + x[2]));
     return `<div class="page menu">${head}${hits.length ? `<ul class="mlist">${hits.map(([x, g]) => item([x[0], x[1], x[2], g + (x[3] ? ', ' + x[3] : '')])).join('')}</ul>` : `<p class="muted">Nessuna voce con «${esc(V.q)}».</p>`}</div>`;
   }
   return `<div class="page menu">${head}
-    <section class="mgroup daily"><h2>Uso quotidiano</h2><ul class="mlist">${DAILY.map(item).join('')}</ul></section>
+    <ul class="mtasks">${TASKS.map(([l, i, to, w]) => `<li><button data-act="mGo" data-to="${esc(to)}" data-l="${esc(l)}"><span class="mi-ic">${ic(i)}</span><b>${esc(l)}</b><small>${esc(w)}</small></button></li>`).join('')}</ul>
+    <details class="mall" data-g="tutto" ${V.open.has('tutto') ? 'open' : ''}><summary><span>Tutte le altre funzioni</span><small>Con gli stessi nomi della versione web</small>${ic('next', 'mchev')}</summary>
+    <details class="mgroup" data-g="uso" ${V.open.has('uso') ? 'open' : ''}><summary><span>Uso quotidiano</span><span class="mcount">${DAILY.length}</span>${ic('next', 'mchev')}</summary><ul class="mlist">${DAILY.map(item).join('')}</ul></details>
     ${GROUPS.map(([k, label, xs]) => `<details class="mgroup${k === 'nuovo' ? ' extra' : ''}" data-g="${k}" ${V.open.has(k) ? 'open' : ''}>
       <summary><span>${esc(label)}</span><span class="mcount">${xs.length}</span>${ic('next', 'mchev')}</summary>
       <ul class="mlist">${xs.map(item).join('')}</ul></details>`).join('')}
-    <p class="muted small">Tutto quello che c’era nella versione web è qui, con gli stessi nomi. La versione web resta comunque disponibile dal menu con l’iniziale, in alto a destra.</p>
+    <p class="muted small">Tutto quello che c’era nella versione web è qui, con gli stessi nomi. La versione web resta comunque disponibile dal menu con l’iniziale, in alto a destra.</p></details>
   </div>`;
 }
 export const title = 'Menu';
@@ -155,10 +169,12 @@ export const actions = {
     if (to.startsWith('trip:')) return tripPicker(to.slice(5), label);
     if (isWeb(to)) { el.disabled = true; toWeb(to.slice(4)); return; }
     if (to === 'fn:daMsg') return messageSheet();
+    if (to === 'fn:prenota') return prenotazioniActions.pNew(el, ctx);
     if (to === 'fn:cerca') return openSearch();
     if (to === 'fn:nuovoCliente') return newClientSheet();
     if (to === 'fn:nuovoViaggio') { ctx.go('#/viaggi'); setTimeout(() => viaggiActions.nuovoViaggio(el, ctx), 60); }
   },
+  pNewGo: prenotazioniActions.pNewGo,
   mTrip(el, ctx) { closeSheet(); ctx.go('#/viaggio/' + el.dataset.id + '?tab=' + el.dataset.tab); }
 };
 export const inputs = {
@@ -166,6 +182,6 @@ export const inputs = {
 };
 /* gruppi aperti o chiusi: restano come li hai lasciati */
 document.addEventListener('toggle', e => {
-  const d = e.target; if (!(d instanceof HTMLDetailsElement) || !d.classList.contains('mgroup')) return;
+  const d = e.target; if (!(d instanceof HTMLDetailsElement) || !(d.classList.contains('mgroup') || d.classList.contains('mall'))) return;
   if (d.open) V.open.add(d.dataset.g); else V.open.delete(d.dataset.g); saveOpen();
 }, true);

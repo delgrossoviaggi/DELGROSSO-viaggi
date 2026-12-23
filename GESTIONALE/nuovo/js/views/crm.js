@@ -82,7 +82,7 @@ export const actions = {
   crmFatte(el, ctx) { V.fatte = el.dataset.v === '1'; ctx.render(); },
   crmReload(el, ctx) { D.error = ''; load(ctx, true); },
   crmCliente() { newClientSheet(); },
-  crmNew() { editSheet(''); }, crmEdit(el) { editSheet(el.dataset.id); },
+  crmNew() { editSheet(''); }, crmEdit(el) { return editSheet(el.dataset.id); },
   crmTipo(el) { F.tipo = el.dataset.v; pick('crmTipo', F.tipo); },
   crmPrio(el) { F.prio = el.dataset.v; pick('crmPrio', F.prio); },
   async crmOk(el, ctx) {
@@ -96,7 +96,7 @@ export const actions = {
       closeSheet(); toast(F.id ? 'Salvato' : 'Aggiunto alle cose da fare'); await load(ctx, true);
     } catch (e) { el.disabled = false; toast(/permission|policy|42501/i.test(e.message) ? 'Non hai il permesso per il CRM.' : e.message, true); }
   },
-  crmDone(el, ctx) { setStato(el.dataset.id, 'Completata', ctx); },
+  crmDone(el, ctx) { return setStato(el.dataset.id, 'Completata', ctx); },
   crmCancel(el, ctx) { closeSheet(); setStato(el.dataset.id, 'Annullata', ctx); },
   crmReopen(el, ctx) { closeSheet(); setStato(el.dataset.id, 'Aperta', ctx); }
 };

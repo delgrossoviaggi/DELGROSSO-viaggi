@@ -83,7 +83,7 @@ const copy = (text, ok) => {
   toast('Non riesco a copiare: tieni premuto sul testo e copialo.', true);
 };
 export const fillActions = {
-  riempi(el) { fillSheet(el.dataset.id, el.dataset.mode || 'ultimi', Number(el.dataset.n) || 0); },
+  riempi(el) { return fillSheet(el.dataset.id, el.dataset.mode || 'ultimi', Number(el.dataset.n) || 0); },
   fillBack() { fillSheet(F.id, F.mode, F.n); },
   fillImg() { imgSheet(); },
   fillFmt(el) { F.fmt = el.dataset.v; imgSheet(); },
