@@ -20,6 +20,27 @@
           "value": "camera=(), microphone=(), geolocation=()"
         }
       ]
+    },
+    {
+      "source": "/manutenzione.html",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        }
+      ]
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/",
+      "destination": "/manutenzione.html",
+      "permanent": false
+    },
+    {
+      "source": "/((?!manutenzione\\.html$|area-riservata(?:\\.html)?$|admin(?:\\.html)?$|GESTIONALE/|GESTIONALE$|api/|assets/|css/|js/|_vercel/|\\.well-known/)(?:.*\\.html?|[^.]+))",
+      "destination": "/manutenzione.html",
+      "permanent": false
     }
   ]
 }
