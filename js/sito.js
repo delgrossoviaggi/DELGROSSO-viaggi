@@ -250,7 +250,7 @@ async function detail(){
      ${cta}
     </div>
     ${t.descrizione&&small(t.descrizione).length>3?`<div class="card desc">${prog(t.descrizione)}</div>`:''}
-    <div class="note-box">${typeof dgPagamentoIntero==='function'&&dgPagamentoIntero(t)?'<b>Pagamento intero, senza acconto.</b> Si paga tutto in contanti entro 2 giorni dalla prenotazione: nella conferma trovi il numero da chiamare. Trascorsi 2 giorni senza pagamento, i posti vengono svincolati.':'Per bloccare i posti serve un acconto entro 2 giorni dalla prenotazione: nella conferma trovi il numero da chiamare. Trascorsi 2 giorni senza acconto, i posti vengono svincolati.'}</div>
+    <div class="note-box">${typeof dgPagamentoIntero==='function'&&dgPagamentoIntero(t)?'<b>Il posto si blocca solo con il pagamento.</b> Si paga subito l’intero importo in contanti, senza acconto: nella conferma trovi il numero da chiamare. Finché non paghi, il posto non è garantito e può essere dato ad altri.':'Per bloccare i posti serve un acconto entro 2 giorni dalla prenotazione: nella conferma trovi il numero da chiamare. Trascorsi 2 giorni senza acconto, i posti vengono svincolati.'}</div>
    </div></div>`;
   // su telefono il pulsante resta sempre visibile in basso
   const b=document.createElement('div');b.className='bar';b.innerHTML=`<div class="info"><b>${eur(t.prezzo)} a persona</b><span>${a.sold?'Al completo':a.known?a.free+(a.free===1?' posto libero':' posti liberi'):'Posti da verificare'}</span></div>${a.sold?`<a class="btn btn-oro" href="#attesa">Lista d’attesa</a>`:`<a class="btn btn-oro" href="prenota.html?viaggio=${encodeURIComponent(t.id)}">Prenota</a>`}`;

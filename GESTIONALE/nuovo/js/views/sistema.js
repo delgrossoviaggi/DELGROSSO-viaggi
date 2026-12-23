@@ -84,7 +84,7 @@ function centroPro(ctx) {
       <section class="card"><h3>Clienti che hanno speso di più</h3>${top}</section>
       <section class="card op-card"><header><h3>Bus</h3><a class="link" href="#/altro?tab=bus">Gestione flotta</a></header><ul class="op-list">${fleet || '<li>Nessun bus</li>'}</ul></section>
       <section class="card op-card"><header><h3>Da controllare</h3><a class="link" href="#/controllo">Controllo</a></header><ul class="op-list">
-        <li><a href="#/prenotazioni?f=scaduti"><span><b>Senza acconto da più di 2 giorni</b></span>${ic('next')}</a></li>
+        <li><a href="#/prenotazioni?f=scaduti"><span><b>Non pagate oltre il termine</b></span>${ic('next')}</a></li>
         <li><a href="#/agenda?p=scaduti"><span><b>Attività e scadenze scadute</b></span>${ic('next')}</a></li>
         <li><a href="#/notifiche?f=nuove"><span><b>Notifiche da leggere</b></span>${ic('next')}</a></li></ul></section>
     </div>

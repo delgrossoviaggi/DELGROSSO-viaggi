@@ -17,14 +17,14 @@ function pick() {
   const list = scadute(), sel = chosen(), pax = sel.reduce((a, b) => a + num(b.posti), 0);
   if (!list.length) return sheet('<p>Non ci sono più prenotazioni senza acconto da liberare.</p>', { title: 'Libera i posti' });
   const by = new Map(); for (const b of list) { const t = tripById(b.viaggio_id), k = t.bis_parent_id || t.id; if (!by.has(k)) by.set(k, []); by.get(k).push(b); }
-  sheet(`<p>Queste prenotazioni non hanno l'acconto da più di 2 giorni: per regola i posti si possono liberare. <b>Togli la spunta</b> a chi hai sentito e paga a breve.</p>
+  sheet(`<p>Queste prenotazioni non sono state pagate entro il termine: per regola i posti si possono liberare. <b>Togli la spunta</b> a chi hai sentito e paga a breve.</p>
     ${[...by].sort((a, b) => String(tripById(a[0]).data_partenza).localeCompare(String(tripById(b[0]).data_partenza))).map(([k, bs]) => { const m = tripById(k);
       return `<section class="sv-trip"><h3>${esc(tripName(m))} <small>${esc(dateShort(m.data_partenza))}</small></h3>
         ${bs.sort((a, b) => accontoScaduto(b) - accontoScaduto(a)).map(b => { const t = tripById(b.viaggio_id), on = !X.off.has(b.id), seats = seatsOf(b);
-          return `<label class="sv-row${on ? ' on' : ''}"><input type="checkbox" data-sv="${b.id}" ${on ? 'checked' : ''}><span><b>${esc(nameOf(b))}</b><small>${plural(num(b.posti), 'posto', 'posti')}${seats.length ? ' (n. ' + esc(seats.join(', ')) + ')' : ''}${busGroup(t).length > 1 ? ', bus ' + busNo(t) : ''}, senza acconto da ${accontoScaduto(b)} giorni</small></span></label>`; }).join('')}
+          return `<label class="sv-row${on ? ' on' : ''}"><input type="checkbox" data-sv="${b.id}" ${on ? 'checked' : ''}><span><b>${esc(nameOf(b))}</b><small>${plural(num(b.posti), 'posto', 'posti')}${seats.length ? ' (n. ' + esc(seats.join(', ')) + ')' : ''}${busGroup(t).length > 1 ? ', bus ' + busNo(t) : ''}, non pagata da ${accontoScaduto(b) === 1 ? '1 giorno' : accontoScaduto(b) + ' giorni'}</small></span></label>`; }).join('')}
       </section>`; }).join('')}
     <button class="btn danger" data-act="svOk" ${sel.length ? '' : 'disabled'}>${sel.length ? `Libera ${plural(pax, 'posto', 'posti')} (${plural(sel.length, 'prenotazione', 'prenotazioni')})` : 'Nessuna prenotazione scelta'}</button>
-    <p class="muted small">Le prenotazioni risultano annullate e i posti tornano in vendita. Se poi il cliente paga, va prenotato di nuovo.</p>`, { title: 'Libera i posti senza acconto', wide: true });
+    <p class="muted small">Le prenotazioni risultano annullate e i posti tornano in vendita. Se poi il cliente paga, va prenotato di nuovo.</p>`, { title: 'Libera i posti non pagati', wide: true });
   document.querySelectorAll('#sheet [data-sv]').forEach(c => c.addEventListener('change', () => { if (c.checked) X.off.delete(c.dataset.sv); else X.off.add(c.dataset.sv); const y = document.querySelector('#sheet .sheet-box').scrollTop; pick(); document.querySelector('#sheet .sheet-box').scrollTop = y; }));
 }
 

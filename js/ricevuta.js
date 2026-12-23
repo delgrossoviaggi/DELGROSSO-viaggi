@@ -95,9 +95,9 @@
     content.push('1 0.97 0.92 rg 50 160 495 58 re f');
     content.push('0.89 0.64 0.17 rg 50 160 4 58 re f');
     content.push('0 0 0 rg');
-    line(65,200,data.intero?'IMPORTANTE - PAGAMENTO INTERO ENTRO 2 GIORNI':'IMPORTANTE - ACCONTO ENTRO 2 GIORNI',10,true);
-    line(65,184,data.intero?'Non e previsto acconto. Trascorsi 2 giorni dalla prenotazione senza il pagamento intero, i posti':'Trascorsi 2 giorni dalla prenotazione, se i posti non sono stati bloccati con un acconto,',8.6,false);
-    line(65,171,'verranno svincolati immediatamente.',8.6,false);
+    line(65,200,data.intero?'IMPORTANTE - IL POSTO SI BLOCCA SOLO CON IL PAGAMENTO':'IMPORTANTE - ACCONTO ENTRO 2 GIORNI',10,true);
+    line(65,184,data.intero?'Paga subito l\'intero importo, senza acconto. Finche non e stato pagato, il posto'+' non e garantito':'Trascorsi 2 giorni dalla prenotazione, se i posti non sono stati bloccati con un acconto,',8.6,false);
+    line(65,171,data.intero?'e puo essere dato ad altri.':'verranno svincolati immediatamente.',8.6,false);
     line(50,140,'Conserva questo documento. La conferma non costituisce ricevuta di pagamento.',8.6,false);
     // Contatto per la fermata scelta, in basso a sinistra.
     const contacts=stopContacts(data.fermataPartenza);

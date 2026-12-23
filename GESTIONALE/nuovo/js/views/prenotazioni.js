@@ -8,7 +8,7 @@ import { sharedActions, newBooking } from '../prenota.js';
 import { svincolaActions, scadute } from '../svincola.js';
 import { fillActions } from '../riempi.js';
 
-const FILTERS = [['tutte', 'Tutte'], ['nuove', 'Ultime arrivate'], ['dapagare', 'Da incassare'], ['scaduti', 'Senza acconto da più di 2 giorni']];
+const FILTERS = [['tutte', 'Tutte'], ['nuove', 'Ultime arrivate'], ['dapagare', 'Da incassare'], ['scaduti', 'Non pagate oltre il termine']];
 const V = { q: '', f: 'tutte', more: 0 };
 const PAGE = 150;
 
@@ -48,9 +48,9 @@ export function render(params) {
       <button class="btn primary" data-act="pNew">${ic('plus')} Nuova prenotazione</button></header>
     <div class="toolbar"><label class="search">${ic('search')}<input type="search" data-input="pq" value="${esc(V.q)}" placeholder="Nome, telefono o viaggio" aria-label="Cerca una prenotazione"></label></div>
     <div class="filters" role="group" aria-label="Quali prenotazioni">${FILTERS.map(([k, l]) => `<button class="${V.f === k ? 'on' : ''}" aria-pressed="${V.f === k}" data-act="pF" data-v="${k}">${esc(l)}</button>`).join('')}</div>
-    ${V.f === 'scaduti' && list.length ? `<div class="banner warn-b">${ic('clock')}<span>Per regola, dopo 2 giorni senza acconto i posti si possono svincolare.</span><button class="btn ghost small" data-act="svincola">${ic('seat')} Libera i posti (${plural(sc, 'posto', 'posti')})</button></div>` : ''}
+    ${V.f === 'scaduti' && list.length ? `<div class="banner warn-b">${ic('clock')}<span>Con «Pagamento alla prenotazione» i posti si liberano dal giorno dopo; con l’acconto, dopo 2 giorni.</span><button class="btn ghost small" data-act="svincola">${ic('seat')} Libera i posti (${plural(sc, 'posto', 'posti')})</button></div>` : ''}
     ${V.f === 'dapagare' && list.length ? `<p class="muted small">Totale da incassare: <b>${eur(list.reduce((a, x) => a + residuo(x.b), 0))}</b>. Tocca «Incassa» per registrare acconto o saldo.</p>` : ''}
-    ${shown.length ? `<ul class="bk-list">${shown.map(row).join('')}</ul>` : empty(V.q ? 'Nessuna prenotazione trovata.' : V.f === 'scaduti' ? 'Nessuna prenotazione senza acconto da più di 2 giorni.' : V.f === 'dapagare' ? 'Nessuno deve pagare.' : 'Nessuna prenotazione.')}
+    ${shown.length ? `<ul class="bk-list">${shown.map(row).join('')}</ul>` : empty(V.q ? 'Nessuna prenotazione trovata.' : V.f === 'scaduti' ? 'Nessuna prenotazione non pagata oltre il termine.' : V.f === 'dapagare' ? 'Nessuno deve pagare.' : 'Nessuna prenotazione.')}
     ${list.length > shown.length ? `<button class="btn ghost" data-act="pMore">Mostra altre ${Math.min(PAGE, list.length - shown.length)}</button>` : ''}
   </div>`;
 }

@@ -29,7 +29,7 @@ export function reminderText(b) {
   const trip = `la gita «${tripName(t)}» ${d === 8 || d === 11 ? 'dell’' : 'del '}${d} ${mese}`;
   const posti = `${num(b.posti)} ${num(b.posti) === 1 ? 'posto' : 'posti'}${seats.length ? ' (n. ' + seats.join(', ') + ')' : ''}`;
   if (paid <= 0) {
-    return `${head}\nTi scrivo per la prenotazione per ${trip}: ${posti}, totale ${eur(b.totale)}.\n${fullPay(t) ? 'Manca ancora il pagamento (intero, senza acconto): dopo 2 giorni dalla prenotazione i posti vengono svincolati.' : 'Manca ancora l\'acconto: senza acconto, dopo 2 giorni dalla prenotazione i posti vengono svincolati.'}\n${accontoA(b)} Grazie!`;
+    return `${head}\nTi scrivo per la prenotazione per ${trip}: ${posti}, totale ${eur(b.totale)}.\n${fullPay(t) ? 'Il posto si blocca solo con il pagamento intero, senza acconto: finché non arriva non è garantito e può essere dato ad altri.' : 'Manca ancora l\'acconto: senza acconto, dopo 2 giorni dalla prenotazione i posti vengono svincolati.'}\n${accontoA(b)} Grazie!`;
   }
   const st = stopTime(b, t);
   return `${head}\nTi ricordo il saldo per ${trip}: restano ${eur(res)} (totale ${eur(b.totale)}, hai già versato ${eur(paid)}).${st ? `\nPartenza da ${st}.` : ''}\nGrazie e a presto!`;
@@ -41,7 +41,7 @@ export function scadenzaText(b, left) {
   const d = Number(String(t.data_partenza).slice(8, 10)), mese = dateLong(t.data_partenza).toLowerCase().split(' ').slice(-1)[0];
   const trip = `la gita «${tripName(t)}» ${d === 8 || d === 11 ? 'dell’' : 'del '}${d} ${mese}`;
   const posti = `${num(b.posti)} ${num(b.posti) === 1 ? 'posto' : 'posti'}${seats.length ? ' (n. ' + seats.join(', ') + ')' : ''}`;
-  return `Ciao ${firstName(b)}! Sono ${who} di DELGROSSO Viaggi 🚌\nTi ricordo ${fullPay(t) ? 'il pagamento' : 'l\'acconto'} per ${trip}: ${posti}, totale ${eur(b.totale)}.\nPer tenere i posti ${fullPay(t) ? 'il pagamento intero' : 'l\'acconto'} va dato entro ${left === 0 ? 'oggi' : 'domani'}: dopo, i posti vengono liberati per chi è in attesa.\n${accontoA(b)} Grazie!`;
+  return `Ciao ${firstName(b)}! Sono ${who} di DELGROSSO Viaggi 🚌\nTi ricordo ${fullPay(t) ? 'il pagamento' : 'l\'acconto'} per ${trip}: ${posti}, totale ${eur(b.totale)}.\n${fullPay(t) ? 'I posti si bloccano solo con il pagamento intero: paga subito, altrimenti possono essere dati ad altri.' : `Per tenere i posti l'acconto va dato entro ${left === 0 ? 'oggi' : 'domani'}: dopo, i posti vengono liberati per chi è in attesa.`}\n${accontoA(b)} Grazie!`;
 }
 export function waHref(phone, text) {
   const n = waNumber(phone);

@@ -42,7 +42,7 @@ export function render(params, ctx) {
   const item = (href, title, lines, wa = '', id = '') => `<li class="${wa ? 'with-wa' : ''}"><a href="${href}"><b>${esc(title)}</b><span class="li-sub">${lines.map(l => `<span>${esc(l)}</span>`).join('')}</span>${ic('next', 'go')}</a>${wa ? `<a class="li-wa" href="${esc(wa)}" target="_blank" rel="noopener" data-log="sollecito" data-id="${id}" aria-label="Scrivi su WhatsApp a ${esc(title)}">${ic('chat')}</a>` : ''}</li>`;
   const todo = [];
   if (scaduti.length) todo.push(`<section class="todo warn">
-    <header><span class="badge">${ic('clock')}</span><div><h3>${plural(scaduti.length, 'prenotazione', 'prenotazioni')} senza acconto da più di 2 giorni</h3><p>Per regola i posti si possono svincolare: chiama il cliente o libera i posti.</p></div></header>
+    <header><span class="badge">${ic('clock')}</span><div><h3>${plural(scaduti.length, 'prenotazione non pagata', 'prenotazioni non pagate')} oltre il termine</h3><p>Per regola i posti si possono svincolare: chiama il cliente o libera i posti.</p></div></header>
     <ul>${scaduti.slice(0, 5).map(b => { const t = tripById(b.viaggio_id); return item(`#/viaggio/${t.id}?tab=passeggeri&f=scaduti`, nameOf(b), [tripName(t) + ' ' + dateShort(t.data_partenza), plural(num(b.posti), 'posto', 'posti'), 'da ' + accontoScaduto(b) + ' giorni'], waHref(b.telefono, reminderText(b)), b.id); }).join('')}</ul>
     ${scaduti.length > 5 ? `<p class="more">e altre ${scaduti.length - 5}</p>` : ''}
     <div class="todo-acts"><button class="btn ghost small" data-act="svincola">${ic('seat')} Libera i posti (${plural(scaduti.reduce((a, b) => a + num(b.posti), 0), 'posto', 'posti')})</button></div></section>`);

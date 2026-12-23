@@ -99,13 +99,16 @@ export function payState(b) {
 /* regola: dopo 2 giorni senza acconto i posti si svincolano */
 export function accontoScaduto(b) {
   if (!active(b) || b.riserva_aziendale || num(b.pagato) > 0 || num(b.totale) <= 0) return 0;
-  const d = daysBetween(String(b.created_at).slice(0, 10), today());
+  const d = daysBetween(dayOf(b.created_at) || String(b.created_at).slice(0, 10), today());
+  /* pagamento intero: il posto si blocca solo pagando subito, quindi dal giorno dopo si può liberare */
+  if (fullPay(tripById(b.viaggio_id))) return d >= 1 ? d : 0;
   return d > num(b.giorni_acconto || 2) ? d : 0;
 }
 
 /* acconto che scade oggi (0) o domani (1), con la stessa regola dei 2 giorni; -1 se non è in scadenza */
 export function accontoInScadenza(b) {
   if (!active(b) || b.riserva_aziendale || num(b.pagato) > 0 || num(b.totale) <= 0) return -1;
+  if (fullPay(tripById(b.viaggio_id))) return daysBetween(dayOf(b.created_at), today()) === 0 ? 0 : -1;
   const left = num(b.giorni_acconto || 2) - daysBetween(String(b.created_at).slice(0, 10), today());
   return left === 0 || left === 1 ? left : -1;
 }
