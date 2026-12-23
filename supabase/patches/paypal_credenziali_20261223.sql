@@ -9,6 +9,7 @@ create table if not exists dg_private.paypal_config(
   updated_at timestamptz not null default now(),
   updated_by uuid
 );
+alter table dg_private.paypal_config enable row level security;
 revoke all on dg_private.paypal_config from public, anon, authenticated;
 
 -- Solo l'amministratore: salva Client ID e (se data) la chiave segreta. Non restituisce mai la chiave.
