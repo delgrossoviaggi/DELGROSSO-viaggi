@@ -1686,17 +1686,65 @@ async function parseResponse(r){
 async function refreshAuth(){
   const rt=authSession?.refresh_token;
   if(!rt) return false;
-  const r=await fetch(`${SUPA_URL}/auth/v1/token?grant_type=refresh_token`,{
-    method:'POST',headers:{apikey:SUPA_KEY,'Content-Type':'application/json'},
-    body:JSON.stringify({refresh_token:rt})
-  });
-  const out=await parseResponse(r);
-  if(!out.ok || !out.data?.access_token) return false;
+  /* senza linea l'accesso resta valido: si riprova dopo. Si esce solo se il server dice che è scaduto davvero */
+  window.__dgAccessoScaduto=false;
+  const ctl=dgAbortAfter(15000);let out;
+  try{
+    const r=await fetch(`${SUPA_URL}/auth/v1/token?grant_type=refresh_token`,{
+      method:'POST',headers:{apikey:SUPA_KEY,'Content-Type':'application/json'},
+      body:JSON.stringify({refresh_token:rt}),signal:ctl.signal
+    });
+    out=await parseResponse(r);
+  }catch{return false}finally{ctl.clear()}
+  if(!out.ok || !out.data?.access_token){window.__dgAccessoScaduto=out.status===400||out.status===401||out.status===403;return false}
   authSession=out.data;
   dgSessionStorage.setItem('dg_auth',JSON.stringify(authSession));
   return true;
 }
+/* ---- protezioni comuni a tutte le registrazioni (gennaio 2027) ----
+   Le letture si riprovano da sole. Le scritture mai: se la risposta si perde lo si dice, e si controlla prima di ripetere.
+   Due richieste identiche nello stesso momento (doppio tocco) diventano una sola. */
+const DG_DUBBIO='Non so se è stato registrato: aggiorna e controlla prima di ripetere.';
+const DG_SENZA_LINEA='Sei senza linea: non è stato registrato niente. Riprova quando torna.';
+const DG_RPC_LETTURA=new Set(['dg_security_status','is_gestionale_admin','dg_cash_preview_v2','dg_cash_preview_for']);
+const dgWrites=new Map();
+const dgPausa=ms=>new Promise(ok=>setTimeout(ok,ms));
+const dgMotivo=out=>out&&out.data&&typeof out.data==='object'&&(out.data.message||out.data.error);
+function dgOnce(key,run){
+  if(dgWrites.has(key))return dgWrites.get(key);
+  const p=run();dgWrites.set(key,p);
+  const end=()=>dgWrites.delete(key);p.then(end,end);
+  return p;
+}
+async function dgSend(make,read){
+  if(!read&&navigator.onLine===false)throw new Error(DG_SENZA_LINEA);
+  for(let n=0;;n++){
+    let out=null;
+    try{out=await parseResponse(await make())}
+    catch(e){if(!read)throw new Error(DG_DUBBIO)}
+    if(out&&(out.status<500||(!read&&dgMotivo(out))))return out;
+    if(!read)throw new Error(DG_DUBBIO);
+    if(n>=2){if(out)return out;throw new Error(navigator.onLine===false?'Nessuna connessione internet.':'Connessione lenta: riprova tra poco.')}
+    await dgPausa(n?1800:600);
+  }
+}
+/* tutte le righe, a pagine da 1000: il database ne dà al massimo 1000 per volta e le altre sparirebbero senza avviso */
+async function dgApiAll(table,query,opts={}){
+  const out=[];
+  for(let off=0;off<50000;off+=1000){
+    const part=await api(table,query+'&limit=1000&offset='+off,opts);
+    if(!Array.isArray(part))return part||[];
+    out.push(...part);if(part.length<1000)break;
+  }
+  return out;
+}
 async function api(table,query='',opts={}){
+  const m=opts.method||'GET';
+  if(m==='GET')return dgApi(table,query,opts);
+  if(m==='POST'&&table.startsWith('rpc/')&&DG_RPC_LETTURA.has(table.slice(4)))return dgApi(table,query,opts);
+  return dgOnce(m+'|'+table+'|'+query+'|'+JSON.stringify(opts.body??null),()=>dgApi(table,query,opts));
+}
+async function dgApi(table,query='',opts={}){
   const method=opts.method||'GET';
   const key=table+'|'+query;
   const noCache=Boolean(opts.noCache);
@@ -1715,17 +1763,11 @@ async function api(table,query='',opts={}){
         });
       }finally{ctl.clear()}
     };
-    let out;
-    try{out=await parseResponse(await make())}
-    catch(e){
-      // Un singolo retry per errori transitori di rete/timeout.
-      if(method==='GET'){
-        await new Promise(r=>setTimeout(r,180));
-        out=await parseResponse(await make());
-      }else throw e;
-    }
+    const lettura=method==='GET'||(table.startsWith('rpc/')&&DG_RPC_LETTURA.has(table.slice(4)));
+    let out=await dgSend(make,lettura);
     if(out.status===401 && authSession?.refresh_token){
-      if(await refreshAuth()) out=await parseResponse(await make());
+      if(await refreshAuth()) out=await dgSend(make,lettura);
+      else if(window.__dgAccessoScaduto&&authSession){signOut('Accesso scaduto: entra di nuovo.');throw new Error('Accesso scaduto: entra di nuovo.')}
     }
     if(!out.ok) throw new Error(`${table}: HTTP ${out.status} ${out.data?.message||out.data?.hint||out.data||''}`);
     if(method==='GET'&&!noCache) dgGetCache.set(key,{ts:Date.now(),data:out.data});
@@ -1738,20 +1780,21 @@ async function api(table,query='',opts={}){
 }
 
 async function rpc(name,body,timeout=20000){
+  if(DG_RPC_LETTURA.has(name))return dgRpc(name,body,timeout);
+  return dgOnce('rpc|'+name+'|'+JSON.stringify(body||{}),()=>dgRpc(name,body,timeout));
+}
+async function dgRpc(name,body,timeout=20000){
   const make=async()=>{
     const controller=new AbortController();
     const timer=setTimeout(()=>controller.abort(),timeout);
     try{return await fetch(`${SUPA_URL}/rest/v1/rpc/${name}`,{method:'POST',headers:accessHeaders(),body:JSON.stringify(body||{}),cache:'no-store',signal:controller.signal})}
     finally{clearTimeout(timer)}
   };
-  let response;
-  try{response=await make()}catch(e){if(e?.name==='AbortError')throw new Error(`RPC ${name}: timeout dopo ${Math.round(timeout/1000)} secondi`);throw e}
-  let out=await parseResponse(response);
+  const lettura=DG_RPC_LETTURA.has(name);
+  let out=await dgSend(make,lettura);
   if(out.status===401&&authSession?.refresh_token){
-    if(await refreshAuth()){
-      try{response=await make()}catch(e){if(e?.name==='AbortError')throw new Error(`RPC ${name}: timeout dopo ${Math.round(timeout/1000)} secondi`);throw e}
-      out=await parseResponse(response);
-    }
+    if(await refreshAuth())out=await dgSend(make,lettura);
+    else if(window.__dgAccessoScaduto&&authSession){signOut('Accesso scaduto: entra di nuovo.');throw new Error('Accesso scaduto: entra di nuovo.')}
   }
   if(!out.ok)throw new Error(`RPC ${name}: HTTP ${out.status} ${out.data?.message||out.data?.hint||out.data||''}`);
   dgGetCache.clear();
@@ -1830,17 +1873,22 @@ let autoSyncTimer=null;
 let syncBusy=false;
 function markSynced(){const now=new Date();const txt=now.toLocaleString('it-IT',{dateStyle:'short',timeStyle:'medium'});const e=$('lastSync');if(e)e.textContent='Ultima sincronizzazione: '+txt;try{dgLocalStorage.setItem('dg_last_sync',txt);dgLocalStorage.setItem('dg_last_sync_ts',String(Date.now()))}catch{}}
 async function syncIntegrity(){if(syncBusy)return;syncBusy=true;try{const r=await rpc('sync_gestionale_integrity',{});log('Integrità Supabase: '+JSON.stringify(r));toast(`Integrità sincronizzata · ${r?.prenotazioni_sincronizzate??0} prenotazioni · ${r?.viaggi_sincronizzati??0} viaggi`);await loadAll(true)}catch(e){toast('Sincronizzazione integrità fallita: '+e.message,false);log('INTEGRITÀ: '+e.message)}finally{syncBusy=false}}
+/* mai aggiornare da soli mentre si scrive, si sceglie, si registra o c'è una finestra aperta */
+function dgAlLavoro(){
+  const a=document.activeElement;
+  return dgWrites.size>0||!!document.querySelector('.modal.on,.modal.show,.modal.open,dialog[open]')||!!(a&&a.matches&&a.matches('.content input:not([type=search]):not([type=checkbox]), .content textarea, .content select, .modal *'));
+}
 function startAutoSync(){
   if(autoSyncTimer)clearInterval(autoSyncTimer);
   let dgLastAutoMobile=0;
   autoSyncTimer=setInterval(async()=>{
-    if(document.visibilityState!=='visible'||!authSession||syncBusy||loadAllBusy)return;
+    if(document.visibilityState!=='visible'||!authSession||syncBusy||loadAllBusy||dgAlLavoro())return;
     const mobile=window.matchMedia('(max-width:768px)').matches;
     const operational=['prenotazioni','controlroom','posti','pagamenti','noleggi','caricamento','flotta','scheda-cliente'].includes(state.page);
     if(mobile&&!operational&&Date.now()-dgLastAutoMobile<90000)return;
     if(mobile)dgLastAutoMobile=Date.now();
     await loadAll(true,true);
-  },30000);if(!window.__dgVisibilitySync){window.__dgVisibilitySync=true;document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible' && authSession && !syncBusy && !loadAllBusy)loadAll(true)},{passive:true})}}
+  },60000);if(!window.__dgVisibilitySync){window.__dgVisibilitySync=true;document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible' && authSession && !syncBusy && !loadAllBusy && !dgAlLavoro())loadAll(true,true)},{passive:true})}}
 function stopAutoSync(){if(autoSyncTimer)clearInterval(autoSyncTimer);autoSyncTimer=null}
 
 function go(page){if(page==='suitev2')setTimeout(()=>window.dgSuiteLoad?.(),20);if(!document.getElementById('page-'+page))page='dashboard';window.scrollTo({left:0,top:0,behavior:'instant'});document.documentElement.scrollLeft=0;document.body.scrollLeft=0;document.querySelectorAll('.page').forEach(x=>x.classList.remove('active'));$('page-'+page)?.classList.add('active');document.querySelectorAll('#sideNav button').forEach(b=>b.classList.toggle('active',b.dataset.page===page));state.page=page;updatePageChrome(page);renderPage(page);history.replaceState(null,'','#'+page)}
@@ -1877,6 +1925,12 @@ function dgPurgeLegacySensitive73(){
 }
 dgPurgeLegacySensitive73();
 let dg59FleetLastFetched=0;
+/* dove sta in memoria ogni tabella: se una non risponde resta l'ultimo dato buono, mai una tabella vuota (posti e conti falsi) */
+const DG_CHIAVE={viaggi_fermate:'viaggiFermate',assistente_eventi:'assistenteEventi',dg_assistente_acconti:'assistenteAcconti',accessi_checkin:'checkin',noleggi_bus:'noleggi',noleggi_bus_mezzi:'noleggiMezzi',noleggi_bus_pagamenti:'noleggiPagamenti',dg_cassa_operatori:'cassaOperatori',prenotazione_posti:'prenotazionePosti',attivita_gestionale:'attivita',scadenze_gestionale:'scadenze',audit_log_gestionale:'audit',archivio_documenti:'archivioDocumenti',economia_movimenti:'economia',carburante_flotta:'carburante',manutenzioni_flotta:'manutenzioni',anomalie_gestionale:'anomalie',checklist_mezzi:'checklist',dg_blocchi_flotta:'dgBlocchi',operatori_gestionale:'operatori',lista_attesa:'listaAttesa',crm_attivita:'crmAttivita',documenti_gestionali:'documentiGestionali',cassa_trasferimenti:'cassaTrasferimenti',dg_quote_transfers_v61:'quoteTransfers',dg_whatsapp_inbox_v61:'whatsappInbox',dg_whatsapp_trip_invites_v61:'whatsappInvites',dg_whatsapp_optins_v61:'whatsappOptins',dg_alert_operativi:'alertOperativi',dg_viaggi_redditivita:'redditivitaViaggi',dg_viaggi_chiusure:'viaggiChiusure',dg_system_health:'systemHealth'};
+/* a pagine serve un ordine senza pari merito, altrimenti una riga può saltare */
+const DG_CON_ID=new Set(['viaggi','prenotazioni','clienti','pagamenti','notifiche','prenotazione_posti','noleggi_bus','noleggi_bus_mezzi','noleggi_bus_pagamenti','economia_movimenti','cassa_trasferimenti','dg_quote_transfers_v61','preventivi','viaggi_fermate','lista_attesa','crm_attivita','documenti_gestionali']);
+const DG_ORDINE=t=>DG_CON_ID.has(t)?',id.asc':'';
+let dgUltimaFirma='';
 async function loadAll(forceFresh=false,background=false){
   if(forceFresh)dgGetCache.clear();
   if(loadAllBusy){loadAllQueued=true;return {ok:false,queued:true}}
@@ -1891,28 +1945,30 @@ async function loadAll(forceFresh=false,background=false){
     ['audit_log_gestionale','select=*&order=created_at.desc&limit=150'],['archivio_documenti','select=*&order=updated_at.desc'],
     ['economia_movimenti','select=*&order=data_movimento.desc,created_at.desc'],['carburante_flotta','select=*&order=data_rifornimento.desc,created_at.desc'],
     ['manutenzioni_flotta','select=*&order=data_intervento.desc,created_at.desc'],['anomalie_gestionale','select=*&order=created_at.desc'],['checklist_mezzi','select=*&order=data_check.desc,created_at.desc'],['dg_blocchi_flotta','select=*'],
-    ['operatori_gestionale','select=*&order=nome.asc'],['fornitori','select=*&order=ragione_sociale.asc'],['lista_attesa','select=*&order=created_at.asc'],['crm_attivita','select=*&order=created_at.desc'],['documenti_gestionali','select=*&order=created_at.desc'],['cassa_trasferimenti','select=*&order=created_at.desc'],['dg_quote_transfers_v61','select=*&order=created_at.desc&limit=1000'],['dg_whatsapp_inbox_v61','select=*&order=received_at.desc&limit=200'],['dg_whatsapp_trip_invites_v61','select=*'],['dg_whatsapp_optins_v61','select=*'],['dg_alert_operativi','select=*&order=data_evento.asc'],['dg_viaggi_redditivita','select=*&order=data_partenza.desc'],['dg_viaggi_chiusure','select=*&order=chiusa_at.desc'],['dg_system_health','select=*']
+    ['operatori_gestionale','select=*&order=nome.asc'],['fornitori','select=*&order=ragione_sociale.asc'],['lista_attesa','select=*&order=created_at.asc'],['crm_attivita','select=*&order=created_at.desc'],['documenti_gestionali','select=*&order=created_at.desc'],['cassa_trasferimenti','select=*&order=created_at.desc'],['dg_quote_transfers_v61','select=*&order=created_at.desc'],['dg_whatsapp_inbox_v61','select=*&order=received_at.desc&limit=200'],['dg_whatsapp_trip_invites_v61','select=*'],['dg_whatsapp_optins_v61','select=*'],['dg_alert_operativi','select=*&order=data_evento.asc'],['dg_viaggi_redditivita','select=*&order=data_partenza.desc'],['dg_viaggi_chiusure','select=*&order=chiusa_at.desc'],['dg_system_health','select=*']
   ];
   const dg59ReuseFleet=background && window.matchMedia('(max-width:768px)').matches
     && state.page!=='flotta' && (state.flotta||[]).length>0
     && Date.now()-dg59FleetLastFetched<120000;
   const results=await Promise.allSettled(specs.map(x=>
-    dg59ReuseFleet && x[0]==='flotta' ? Promise.resolve(state.flotta) : api(x[0],x[1])
+    dg59ReuseFleet && x[0]==='flotta' ? Promise.resolve(state.flotta) : /[?&]?limit=/.test(x[1]) ? api(x[0],x[1]) : dgApiAll(x[0],x[1]+DG_ORDINE(x[0]))
   ));
   if(!dg59ReuseFleet && results[5]?.status==='fulfilled') dg59FleetLastFetched=Date.now();
   const data={}, failed=[];
-  results.forEach((r,i)=>{const name=specs[i][0]; if(r.status==='fulfilled') data[name]=r.value||[]; else {data[name]=state[name]||[]; failed.push({table:name,error:String(r.reason?.message||r.reason||'errore')});}});
+  results.forEach((r,i)=>{const name=specs[i][0]; if(r.status==='fulfilled') data[name]=r.value||[]; else {data[name]=state[DG_CHIAVE[name]||name]||[]; failed.push({table:name,error:String(r.reason?.message||r.reason||'errore')});}});
+  const firma=JSON.stringify({...data,dg_system_health:0}),uguale=background&&!failed.length&&!(state.syncErrors||[]).length&&firma===dgUltimaFirma;dgUltimaFirma=firma;
+  if(uguale){markSynced();return {ok:true,failed,unchanged:true}} /* niente di nuovo: la pagina non si ridisegna */
   Object.assign(state,{viaggi:data.viaggi||[],viaggiFermate:data.viaggi_fermate||[],prenotazioni:data.prenotazioni||[],clienti:data.clienti||[],pagamenti:data.pagamenti||[],flotta:data.flotta||[],notifiche:data.notifiche||[],assistenteEventi:data.assistente_eventi||[],assistenteAcconti:data.dg_assistente_acconti||[],checkin:data.accessi_checkin||[],preventivi:data.preventivi||[],impostazioni:[],noleggi:data.noleggi_bus||[],noleggiMezzi:data.noleggi_bus_mezzi||[],noleggiPagamenti:data.noleggi_bus_pagamenti||[],cassaOperatori:data.dg_cassa_operatori||[],prenotazionePosti:data.prenotazione_posti||[],attivita:data.attivita_gestionale||[],scadenze:data.scadenze_gestionale||[],audit:data.audit_log_gestionale||[],archivioDocumenti:data.archivio_documenti||[],economia:data.economia_movimenti||[],carburante:data.carburante_flotta||[],manutenzioni:data.manutenzioni_flotta||[],anomalie:data.anomalie_gestionale||[],checklist:data.checklist_mezzi||[],dgBlocchi:data.dg_blocchi_flotta||[],operatori:data.operatori_gestionale||[],fornitori:data.fornitori||[],listaAttesa:data.lista_attesa||[],crmAttivita:data.crm_attivita||[],documentiGestionali:data.documenti_gestionali||[],cassaTrasferimenti:data.cassa_trasferimenti||[],quoteTransfers:data.dg_quote_transfers_v61||[],whatsappInbox:data.dg_whatsapp_inbox_v61||[],whatsappInvites:data.dg_whatsapp_trip_invites_v61||[],whatsappOptins:data.dg_whatsapp_optins_v61||[],alertOperativi:data.dg_alert_operativi||[],redditivitaViaggi:data.dg_viaggi_redditivita||[],viaggiChiusure:data.dg_viaggi_chiusure||[],systemHealth:data.dg_system_health||[],syncErrors:failed,online:failed.length<specs.length});
   if(typeof window.dg48AfterLoadAll==='function')window.dg48AfterLoadAll(data.notifiche||[],failed.find(x=>x.table==='notifiche')||null);
   try{if(typeof dgApplyOperatorProfile==='function')dgApplyOperatorProfile();}catch{}
   if(!failed.length){setStatus('live');log('Sincronizzazione completa: tutti i moduli online');}else if(failed.length<specs.length){setStatus('degraded',failed.map(x=>x.table).join(', '));log('Sincronizzazione parziale: '+failed.map(x=>x.table).join(', '));}else{setStatus('off','nessun modulo raggiungibile');log('Supabase non raggiungibile');}
-  if(failed.length===specs.length){if(dgRestoreSafeCache73())log('Modalità offline limitata: caricati solo viaggi/flotta/fermate non sensibili');else log('Cache sicura non disponibile: nessun dato personale salvato sul dispositivo')}
+  if(failed.length===specs.length&&!(state.viaggi||[]).length){if(dgRestoreSafeCache73())log('Modalità offline limitata: caricati solo viaggi/flotta/fermate non sensibili');else log('Cache sicura non disponibile: nessun dato personale salvato sul dispositivo')}
   markSynced();
   try{if(!window.__dgEconomyReconciled){window.__dgEconomyReconciled=true;await rpc('dg_reconcile_payments_economia',{});}}catch(e){log('Riconciliazione Economia: '+e.message)}
   dgSaveSafeCache73();
   renderPage(state.page);updateBadge();initFleetCarousels();if(typeof renderPro==='function')renderPro();
   try{if(typeof window.dg44Render==='function')window.dg44Render()}catch(e){console.warn('Dashboard foto flotta',e)}
-  if(failed.length)toast('Sincronizzazione parziale: '+failed.length+' modulo/i non disponibili. Gli altri restano operativi.',false);
+  if(failed.length)toast(failed.length===specs.length?'Sei senza collegamento: vedi gli ultimi dati caricati. Riprovo da solo.':'Alcuni dati non si sono aggiornati: restano gli ultimi letti. Riprovo da solo.',false);
   return {ok:failed.length===0,failed};
   }finally{
     loadAllBusy=false;
@@ -4275,7 +4331,7 @@ async function bootSession(){
     const exp=Number(authSession?.expires_at||0)*1000;
     if(exp && exp<Date.now()+60000){
       const ok=await refreshAuth();
-      if(!ok)throw new Error('Sessione scaduta');
+      if(!ok)throw Object.assign(new Error('Sessione scaduta'),{linea:!window.__dgAccessoScaduto});
     }
     await rpc('dg_security_status',{});
     currentOperator=operatorFromUser(authSession?.user);
@@ -4284,6 +4340,12 @@ async function bootSession(){
     setTimeout(()=>syncAfterOpen(),30);
   }catch(e){
     console.error('boot session',e);
+    /* manca la linea o il server si sta riavviando: l'accesso non si butta via, si riprova da soli */
+    if(e?.linea||/connessione|HTTP 5\d\d/i.test(String(e?.message||''))){
+      showLogin('Collegamento non riuscito: riprovo da solo tra pochi secondi. Non serve rifare l’accesso.');
+      setTimeout(()=>{if($id('app')?.classList.contains('on'))return;bootDone=false;bootSession()},8000);
+      return;
+    }
     authSession=null;
     dgSessionStorage.removeItem('dg_auth');dgSessionStorage.removeItem('dg_login');dgSessionStorage.removeItem('dg_operator');
     showLogin('Sessione scaduta, revocata o non valida. Accedi di nuovo.');
@@ -4657,7 +4719,7 @@ function patch71Renderers(){
 function patchLoadAll71(){
   if(window.__dg71LoadPatched)return;window.__dg71LoadPatched=true;
   const base=loadAll;
-  loadAll=async function(){const r=await base.apply(this,arguments);try{await load71Data();patch71Renderers();if(state.page==='cassa')renderCashClose71();if(state.page==='sentinella')renderQuality71();if(state.page==='dashboard'){renderToday71();renderPins71()}}catch(e){console.warn('DG 7.1 extra data',e)}return r};
+  loadAll=async function(){const r=await base.apply(this,arguments);if(r&&r.unchanged)return r;try{await load71Data();patch71Renderers();if(state.page==='cassa')renderCashClose71();if(state.page==='sentinella')renderQuality71();if(state.page==='dashboard'){renderToday71();renderPins71()}}catch(e){console.warn('DG 7.1 extra data',e)}return r};
 }
 
 function markVersion71(){document.title=document.title.replace(/7\.0/g,'7.1');document.documentElement.dataset.dgVersion=DG71;}
@@ -4854,7 +4916,7 @@ function mark73(){
 async function init73(){
  try{dgPurgeLegacySensitive73()}catch{}
  injectStyles73();injectUI73();injectSentinel73();patchPage73();hardenInputs73();bind73();mark73();
- if(authSession?.access_token){resetIdle73();try{await refreshSecurity73()}catch{await signOut('Sessione non valida. Accedi di nuovo.')}}
+ if(authSession?.access_token){resetIdle73();try{await refreshSecurity73()}catch(e){/* un problema di linea non fa uscire: si esce solo se il server rifiuta l'accesso */if(/HTTP\s+(401|403)|revocat|non valida|scaduto/i.test(String(e?.message||e)))await signOut('Sessione non valida. Accedi di nuovo.');else console.warn('Controllo accesso rimandato:',e?.message||e)}}
  console.info('DELGROSSO Gestionale 7.4 Privacy & Resilience attivo');
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(init73,35),{once:true});else setTimeout(init73,35);
@@ -4960,7 +5022,7 @@ const oldRenderPayments74=window.renderPayments;
 window.renderPayments=function(){if(typeof oldRenderPayments74==='function')oldRenderPayments74();setTimeout(()=>renderReceiptCenter74(false),0)};
 
 const oldLoadAll74=window.loadAll;
-if(typeof oldLoadAll74==='function')window.loadAll=async function(){const r=await oldLoadAll74.apply(this,arguments);setTimeout(()=>renderReceiptCenter74(false),0);return r};
+if(typeof oldLoadAll74==='function')window.loadAll=async function(){const r=await oldLoadAll74.apply(this,arguments);if(r&&r.unchanged)return r;setTimeout(()=>renderReceiptCenter74(false),0);return r};
 
 function stamp74(){
   document.title='DELGROSSO — Sistema Gestionale 7.4 · Ricevute Professionali';
@@ -5098,7 +5160,7 @@ const baseDash=window.renderDashboard;window.renderDashboard=function(){if(typeo
 const basePay=window.renderPayments;window.renderPayments=function(){if(typeof basePay==='function')basePay();setTimeout(renderMasterPayments,0)};
 const baseAi=window.renderAssistant;window.renderAssistant=function(){if(typeof baseAi==='function')baseAi();setTimeout(enhanceAssistant,0)};
 const baseReceipt=window.renderReceiptCenter74;window.renderReceiptCenter74=async function(){if(typeof baseReceipt==='function'&&!M('dg74ReceiptCenter'))await baseReceipt(false);renderMasterReceiptCenter()};
-const prevLoad=window.loadAll;if(typeof prevLoad==='function'){window.loadAll=async function(){const r=await prevLoad.apply(this,arguments);setTimeout(()=>{if(state.page==='dashboard')renderMasterDashboard();if(state.page==='pagamenti')renderMasterPayments();if(state.page==='assistente')enhanceAssistant()},35);return r};try{loadAll=window.loadAll}catch(_){}}
+const prevLoad=window.loadAll;if(typeof prevLoad==='function'){window.loadAll=async function(){const r=await prevLoad.apply(this,arguments);if(r&&r.unchanged)return r;setTimeout(()=>{if(state.page==='dashboard')renderMasterDashboard();if(state.page==='pagamenti')renderMasterPayments();if(state.page==='assistente')enhanceAssistant()},35);return r};try{loadAll=window.loadAll}catch(_){}}
 function stampMaster(){injectMasterStyles();document.title='DELGROSSO — Gestionale MASTER';document.documentElement.dataset.dgVersion='MASTER';const meta=document.querySelector('meta[name="dg-build"]');if(meta)meta.content='DELGROSSO-MASTER-SINGLE-FILE';document.querySelectorAll('.version').forEach(x=>x.textContent='MASTER');setTimeout(()=>{if(state.page==='dashboard')renderMasterDashboard();if(state.page==='pagamenti')renderMasterPayments();if(state.page==='assistente')enhanceAssistant()},40)}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',stampMaster,{once:true});else stampMaster();
 console.info('DELGROSSO Gestionale MASTER · Dashboard/Pagamenti/Assistente revisionati');
@@ -5215,7 +5277,7 @@ const nav=document.querySelector('#sideNav');if(nav){const d=nav.querySelector('
 const mm=document.querySelector('.mobile-menu-grid');if(mm){const d=mm.querySelector("button[onclick*=\"mobileGo('dashboard')\"]"),c=mm.querySelector("button[onclick*=\"mobileGo('controlroom')\"]");if(d&&c)d.insertAdjacentElement('afterend',c)}
 const prevDash=window.renderDashboard;window.renderDashboard=function(){if(typeof prevDash==='function')prevDash.apply(this,arguments);setTimeout(finalDashboardSeparation,0)};try{renderDashboard=window.renderDashboard}catch(_){}
 const prevCtrl=window.renderControlRoom;window.renderControlRoom=function(){if(typeof prevCtrl==='function')prevCtrl.apply(this,arguments);setTimeout(finalControlRoomSeparation,0)};try{renderControlRoom=window.renderControlRoom}catch(_){}
-const prevLoad=window.loadAll;if(typeof prevLoad==='function'){window.loadAll=async function(){const r=await prevLoad.apply(this,arguments);setTimeout(()=>{if(state.page==='dashboard')finalDashboardSeparation();if(state.page==='controlroom')finalControlRoomSeparation()},80);return r};try{loadAll=window.loadAll}catch(_){}}
+const prevLoad=window.loadAll;if(typeof prevLoad==='function'){window.loadAll=async function(){const r=await prevLoad.apply(this,arguments);if(r&&r.unchanged)return r;setTimeout(()=>{if(state.page==='dashboard')finalDashboardSeparation();if(state.page==='controlroom')finalControlRoomSeparation()},80);return r};try{loadAll=window.loadAll}catch(_){}}
 // Selector change must immediately refresh stop counts.
 setTimeout(()=>{const s=F('controlTripSelect');if(s&&!s.dataset.boardingBound){s.dataset.boardingBound='1';s.addEventListener('change',()=>setTimeout(finalControlRoomSeparation,0))}},150);
 setTimeout(()=>{if(state?.page==='dashboard')finalDashboardSeparation();if(state?.page==='controlroom')finalControlRoomSeparation()},180);
@@ -6198,9 +6260,10 @@ body,.main,.content{background:linear-gradient(180deg,#eef4f8 0%,#eaf1f6 100%)!i
   const baseLoadAll=window.loadAll;
   if(typeof baseLoadAll==='function'){
     window.loadAll=async function(forceFresh){
-      try{ window.showBusLoader(forceFresh?'Sto aggiornando il gestionale e ricaricando i dati reali…':'Sto caricando il gestionale…'); }catch{}
+      if(!arguments[1])try{ window.showBusLoader(forceFresh?'Sto aggiornando il gestionale e ricaricando i dati reali…':'Sto caricando il gestionale…'); }catch{}
       try{
         const res=await baseLoadAll.apply(this,arguments);
+        if(res&&res.unchanged)return res;
         applySyntheticAlerts();
         try{ if(typeof window.renderPage==='function') window.renderPage(state?.page||'dashboard'); if(typeof window.dashboardAlerts7==='function') window.dashboardAlerts7(); }catch{}
         return res;
@@ -6798,6 +6861,7 @@ document.addEventListener('change',e=>{if(e.target?.id==='b_trip')setTimeout(ref
 document.addEventListener('click',e=>{if(/prenotazione|booking/i.test(e.target?.textContent||''))setTimeout(refreshBusAvailability,500)});
 })();
 </script>
+<style id="dg-altre-style">html body.dg44-ready #dg44-workspace .dg47-trip-actions .dg47-new-trip{color:#fff!important}.dg-altre{margin-top:14px}.dg-altre>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700;color:#0c315d;font-size:16px}.dg-altre>summary::before{content:"›";margin-right:8px;font-size:20px}.dg-altre[open]>summary::before{transform:rotate(90deg)}.dg-altre>.dg-v5-actions{margin-top:8px}</style>
 <style id="dgquote-style">
 .dgquote-wrap{display:grid;gap:16px}.dgquote-hint{background:#eaf3fb;color:#1b4969;padding:15px;border-radius:12px;border:1px solid #d1e4f4}.dgquote-tools{display:flex;gap:12px;flex-wrap:wrap}.dgquote-tools label{display:flex;gap:8px;align-items:center;font-weight:700;color:#304761}.dgquote-tools input,.dgquote-tools select{background:white;border:1px solid #cedbea;border-radius:8px;padding:10px;color:#20344b}.dgquote-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.dgquote-metric{background:white;border:1px solid #e2eaf2;border-radius:12px;padding:18px;box-shadow:0 4px 12px #14283f08}.dgquote-metric strong{display:block;font-size:24px;color:#183555}.dgquote-metric span{color:#5c6d82;font-size:12px}.dgquote-card{background:white;border:1px solid #dfe8f0;border-radius:13px;margin-bottom:14px;overflow:hidden}.dgquote-head{padding:16px;display:flex;align-items:center;justify-content:space-between;gap:12px;background:#f7fafd}.dgquote-head strong{font-size:16px}.dgquote-head small{display:block;color:#6c7e91}.dgquote-summary{display:flex;flex-wrap:wrap;gap:12px;color:#2b4965;font-weight:700}.dgquote-detail{width:100%;border-collapse:collapse}.dgquote-detail th,.dgquote-detail td{text-align:left;padding:11px 14px;border-top:1px solid #e7edf3;font-size:13px}.dgquote-detail th{background:#fbfcff;color:#59718a}.dgquote-muted{color:#8b5b19}.dgquote-empty{padding:30px;background:white;border-radius:12px;color:#60748b}@media(max-width:800px){.dgquote-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.dgquote-head{display:block}.dgquote-detail{display:block;overflow-x:auto}.dgquote-tools label{width:100%;justify-content:space-between}}@media print{.sidebar,.topbar,.mobile-nav,.section-actions,.dgquote-tools,.dgquote-hint{display:none!important}.main{margin:0!important}.page{display:none!important}#page-contabilitaquote{display:block!important}.dgquote-card{break-inside:avoid}body{background:white!important}}
 </style>
@@ -7160,7 +7224,18 @@ function build(){
  <div class="dg54-direct"><div><strong>🎛️ Control Room · Posti e Passeggeri</strong><span>Consulta piantina, prenotati e BUS BIS per ogni partenza</span></div><button type="button" onclick="dg44Go('controlroom')">Apri Control Room →</button></div>
 
  <section class="dg-v5-shortcuts" aria-label="Funzioni operative DELGROSSO" id="dg-v5-shortcuts">
-  <div class="dg-v5-shortcuts-top"><div><span class="dg-v5-eyebrow">FUNZIONI PRINCIPALI</span><h2>Accesso rapido al gestionale</h2><p>Apri direttamente le funzioni richieste, senza un secondo menu o login.</p></div><span class="dg-v5-tag">Versione V5 · menu reale</span></div>
+  <div class="dg-v5-shortcuts-top"><div><h2>Cosa devi fare?</h2></div></div>
+  <div class="dg-v5-actions" id="dg-compiti">
+   <button type="button" onclick="go('prenotazioni');openBookingModal()"><span class="dg-v5-ico">+</span><strong>Nuova prenotazione</strong><small>Scegli la gita, poi nome e posti</small></button>
+   <button type="button" onclick="openPaymentModal()"><span class="dg-v5-ico">€</span><strong>Incassa acconto o saldo</strong><small>Scegli il cliente e l’importo</small></button>
+   <button type="button" onclick="dg44Go('prenotazioni')"><span class="dg-v5-ico">▣</span><strong>Lista passeggeri</strong><small>Prenotazioni, telefoni e pagamenti</small></button>
+   <button type="button" onclick="dg44Go('controlroom')"><span class="dg-v5-ico">▤</span><strong>Piantina dei posti</strong><small>Chi è seduto dove</small></button>
+   <button type="button" onclick="dg44Go('riepilogo-viaggio')"><span class="dg-v5-ico">◈</span><strong>Conti di una gita</strong><small>Incassi, spese e quote di una gita</small></button>
+   <button type="button" onclick="dg44Go('contabilitaquote')"><span class="dg-v5-ico">⇄</span><strong>Quote Nicola / Raffaele</strong><small>Di quest’anno, gita per gita</small></button>
+   <button type="button" onclick="dg44Go('cassa')"><span class="dg-v5-ico">✓</span><strong>Chiudi la cassa</strong><small>Contanti di oggi e chiusura della sera</small></button>
+   <button type="button" onclick="dg47NewTrip()"><span class="dg-v5-ico">+</span><strong>Nuova gita</strong><small>Crea una partenza e mettila sul sito</small></button>
+  </div>
+  <details class="dg-altre"><summary>Altre scorciatoie</summary>
   <div class="dg-v5-actions">
    <button type="button" onclick="dg44Go('suite:piantine')"><span class="dg-v5-ico">▤</span><strong>Crea / Modifica piantine</strong><small>Editor GT53, GT63 e libreria</small></button>
    <button type="button" onclick="go('dg34-nicola')"><span class="dg-v5-ico">€</span><strong>Contabilità Nicola</strong><small>Movimenti, saldo e PDF</small></button>
@@ -7174,7 +7249,7 @@ function build(){
    <button type="button" onclick="window.dg8OpenWA?.()"><span class="dg-v5-ico">📱</span><strong>Numeri WhatsApp per viaggio</strong><small>Seleziona, copia e VCF iOS/Android</small></button>
    <button type="button" onclick="window.dg9OpenRoster?.()"><span class="dg-v5-ico">📄</span><strong>Liste prenotati PDF</strong><small>Singolo viaggio, tutti i viaggi, salva su iPhone</small></button>
    <button type="button" onclick="dg44Go('scheda-cliente')"><span class="dg-v5-ico">👤</span><strong>Scheda cliente</strong><small>Acconti, saldi, ricevute e prossimi viaggi</small></button>
-  </div>
+  </div></details>
  </section>
  <div class="dg44-stats" id="dg44-stats" aria-live="polite"></div>
  <div class="dg44-two-up"><section class="dg44-card"><div class="dg44-card-head"><h2>${S('calendar')} Le prossime partenze</h2><div class="dg47-trip-actions"><button type="button" class="dg47-new-trip" onclick="dg47NewTrip()">+ Nuovo viaggio</button><button type="button" onclick="dg44Go('viaggi')">Vedi tutte →</button></div></div><div class="dg44-trip-list" id="dg44-trips"></div></section><section class="dg44-card"><div class="dg44-card-head"><h2>${S('bell')} Notifiche e attività</h2><button type="button" onclick="dg44Go('comunicazioni')">Vedi tutte →</button></div><div class="dg44-notice-list" id="dg44-notices"></div></section></div>
@@ -8146,7 +8221,7 @@ html body.dg44-ready.dg44-authenticated #app.app.on > main.main #page-dashboard.
 <script src="./suite/operator-ledger.js?v=20261116-dg34"></script>
 <script src="./dg34-contabilita.js?v=20270101-anno" defer></script>
 <link rel="stylesheet" href="./dg-compenso-nicola.css?v=20261221-v2">
-<script defer src="./dg-compenso-nicola.js?v=20261221-v2"></script>
+<script defer src="./dg-compenso-nicola.js?v=20270101-anno"></script>
 <link rel="stylesheet" href="./dg-sposta-clienti-posti.css?v=20261119-v1">
 <script defer src="./dg-sposta-clienti-posti.js?v=20261119-v1"></script>
 <link rel="stylesheet" href="./dg99-sposta-gruppi.css?v=20261214-dg99">
