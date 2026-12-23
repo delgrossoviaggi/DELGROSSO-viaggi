@@ -2,7 +2,7 @@
    Si scrive per le gite nuove solo a chi ha detto SÌ (dg_whatsapp_contatti), come nel gestionale attuale;
    a chi ha detto NO mai. Ogni messaggio si apre in WhatsApp: l'operatore preme invia. */
 import { S, tripById, tripName, tripStats, myName, busGroup, groupStats, isOnline, stopsOf, normStop, nameKey } from '../data.js';
-import { get, getAll, rpc } from '../api.js';
+import { get, getAll, rpc, post, del } from '../api.js';
 import { townIndex, towns, paesiBox, townOf } from '../paesi.js';
 import { esc, eur, num, r2, today, addDays, daysBetween, fold, phoneDigits, titleCase, plural, dateShort, dayWords, waNumber, telHref, whenIt } from '../util.js';
 import { ic, sheet, closeSheet, toast, empty } from '../ui.js';
@@ -23,13 +23,14 @@ async function load(ctx, force = false) {
   D.loading = true; D.error = '';
   try {
     const since = new Date(Date.now() - 365 * 864e5).toISOString();
-    const [cl, bk, tr, wa, sent, stops] = await Promise.all([
+    const [cl, bk, tr, wa, sent, stops, blk] = await Promise.all([
       get('clienti', { select: 'id,nome,cognome,telefono,email,note,created_at', limit: '5000' }),
-      getAll('prenotazioni', { select: 'id,viaggio_id,cliente_id,cliente,cliente_nome,telefono,posti,totale,pagato,stato,created_at,riserva_aziendale,fermata_partenza', order: 'created_at.desc,id.asc' }),
+      getAll('prenotazioni', { select: 'id,viaggio_id,cliente_id,cliente,cliente_nome,telefono,email,posti,totale,pagato,stato,created_at,riserva_aziendale,fermata_partenza', order: 'created_at.desc,id.asc' }),
       getAll('viaggi', { select: 'id,titolo,destinazione,data_partenza,bis_parent_id,stato' }),
       get('dg_whatsapp_contatti', { select: 'chiave,telefono,nome,consenso,aggiornato_il', limit: '10000' }).catch(() => []),
       get('dg_whatsapp_invii', { select: 'chiave,tipo,viaggio_id,inviato_il', tipo: 'in.(gita,consenso)', inviato_il: 'gte.' + since, limit: '10000' }).catch(() => []),
-      getAll('viaggi_fermate', { select: 'id,nome' }).catch(() => [])
+      getAll('viaggi_fermate', { select: 'id,nome' }).catch(() => []),
+      get('dg_clienti_bloccati', { select: 'id,nome,telefono_chiave,email' }).catch(() => [])
     ]);
     D.idx = townIndex((stops || []).map(x => x.nome)); townCache.clear();
     D.trips = tr || []; D.wa = new Map((wa || []).map(x => [x.chiave, x])); D.sent = sent || [];
@@ -58,7 +59,7 @@ async function load(ctx, force = false) {
     }).sort((a, b) => b.gite - a.gite || a.nome.localeCompare(b.nome, 'it'));
     /* chi ha lo stesso numero: i messaggi e il sì valgono per il telefono, quindi si scrive una volta sola */
     const byTel = new Map(); for (const c of D.list) { const t = key9(c.tel); if (!t) continue; if (!byTel.has(t)) byTel.set(t, []); byTel.get(t).push(c); }
-    for (const c of D.list) c.mates = byTel.get(key9(c.tel)) || [c];
+    for (const c of D.list) { c.mates = byTel.get(key9(c.tel)) || [c]; c.block = (key9(c.tel) && (blk || []).find(x => x.telefono_chiave === key9(c.tel))) || null; }
   } catch (e) { D.error = e.message; }
   D.loading = false;
   if (ctx) ctx.render();
@@ -66,7 +67,7 @@ async function load(ctx, force = false) {
 
 const oncePerTel = list => { const seen = new Set(); return list.filter(c => { const t = key9(c.tel); if (!t) return true; if (seen.has(t)) return false; seen.add(t); return true; }); };
 /* clienti da riconquistare: hanno viaggiato, ma non da un po' e non hanno gite prenotate */
-const lost = c => c.gite > 0 && !c.mates.some(x => x.future) && c.lastDay && c.lastDay < addDays(today(), -Math.round(V.mesi * 30.4));
+const lost = c => !c.block && c.gite > 0 && !c.mates.some(x => x.future) && c.lastDay && c.lastDay < addDays(today(), -Math.round(V.mesi * 30.4));
 /* il paese del cliente: quello da cui sale più spesso */
 const townCache = new Map();
 function townOfClient(c) {
@@ -84,7 +85,7 @@ function similar(c) {
   if (c.mates.some(x => x.books.some(b => ids.has(b.viaggio_id)))) return null;
   return c.books.find(b => b.t && !ids.has(b.t.id) && destKey(b.t) === key) || null;
 }
-const target = c => c.wa === 'si' && waNumber(c.tel) && (V.chi === 'simili' ? !!similar(c) : V.chi === 'tutti' ? c.gite >= 1 : c.gite >= ABITUALE) && (!V.paese || townOfClient(c) === V.paese);
+const target = c => !c.block && c.wa === 'si' && waNumber(c.tel) && (V.chi === 'simili' ? !!similar(c) : V.chi === 'tutti' ? c.gite >= 1 : c.gite >= ABITUALE) && (!V.paese || townOfClient(c) === V.paese);
 const match = c => {
   if (V.f === 'abituali' && c.gite < ABITUALE) return false;
   if (V.f === 'persi' && !lost(c)) return false;
@@ -95,7 +96,7 @@ const match = c => {
   const d = q.replace(/\D/g, '');
   return (d.length >= 4 && phoneDigits(c.tel).includes(d)) || fold(c.nome).includes(q);
 };
-const badge = c => `${c.gite >= ABITUALE ? '<span class="chip ok">abituale</span>' : ''}${c.wa === 'si' ? '<span class="chip wa-si">sì WhatsApp</span>' : c.wa === 'no' ? '<span class="chip">no messaggi</span>' : ''}`;
+const badge = c => c.block ? '<span class="chip none">bloccato</span>' : `${c.gite >= ABITUALE ? '<span class="chip ok">abituale</span>' : ''}${c.wa === 'si' ? '<span class="chip wa-si">sì WhatsApp</span>' : c.wa === 'no' ? '<span class="chip">no messaggi</span>' : ''}`;
 
 export function render(params, ctx) {
   if (!D.list && !D.error) { load(ctx); return `<div class="page"><header class="page-head"><h1>Clienti</h1></header><div class="boot inline"><p>Carico i clienti</p></div></div>`; }
@@ -129,7 +130,7 @@ export function render(params, ctx) {
 export const title = 'Clienti';
 
 /* ---------- RACCOGLI IL SÌ: chi ha viaggiato con voi e non ha ancora detto sì o no ai messaggi delle gite ---------- */
-const askable = c => c.wa !== 'si' && c.wa !== 'no' && c.gite >= 1 && /^\d{11,15}$/.test(waNumber(c.tel));
+const askable = c => !c.block && c.wa !== 'si' && c.wa !== 'no' && c.gite >= 1 && /^\d{11,15}$/.test(waNumber(c.tel));
 const asked = c => D.sent.find(x => x.chiave === key9(c.tel) && x.tipo === 'consenso');
 const askText = c => `Ciao ${c.nome.split(' ')[0]}! Sono ${myName() || 'DELGROSSO Viaggi'} di DELGROSSO Viaggi 🚌\nGrazie per aver viaggiato con noi! Ti va di ricevere qui su WhatsApp le nostre prossime gite? Ti scriviamo solo quando c’è una gita nuova o si liberano dei posti.\nRispondi SÌ per riceverle, oppure NO e non ti scriviamo più per le gite.`;
 function askBox(list, all) {
@@ -168,12 +169,14 @@ function clientSheet(k) {
   sheet(`<div class="cli-head"><span class="avatar big">${esc(c.nome.charAt(0))}</span><div><b>${esc(c.nome)}</b><small>${esc(c.tel || 'senza telefono')}</small><span class="cli-badges">${badge(c)}</span></div></div>
     <div class="row2">${c.tel ? `<a class="btn ghost" href="${esc(telHref(c.tel))}">${ic('phone')} Chiama</a>` : ''}${/^\d{11,15}$/.test(wa) ? `<a class="btn ghost" href="https://wa.me/${wa}" target="_blank" rel="noopener">${ic('chat')} WhatsApp</a>` : ''}</div>
     <div class="fine-nums cli-nums"><div><small>Gite</small><b>${c.gite}</b></div><div><small>Pagato</small><b>${eur(c.pagato)}</b></div><div><small>Da pagare</small><b class="${c.deve > 0 ? 'neg' : ''}">${eur(c.deve)}</b></div></div>
-    ${key9(c.tel) ? `<section class="cli-wa"><b>Messaggi delle gite nuove su WhatsApp</b><small>${c.wa === 'si' ? 'Ha detto sì.' : c.wa === 'no' ? 'Ha detto no: non scrivergli per le gite.' : 'Non l’ha ancora detto: chiediglielo prima di segnarlo.'}</small>
+    ${c.block ? `<p class="banner warn-b"><span><b>Cliente bloccato</b>: non può prenotare, né dal sito né dal gestionale, e non riceve i messaggi delle gite.</span></p>` : ''}
+    ${!c.block && key9(c.tel) ? `<section class="cli-wa"><b>Messaggi delle gite nuove su WhatsApp</b><small>${c.wa === 'si' ? 'Ha detto sì.' : c.wa === 'no' ? 'Ha detto no: non scrivergli per le gite.' : 'Non l’ha ancora detto: chiediglielo prima di segnarlo.'}</small>
       <div class="seg"><button class="${c.wa === 'si' ? 'on' : ''}" data-act="cliWa" data-k="${esc(c.k)}" data-v="si" aria-pressed="${c.wa === 'si'}">Ha detto sì</button><button class="${c.wa === 'no' ? 'on' : ''}" data-act="cliWa" data-k="${esc(c.k)}" data-v="no" aria-pressed="${c.wa === 'no'}">Ha detto no</button></div></section>` : ''}
-    ${up.length ? `<details class="wait-add"><summary>${ic('plus')} Nuova prenotazione per ${esc(c.nome.split(' ')[0])}</summary><div class="chips">${up.map(t => `<button class="chip pick" data-act="cliBook" data-k="${esc(c.k)}" data-t="${t.id}">${esc(dateShort(t.data_partenza))}, ${esc(tripName(t))}${busGroup(t).length > 1 ? ' bus ' + (num(t.bis_numero) || 1) : ''}</button>`).join('')}</div></details>` : ''}
+    ${up.length && !c.block ? `<details class="wait-add"><summary>${ic('plus')} Nuova prenotazione per ${esc(c.nome.split(' ')[0])}</summary><div class="chips">${up.map(t => `<button class="chip pick" data-act="cliBook" data-k="${esc(c.k)}" data-t="${t.id}">${esc(dateShort(t.data_partenza))}, ${esc(tripName(t))}${busGroup(t).length > 1 ? ' bus ' + (num(t.bis_numero) || 1) : ''}</button>`).join('')}</div></details>` : ''}
     <h3 class="cli-h">Gite</h3>
     ${c.books.length ? `<ul class="cli-trips">${c.books.map(b => { const r = Math.max(0, r2(num(b.totale) - num(b.pagato))), here = b.t && tripById(b.t.id);
-      return `<li>${here ? `<a href="#/viaggio/${b.t.id}?tab=passeggeri">` : '<div>'}<span class="ct-date">${b.t ? esc(dateShort(b.t.data_partenza)) : ''}</span><span class="ct-name"><b>${esc(b.t ? tripName(b.t) : 'Gita')}</b><small>${plural(num(b.posti), 'persona', 'persone')}, ${eur(b.totale)}</small></span><span class="chip ${r > 0 ? (num(b.pagato) > 0 ? 'part' : 'none') : 'ok'}">${r > 0 ? 'deve ' + eur(r) : 'pagato'}</span>${here ? '</a>' : '</div>'}</li>`; }).join('')}</ul>` : '<p class="muted">Nessuna gita ancora.</p>'}`, { title: 'Cliente' });
+      return `<li>${here ? `<a href="#/viaggio/${b.t.id}?tab=passeggeri">` : '<div>'}<span class="ct-date">${b.t ? esc(dateShort(b.t.data_partenza)) : ''}</span><span class="ct-name"><b>${esc(b.t ? tripName(b.t) : 'Gita')}</b><small>${plural(num(b.posti), 'persona', 'persone')}, ${eur(b.totale)}</small></span><span class="chip ${r > 0 ? (num(b.pagato) > 0 ? 'part' : 'none') : 'ok'}">${r > 0 ? 'deve ' + eur(r) : 'pagato'}</span>${here ? '</a>' : '</div>'}</li>`; }).join('')}</ul>` : '<p class="muted">Nessuna gita ancora.</p>'}
+    ${key9(c.tel) ? `<button class="btn ghost wide-btn" data-act="${c.block ? 'cliSblocca' : 'cliBlocca'}" data-k="${esc(c.k)}">${c.block ? 'Sblocca il cliente' : 'Blocca il cliente'}</button>` : ''}`, { title: 'Cliente' });
 }
 
 function avvisaSheet(tid) {
@@ -220,6 +223,20 @@ export const actions = {
   cliReload(el, ctx) { D.error = ''; load(ctx, true); },
   avvisa() { if (V.trip) avvisaSheet(V.trip); },
   cliBook(el) { const c = D.list.find(x => x.k === el.dataset.k); if (c) newBooking(el.dataset.t, { nome: c.nome, tel: c.tel }); },
+  async cliBlocca(el, ctx) {
+    const c = D.list.find(x => x.k === el.dataset.k); if (!c) return;
+    if (!confirm('Bloccare ' + c.nome + '? Con questo numero non si potrà più prenotare, né dal sito né dal gestionale. Le gite già fatte restano nello storico.')) return;
+    const mail = (c.books.find(b => b.email) || {}).email || null; el.disabled = true;
+    try { await post('dg_clienti_bloccati', { nome: c.nome, telefono: c.tel, email: mail }); closeSheet(); toast(c.nome + ': bloccato'); await load(ctx, true); }
+    catch (e) { el.disabled = false; toast(e.message, true); }
+  },
+  async cliSblocca(el, ctx) {
+    const c = D.list.find(x => x.k === el.dataset.k); if (!c || !c.block) return;
+    if (!confirm('Sbloccare ' + c.nome + '? Potrà di nuovo prenotare.')) return;
+    el.disabled = true;
+    try { await del('dg_clienti_bloccati', { id: 'eq.' + c.block.id }); closeSheet(); toast(c.nome + ': può di nuovo prenotare'); await load(ctx, true); }
+    catch (e) { el.disabled = false; toast(e.message, true); }
+  },
   async cliAsk(el, ctx) {
     const c = D.list.find(x => x.k === el.dataset.k); if (!c) return;
     el.disabled = true;

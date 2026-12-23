@@ -12,6 +12,7 @@ import { openReceipt, openConfirmation } from './pdf.js';
 const METODI = ['Contanti', 'POS', 'Bonifico'];
 let B = null;            /* bozza della nuova prenotazione */
 let P = null;            /* bozza dell'incasso */
+let BLOCCATI = [];       /* clienti bloccati: il database li rifiuta comunque, qui lo si dice prima */
 let CLIENTI = null;      /* rubrica, caricata alla prima prenotazione */
 
 /* posti liberi e scelta automatica di posti vicini */
@@ -42,6 +43,7 @@ export function newBooking(tid, preset = {}) {
   B = { tid, nome: preset.nome || '', tel: preset.tel || '', pax, stop: preset.stop || '', seats: preset.seats && preset.seats.length ? preset.seats.map(String) : autoSeats(t, pax), totEdit: '', acc: 'nessuno', accAltro: '', met: 'Contanti', note: preset.note || '', wa: false };
   if (preset.seats && preset.seats.length) B.pax = preset.seats.length;
   if (!CLIENTI) get('clienti', { select: 'nome,cognome,telefono', limit: '5000' }).then(r => { CLIENTI = r || []; }).catch(() => { CLIENTI = []; });
+  get('dg_clienti_bloccati', { select: 'nome,telefono_chiave' }).then(r => { BLOCCATI = r || []; const el = document.getElementById('nbSugg'); if (el && B) el.innerHTML = suggestions(); }).catch(() => {});
   drawBooking();
 }
 function seatMapPick(t) {
@@ -100,7 +102,13 @@ function knownHint() {
   if (t && same.length) return '<p class="muted small">C’è già un cliente con questo nome ma con un altro numero: se è lui, toccalo qui sotto. Altrimenti salvo una scheda nuova.</p>';
   return '';
 }
-const suggestions = () => knownHint() + dupHint() + favHint() + clientSugg();
+function blockHint() {
+  const d = phoneDigits(B.tel), t = d.length >= 9 ? d.slice(-9) : '', n = nameKey(B.nome);
+  if (t && BLOCCATI.some(x => x.telefono_chiave === t)) return '<div class="nb-dup" role="alert"><b>Cliente bloccato</b>Questo numero non può prenotare. Per riammetterlo sbloccalo dalla sua scheda in Clienti.</div>';
+  if (n.includes(' ') && BLOCCATI.some(x => nameKey(x.nome) === n)) return '<div class="nb-dup" role="alert"><b>Attenzione</b>Ha lo stesso nome di un cliente bloccato: controlla che non sia la stessa persona con un altro numero.</div>';
+  return '';
+}
+const suggestions = () => blockHint() + knownHint() + dupHint() + favHint() + clientSugg();
 function clientSugg() {
   if (!CLIENTI) return '';
   const q = fold(B.nome).trim(), d = phoneDigits(B.tel);
