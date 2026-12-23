@@ -1,0 +1,215 @@
+// DG 23/12/2026 — Pagamenti online dal sito con PayPal: conto PayPal, carte (anche prepagate), Apple Pay, Google Pay.
+// Regole di sicurezza:
+//  * l'importo lo calcola il database (quello che manca da pagare): il browser non può sceglierlo;
+//  * ogni chiamata del sito porta il codice segreto della prenotazione (confirmation_token);
+//  * l'esito si legge sempre da PayPal con le nostre credenziali, mai da quello che dice il browser o il webhook;
+//  * le credenziali stanno nei secret della funzione: PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET, PAYPAL_ENV (live|sandbox).
+//    Senza credenziali la funzione risponde «non attivo» e il sito continua a mostrare solo il pagamento in contanti.
+// Azioni: config, create, capture (dal sito), sync (dal gestionale, solo operatori), webhook PayPal (event_type).
+
+type R = Record<string, any>;
+const env = (k: string) => (typeof Deno !== "undefined" ? Deno.env.get(k) : undefined) || "";
+const SB_URL = env("SUPABASE_URL");
+const SB_KEY = env("SUPABASE_SERVICE_ROLE_KEY");
+const PP_ID = env("PAYPAL_CLIENT_ID").trim();
+const PP_SECRET = env("PAYPAL_CLIENT_SECRET").trim();
+const PP_ENV = env("PAYPAL_ENV").trim().toLowerCase() === "sandbox" ? "sandbox" : "live";
+const PP_API = PP_ENV === "sandbox" ? "https://api-m.sandbox.paypal.com" : "https://api-m.paypal.com";
+const ENABLED = !!(PP_ID && PP_SECRET && SB_URL && SB_KEY);
+
+const H = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS", "Content-Type": "application/json; charset=utf-8" };
+const J = (d: unknown, s = 200) => new Response(JSON.stringify(d), { status: s, headers: H });
+const T = (v: unknown) => String(v ?? "").trim();
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ORDER = /^[A-Z0-9]{8,40}$/;
+
+const MSG: R = {
+  PRENOTAZIONE_NON_TROVATA: "Prenotazione non trovata.",
+  ORDINE_NON_TROVATO: "Pagamento non trovato. Ricarica la pagina e riprova.",
+  ANNULLATA: "Questa prenotazione è stata annullata: il pagamento non è possibile.",
+  PARTITA: "Il viaggio è già partito: il pagamento online non è più possibile.",
+  GIA_PAGATA: "Questa prenotazione risulta già pagata.",
+  IN_CORSO: "Il pagamento è già in corso: attendi qualche secondo.",
+  IN_ATTESA: "PayPal sta verificando il pagamento: riceverai la conferma appena è approvato.",
+  RIFIUTATO: "Il pagamento non è andato a buon fine. Prova con un altro metodo.",
+  REGISTRAZIONE: "Il pagamento è arrivato ma non siamo riusciti a registrarlo: ti contattiamo noi, non pagare di nuovo.",
+};
+const msg = (m: string) => MSG[m] || "Pagamento non riuscito. Riprova o paga in contanti.";
+
+/* ---------- database (solo il servizio può usare queste funzioni) ---------- */
+async function rpc(name: string, args: R) {
+  const r = await fetch(`${SB_URL}/rest/v1/rpc/${name}`, { method: "POST", headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}`, "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(args) });
+  const t = await r.text(); let d: any = null; try { d = t ? JSON.parse(t) : null; } catch { d = t; }
+  if (!r.ok) throw new Error(`Database ${name}: ${r.status} ${typeof d === "string" ? d : d?.message || ""}`.slice(0, 300));
+  return d;
+}
+
+/* ---------- PayPal ---------- */
+let tok: { v: string; exp: number } | null = null;
+async function ppToken() {
+  if (tok && tok.exp > Date.now() + 60000) return tok.v;
+  const r = await fetch(`${PP_API}/v1/oauth2/token`, { method: "POST", headers: { Authorization: "Basic " + btoa(`${PP_ID}:${PP_SECRET}`), "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" }, body: "grant_type=client_credentials" });
+  const d = await r.json().catch(() => null);
+  if (!r.ok || !d?.access_token) throw new Error(`PayPal: accesso non riuscito (${r.status}). Controlla Client ID e Secret.`);
+  tok = { v: d.access_token, exp: Date.now() + Number(d.expires_in || 300) * 1000 };
+  return tok.v;
+}
+async function pp(method: string, path: string, body?: unknown, requestId?: string) {
+  const h: R = { Authorization: `Bearer ${await ppToken()}`, "Content-Type": "application/json", Accept: "application/json", Prefer: "return=representation" };
+  if (requestId) h["PayPal-Request-Id"] = requestId;
+  const r = await fetch(`${PP_API}${path}`, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) });
+  const t = await r.text(); let d: any = null; try { d = t ? JSON.parse(t) : null; } catch { d = { raw: t }; }
+  return { ok: r.ok, status: r.status, data: d || {} };
+}
+const issueOf = (d: R) => T(d?.details?.[0]?.issue || d?.name);
+function fonteOf(order: R, fallback = "") {
+  const ps = order?.payment_source || {};
+  if (ps.apple_pay) return "applepay";
+  if (ps.google_pay) return "googlepay";
+  if (ps.card) return "card";
+  if (ps.paypal) return "paypal";
+  return ["paypal", "card", "applepay", "googlepay"].includes(fallback) ? fallback : "";
+}
+function captureOf(order: R) {
+  const c = order?.purchase_units?.[0]?.payments?.captures?.[0];
+  if (!c) return null;
+  return { id: T(c.id), status: T(c.status).toUpperCase(), amount: Number(c.amount?.value), currency: T(c.amount?.currency_code) };
+}
+
+/* Registra l'esito leggendo l'ordine da PayPal. */
+async function record(orderId: string, order: R, fallbackFonte = "") {
+  const c = captureOf(order);
+  if (!c) return { success: false, error: msg("RIFIUTATO") };
+  if (c.currency && c.currency !== "EUR") {
+    await rpc("dg_paypal_fail", { p_order_id: orderId, p_stato: "ERRORE", p_errore: `Valuta inattesa ${c.currency}` });
+    return { success: false, error: msg("REGISTRAZIONE") };
+  }
+  const d = await rpc("dg_paypal_complete", { p_order_id: orderId, p_capture_id: c.id, p_importo: c.amount, p_fonte: fonteOf(order, fallbackFonte), p_stato: c.status });
+  if (d?.ok) return { success: true, importo: Number(d.importo), ricevuta: d.ricevuta || "", gia: !!d.gia, fonte: fonteOf(order, fallbackFonte) };
+  return { success: false, attesa: d?.motivo === "IN_ATTESA", error: msg(d?.motivo) };
+}
+
+/* Incassa un ordine approvato dal cliente. bookingId/token null = chiamata interna (webhook o controllo dal gestionale). */
+async function finalize(orderId: string, bookingId: string | null, token: string | null, fonte = "") {
+  const cl = await rpc("dg_paypal_claim", { p_order_id: orderId, p_booking: bookingId, p_token: token });
+  if (!cl?.ok) return { success: false, error: msg(cl?.motivo), motivo: cl?.motivo };
+  if (cl.gia) return { success: true, gia: true, importo: Number(cl.importo), ricevuta: cl.ricevuta || "" };
+  let cap = await pp("POST", `/v2/checkout/orders/${orderId}/capture`, {}, `dgcap-${orderId}-${crypto.randomUUID()}`);
+  if (!cap.ok) {
+    const issue = issueOf(cap.data);
+    if (issue === "INSTRUMENT_DECLINED" || issue === "PAYER_ACTION_REQUIRED") {
+      await rpc("dg_paypal_fail", { p_order_id: orderId, p_stato: "CREATO", p_errore: issue });
+      return { success: false, retry: true, error: "Il pagamento è stato rifiutato. Prova con un altro metodo o un’altra carta." };
+    }
+    // Esito incerto o già incassato: si chiede a PayPal com'è davvero l'ordine.
+    const g = await pp("GET", `/v2/checkout/orders/${orderId}`);
+    if (g.ok && T(g.data.status) === "COMPLETED") cap = g;
+    else {
+      const st = T(g.data?.status);
+      await rpc("dg_paypal_fail", { p_order_id: orderId, p_stato: st === "VOIDED" ? "RIFIUTATO" : "CREATO", p_errore: `${issue || "capture " + cap.status}${st ? " / ordine " + st : ""}` });
+      return { success: false, error: issue === "ORDER_NOT_APPROVED" ? "Pagamento non completato. Riprova." : msg("RIFIUTATO") };
+    }
+  }
+  return await record(orderId, cap.data, fonte);
+}
+
+async function operatore(req: Request) {
+  const t = T(req.headers.get("Authorization")).replace(/^Bearer\s+/i, "");
+  if (!t || t.startsWith("sb_")) return false;
+  const u = await fetch(`${SB_URL}/auth/v1/user`, { headers: { apikey: SB_KEY, Authorization: `Bearer ${t}` } });
+  if (!u.ok) return false;
+  const id = T((await u.json().catch(() => ({})))?.id);
+  if (!UUID.test(id)) return false;
+  const q = await fetch(`${SB_URL}/rest/v1/operatori_gestionale?select=user_id&attivo=eq.true&user_id=eq.${id}`, { headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` } });
+  const rows = await q.json().catch(() => []);
+  return q.ok && Array.isArray(rows) && rows.length > 0;
+}
+
+/* Controllo degli ordini rimasti a metà (cliente che chiude la pagina dopo aver approvato, rete che cade…). */
+async function sync() {
+  const open: R[] = await rpc("dg_paypal_open_orders", {});
+  const out = { controllati: 0, pagati: [] as R[], problemi: [] as R[] };
+  for (const o of open || []) {
+    if (T(o.ambiente) !== PP_ENV) continue;
+    out.controllati++;
+    const g = await pp("GET", `/v2/checkout/orders/${o.order_id}`);
+    if (!g.ok) { if (g.status === 404) await rpc("dg_paypal_fail", { p_order_id: o.order_id, p_stato: "RIFIUTATO", p_errore: "Ordine scaduto su PayPal" }); continue; }
+    const st = T(g.data.status);
+    let r: R | null = null;
+    if (st === "COMPLETED") r = await record(o.order_id, g.data);
+    else if (st === "APPROVED") r = await finalize(o.order_id, null, null);
+    else if (st === "VOIDED") await rpc("dg_paypal_fail", { p_order_id: o.order_id, p_stato: "RIFIUTATO", p_errore: "Annullato su PayPal" });
+    else if (Date.now() - Date.parse(o.created_at) > 6 * 3600 * 1000 && T(o.stato) === "CREATO") await rpc("dg_paypal_fail", { p_order_id: o.order_id, p_stato: "RIFIUTATO", p_errore: "Pagamento non completato dal cliente" });
+    if (r?.success && !r.gia) out.pagati.push({ cliente: o.cliente, importo: r.importo, ricevuta: r.ricevuta });
+    else if (r && !r.success) out.problemi.push({ cliente: o.cliente, importo: o.importo, errore: r.error });
+  }
+  return out;
+}
+
+async function webhook(p: R) {
+  const ev = T(p.event_type), res = p.resource || {};
+  let orderId = "";
+  if (ev === "CHECKOUT.ORDER.APPROVED" || ev === "CHECKOUT.ORDER.COMPLETED") orderId = T(res.id);
+  else if (ev.startsWith("PAYMENT.CAPTURE.")) orderId = T(res.supplementary_data?.related_ids?.order_id);
+  if (!ORDER.test(orderId)) return { ok: true, ignorato: ev };
+  const g = await pp("GET", `/v2/checkout/orders/${orderId}`);
+  if (!g.ok) return { ok: true, ignorato: "ordine non leggibile" };
+  const st = T(g.data.status);
+  try {
+    if (st === "APPROVED") await finalize(orderId, null, null);
+    else if (st === "COMPLETED") await record(orderId, g.data);
+  } catch (e) { console.error("webhook", orderId, e); }
+  return { ok: true };
+}
+
+export async function handle(req: Request): Promise<Response> {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: H });
+  if (req.method !== "POST") return J({ success: false, error: "Metodo non consentito" }, 405);
+  let p: R = {};
+  try { p = await req.json(); } catch { return J({ success: false, error: "Richiesta non valida" }, 400); }
+  try {
+    if (p.event_type) return J(ENABLED ? await webhook(p) : { ok: true, ignorato: "non attivo" });
+    const action = T(p.action);
+    if (action === "config") {
+      if (!ENABLED) return J({ success: true, enabled: false });
+      const out: R = { success: true, enabled: true, clientId: PP_ID, env: PP_ENV, currency: "EUR" };
+      const b = T(p.bookingId), t = T(p.token);
+      if (UUID.test(b) && t) {
+        const d = await rpc("dg_paypal_prepare", { p_booking: b, p_token: t });
+        out.payable = !!d?.ok; out.importo = d?.ok ? Number(d.importo) : 0; if (!d?.ok) { out.motivo = d?.motivo; out.message = msg(d?.motivo); }
+      }
+      return J(out);
+    }
+    if (!ENABLED) return J({ success: false, error: "Pagamento online non attivo." }, 503);
+    if (action === "create") {
+      const b = T(p.bookingId), t = T(p.token);
+      if (!UUID.test(b) || !t) return J({ success: false, error: "Prenotazione mancante." }, 400);
+      const d = await rpc("dg_paypal_prepare", { p_booking: b, p_token: t });
+      if (!d?.ok) return J({ success: false, error: msg(d?.motivo), motivo: d?.motivo }, 409);
+      const amount = Number(d.importo).toFixed(2);
+      const o = await pp("POST", "/v2/checkout/orders", {
+        intent: "CAPTURE",
+        purchase_units: [{ reference_id: b, custom_id: b, description: T(d.descrizione).slice(0, 120) || "Viaggio DELGROSSO", amount: { currency_code: "EUR", value: amount } }],
+        application_context: { brand_name: "DELGROSSO VIAGGI", locale: "it-IT", shipping_preference: "NO_SHIPPING", user_action: "PAY_NOW" },
+      }, `dgord-${b}-${crypto.randomUUID()}`);
+      if (!o.ok || !ORDER.test(T(o.data.id))) { console.error("create", o.status, JSON.stringify(o.data).slice(0, 400)); return J({ success: false, error: "PayPal non risponde. Riprova tra poco o paga in contanti." }, 502); }
+      await rpc("dg_paypal_order_new", { p_order_id: o.data.id, p_booking: b, p_importo: Number(amount), p_ambiente: PP_ENV });
+      return J({ success: true, orderId: o.data.id, importo: Number(amount) });
+    }
+    if (action === "capture") {
+      const b = T(p.bookingId), t = T(p.token), id = T(p.orderId);
+      if (!UUID.test(b) || !t || !ORDER.test(id)) return J({ success: false, error: "Dati del pagamento mancanti." }, 400);
+      return J(await finalize(id, b, t, T(p.source)));
+    }
+    if (action === "sync") {
+      if (!await operatore(req)) return J({ success: false, error: "Riservato agli operatori." }, 403);
+      return J({ success: true, ...(await sync()) });
+    }
+    return J({ success: false, error: "Azione non riconosciuta" }, 400);
+  } catch (e) {
+    console.error("dg-paypal", e);
+    return J({ success: false, error: "Pagamento online momentaneamente non disponibile. Riprova o paga in contanti." }, 500);
+  }
+}
+
+if (typeof Deno !== "undefined") Deno.serve(handle);

@@ -1,0 +1,29 @@
+name: DG42 Pagamenti online
+on:
+  push:
+    paths:
+      - "js/pagamento-online.js"
+      - "js/prenota.js"
+      - "js/ricevuta.js"
+      - "prenota.html"
+      - "supabase/functions/dg-paypal/**"
+      - "supabase/patches/paypal_online_20261223.sql"
+      - "tests/dg42-pagamenti-online.mjs"
+      - ".github/workflows/dg42-pagamenti-online.yml"
+  pull_request:
+    paths:
+      - "js/pagamento-online.js"
+      - "supabase/functions/dg-paypal/**"
+      - "tests/dg42-pagamenti-online.mjs"
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Pagamenti online
+        run: node --experimental-strip-types --no-warnings tests/dg42-pagamenti-online.mjs

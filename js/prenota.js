@@ -258,6 +258,7 @@ async function done(result,t,seats){
   box.innerHTML=`<div class="card stack" style="max-width:720px">
    <div class="ok-box">${data.intero?`<b>Richiesta registrata.</b> Posti ${esc(posti.join(', '))}: paga subito per bloccarli.`:`<b>Prenotazione registrata.</b> I posti ${esc(posti.join(', '))} sono riservati per te.`}</div>
    <div><span class="muted small">Codice prenotazione</span><div class="done-code">${esc(code||'—')}</div></div>
+   <section class="pay-online" id="payOnline" hidden></section>
    <a class="btn btn-oro" id="pdfBtn" aria-disabled="true">Preparo la conferma in PDF…</a>
    <p class="muted small" id="pdfStatus" role="status"></p>
    <div class="note-box">${data.intero?`<b>Paga subito ${eur(tot)} per bloccare i posti.</b> Chiama ora uno dei numeri qui sotto e paga l’intero importo in contanti. Finché non paghi, i posti non sono garantiti e possono essere dati ad altri.`:'<b>Ora manca solo l’acconto.</b> Versalo in contanti entro 2 giorni dalla prenotazione. Trascorsi 2 giorni, se i posti non sono stati bloccati con un acconto, verranno svincolati immediatamente.'}</div>
@@ -265,10 +266,25 @@ async function done(result,t,seats){
    <p style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn btn-chiaro" href="viaggi.html">Torna alle partenze</a><a class="btn btn-wa" href="${WA}?text=${encodeURIComponent('Buongiorno, ho prenotato online. Codice '+code+', posti '+posti.join(', ')+'.')}" target="_blank" rel="noopener">Scrivici su WhatsApp</a></p>
   </div>`;
   const pdfBtn=$('#pdfBtn'),st=$('#pdfStatus');
+  payOnline(result,data,posti,tot,pdfBtn,st);
   let blob=null;
   try{blob=await DGReceipt.generate(data);const url=URL.createObjectURL(blob);pdfBtn.href=url;pdfBtn.download='conferma-'+(code||'prenotazione')+'.pdf';pdfBtn.removeAttribute('aria-disabled');pdfBtn.textContent='Scarica la conferma in PDF';st.textContent='Salva il PDF: è la tua conferma di prenotazione.'}
   catch(e){console.error(e);pdfBtn.textContent='PDF non disponibile';st.textContent='La prenotazione è salvata. Per il PDF contattaci indicando il codice.'}
   if(blob)archive(result,blob,st);
+}
+/* pagamento online (PayPal, carta, Apple Pay, Google Pay): compare solo se è attivo nel gestionale; altrimenti resta il contante */
+function payOnline(result,data,posti,tot,pdfBtn,st){
+  const el=$('#payOnline'),bookingId=String(result&&result.id||'').trim(),token=String(result&&result.token||'').trim();
+  if(!el||!bookingId||!token||!window.DGPagaOnline)return;
+  DGPagaOnline.mount(el,{bookingId,token,intero:data.intero,onPaid:async p=>{
+    const ok=box.querySelector('.ok-box'),nb=box.querySelector('.note-box');
+    if(ok)ok.innerHTML=`<b>Prenotazione pagata.</b> I posti ${esc(posti.join(', '))} sono bloccati per te.`;
+    if(nb)nb.innerHTML=`<b>Hai pagato ${eur(p.importo)} online.</b> Non devi versare altro in contanti. Conserva la conferma in PDF; per qualsiasi domanda chiamaci o scrivici su WhatsApp.`;
+    try{const b=await DGReceipt.generate({...data,pagatoOnline:p});pdfBtn.href=URL.createObjectURL(b);pdfBtn.removeAttribute('aria-disabled');pdfBtn.textContent='Scarica la conferma in PDF';st.textContent='Conferma aggiornata con il pagamento: salvala.'}catch(e){console.error(e)}
+  }}).then(on=>{
+    if(!on)return;const nb=box.querySelector('.note-box');if(!nb||!data.intero)return;
+    nb.innerHTML=`<b>Paga subito ${eur(tot)} per bloccare i posti:</b> online qui sopra, oppure in contanti chiamando uno dei numeri qui sotto. Finché non paghi, i posti non sono garantiti e possono essere dati ad altri.`;
+  }).catch(e=>console.warn('Pagamento online',e));
 }
 async function archive(result,blob,st){
   const bookingId=String(result.id||'').trim(),token=String(result.token||'').trim();

@@ -92,16 +92,24 @@
     line(50,330,'Prezzo per persona',9,false); line(50,310,`EUR ${data.prezzo.toFixed(2)}`,12,true);
     line(50,265,'TOTALE VIAGGIO',10,false); line(50,235,`EUR ${data.totale.toFixed(2)}`,25,true);
     // Avviso acconto: 2 giorni, poi i posti vengono svincolati.
-    content.push('1 0.97 0.92 rg 50 160 495 58 re f');
-    content.push('0.89 0.64 0.17 rg 50 160 4 58 re f');
+    const po=data.pagatoOnline&&Number(data.pagatoOnline.importo)>0?data.pagatoOnline:null;
+    const via={card:'carta',applepay:'Apple Pay',googlepay:'Google Pay',paypal:'conto PayPal'}[po&&po.fonte]||'PayPal';
+    content.push(po?'0.91 0.97 0.93 rg 50 160 495 58 re f':'1 0.97 0.92 rg 50 160 495 58 re f');
+    content.push(po?'0.18 0.55 0.33 rg 50 160 4 58 re f':'0.89 0.64 0.17 rg 50 160 4 58 re f');
     content.push('0 0 0 rg');
+    if(po){
+      line(65,200,`PAGATO ONLINE - EUR ${Number(po.importo).toFixed(2)} con ${via} (PayPal)`,10,true);
+      line(65,184,`I posti sono bloccati.${po.ricevuta?' Ricevuta di pagamento n. '+po.ricevuta+'.':''}`,8.6,false);
+      line(65,171,'Pagamento ricevuto da DELGROSSO Viaggi tramite PayPal.',8.6,false);
+    }else{
     line(65,200,data.intero?'IMPORTANTE - IL POSTO SI BLOCCA SOLO CON IL PAGAMENTO':'IMPORTANTE - ACCONTO ENTRO 2 GIORNI',10,true);
     line(65,184,data.intero?'Paga subito l\'intero importo, senza acconto. Finche non e stato pagato, il posto'+' non e garantito':'Trascorsi 2 giorni dalla prenotazione, se i posti non sono stati bloccati con un acconto,',8.6,false);
     line(65,171,data.intero?'e puo essere dato ad altri.':'verranno svincolati immediatamente.',8.6,false);
-    line(50,140,'Conserva questo documento. La conferma non costituisce ricevuta di pagamento.',8.6,false);
+    }
+    line(50,140,po?'Conserva questo documento insieme alla ricevuta di pagamento.':'Conserva questo documento. La conferma non costituisce ricevuta di pagamento.',8.6,false);
     // Contatto per la fermata scelta, in basso a sinistra.
     const contacts=stopContacts(data.fermataPartenza);
-    line(50,112,data.intero?'Per il pagamento e per informazioni contatta:':'Per l\'acconto e per informazioni contatta:',8.6,false);
+    line(50,112,po?'Per informazioni contatta:':data.intero?'Per il pagamento e per informazioni contatta:':'Per l\'acconto e per informazioni contatta:',8.6,false);
     contacts.forEach((c,i)=>line(50,94-i*18,c.nome+'  -  Tel. e WhatsApp '+c.tel,12,true));
     line(330,60,'DELGROSSO Viaggi & Limousine Bus',8,false);
     line(330,47,'Conferma generata dal sito ufficiale.',7.5,false);

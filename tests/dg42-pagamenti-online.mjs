@@ -1,0 +1,78 @@
+// DG42 — Pagamenti online (PayPal, carta, Apple Pay, Google Pay): prova offline della funzione dg-paypal,
+// del codice del sito e delle regole del database. PayPal e il database sono simulati.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+
+const read = p => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
+const sql = read('supabase/patches/paypal_online_20261223.sql');
+const site = read('js/pagamento-online.js');
+const fnSrc = read('supabase/functions/dg-paypal/index.ts');
+new vm.Script(site, { filename: 'js/pagamento-online.js' });
+new vm.Script(read('js/prenota.js'), { filename: 'js/prenota.js' });
+new vm.Script(read('js/ricevuta.js'), { filename: 'js/ricevuta.js' });
+
+// Database: funzioni solo per il servizio, pagamento fuori dalle casse degli operatori.
+for (const f of ['dg_paypal_prepare', 'dg_paypal_order_new', 'dg_paypal_claim', 'dg_paypal_complete', 'dg_paypal_fail', 'dg_paypal_open_orders']) assert.ok(sql.includes(f), f + ' mancante');
+assert.ok(/revoke all on function public\.%s from public, anon, authenticated/.test(sql), 'Le funzioni PayPal non devono essere chiamabili dal browser');
+assert.ok(sql.includes("'PayPal','PayPal',dt") && sql.includes("null,'PayPal (online)'"), 'Il pagamento online va registrato come PayPal, senza operatore');
+assert.ok(sql.includes('b.confirmation_token<>coalesce(p_token,\'\')'), 'Serve il codice segreto della prenotazione');
+assert.ok(sql.includes('enable row level security'), 'paypal_ordini deve avere RLS');
+
+// Sito: nessun segreto, importo non scelto dal browser.
+assert.ok(!/secret/i.test(site.replace(/segret/gi, '')), 'Il sito non deve contenere segreti PayPal');
+assert.ok(!/importo\s*:/.test(site.match(/call\('create'[^)]*\)/)[0]), 'Il browser non deve mandare l\'importo');
+assert.ok(read('prenota.html').includes('js/pagamento-online.js'), 'Script di pagamento non caricato');
+
+// Funzione dg-paypal con PayPal e database simulati.
+const env = { SUPABASE_URL: 'https://sb.test', SUPABASE_SERVICE_ROLE_KEY: 'svc', PAYPAL_CLIENT_ID: 'CID', PAYPAL_CLIENT_SECRET: 'SEC', PAYPAL_ENV: 'sandbox' };
+globalThis.Deno = { env: { get: k => env[k] }, serve() {} };
+const B = '9a9a9a9a-0000-4000-8000-000000000001';
+const db = { booking: { id: B, token: 'tok', due: 110, stato: 'Confermata' }, orders: new Map(), pays: [] };
+const rpcs = {
+  dg_paypal_prepare: a => a.p_booking === B && a.p_token === db.booking.token ? (db.booking.due > 0 ? { ok: true, importo: db.booking.due, descrizione: 'Roma' } : { ok: false, motivo: 'GIA_PAGATA' }) : { ok: false, motivo: 'PRENOTAZIONE_NON_TROVATA' },
+  dg_paypal_order_new: a => { db.orders.set(a.p_order_id, { stato: 'CREATO', importo: a.p_importo }); return { ok: true }; },
+  dg_paypal_claim: a => { const o = db.orders.get(a.p_order_id); if (!o || (a.p_token !== null && a.p_token !== db.booking.token)) return { ok: false, motivo: 'ORDINE_NON_TROVATO' }; if (o.stato === 'PAGATO') return { ok: true, gia: true, importo: o.importo }; o.stato = 'IN_CATTURA'; return { ok: true }; },
+  dg_paypal_complete: a => { const o = db.orders.get(a.p_order_id); if (o.stato === 'PAGATO') return { ok: true, gia: true, importo: o.importo }; if (a.p_stato !== 'COMPLETED') return { ok: false, motivo: 'IN_ATTESA' }; o.stato = 'PAGATO'; db.booking.due = 0; db.pays.push(a); return { ok: true, importo: a.p_importo, ricevuta: 'DG-RIC-1' }; },
+  dg_paypal_fail: a => { db.orders.get(a.p_order_id).stato = a.p_stato; return { ok: true }; },
+  dg_paypal_open_orders: () => [],
+};
+const pp = new Map(); let declineNext = false, n = 0;
+globalThis.fetch = async (url, init = {}) => {
+  url = String(url); const body = init.body && String(init.body).startsWith('{') ? JSON.parse(init.body) : {};
+  const R = (d, s = 200) => new Response(JSON.stringify(d), { status: s });
+  if (url.startsWith('https://sb.test/rest/v1/rpc/')) { assert.equal(init.headers.Authorization, 'Bearer svc'); return R(rpcs[url.split('/').pop()](body)); }
+  if (url.endsWith('/v1/oauth2/token')) return R({ access_token: 'AT', expires_in: 3600 });
+  assert.ok(url.startsWith('https://api-m.sandbox.paypal.com/'), 'Ambiente sandbox: ' + url);
+  if (url.endsWith('/v2/checkout/orders')) { const id = 'ORD' + String(++n).padStart(10, '0'); pp.set(id, { status: 'APPROVED', amount: body.purchase_units[0].amount }); return R({ id }, 201); }
+  const m = url.match(/orders\/([A-Z0-9]+)(\/capture)?$/), o = pp.get(m[1]);
+  const full = () => ({ id: m[1], status: o.status, payment_source: { card: {} }, purchase_units: [{ payments: { captures: o.status === 'COMPLETED' ? [{ id: 'CAP', status: 'COMPLETED', amount: o.amount }] : [] } }] });
+  if (m[2]) { if (declineNext) { declineNext = false; return R({ details: [{ issue: 'INSTRUMENT_DECLINED' }] }, 422); } o.status = 'COMPLETED'; return R(full(), 201); }
+  return R(full());
+};
+const { handle } = await import('../supabase/functions/dg-paypal/index.ts');
+const call = async b => { const r = await handle(new Request('https://x/', { method: 'POST', body: JSON.stringify(b) })); return [r.status, await r.json()]; };
+
+let [s, d] = await call({ action: 'config', bookingId: B, token: 'tok' });
+assert.ok(d.enabled && d.payable && d.importo === 110 && d.clientId === 'CID' && !JSON.stringify(d).includes('SEC'), 'config');
+[s, d] = await call({ action: 'create', bookingId: B, token: 'sbagliato' });
+assert.equal(s, 409, 'token sbagliato');
+[s, d] = await call({ action: 'create', bookingId: B, token: 'tok', importo: 1 });
+assert.ok(d.success && pp.get(d.orderId).amount.value === '110.00', 'importo deciso dal server');
+const id = d.orderId; declineNext = true;
+[s, d] = await call({ action: 'capture', bookingId: B, token: 'tok', orderId: id });
+assert.ok(!d.success && d.retry, 'carta rifiutata: si riprova');
+[s, d] = await call({ action: 'capture', bookingId: B, token: 'tok', orderId: id });
+assert.ok(d.success && d.importo === 110 && d.fonte === 'card', 'pagamento registrato');
+[s, d] = await call({ action: 'capture', bookingId: B, token: 'tok', orderId: id });
+assert.ok(d.success && d.gia && db.pays.length === 1, 'nessun doppio pagamento');
+[s, d] = await call({ action: 'create', bookingId: B, token: 'tok' });
+assert.equal(s, 409, 'prenotazione già pagata');
+[s, d] = await call({ action: 'sync' });
+assert.equal(s, 403, 'controllo riservato agli operatori');
+[s, d] = await call({ action: 'capture', bookingId: B, token: 'tok', orderId: 'x;y' });
+assert.equal(s, 400, 'ordine non valido');
+env.PAYPAL_CLIENT_SECRET = '';
+assert.ok(fnSrc.includes('enabled: false'), 'Senza credenziali il pagamento online resta spento');
+
+console.log('DG42 pagamenti online (PayPal, carta, Apple Pay, Google Pay): PASS');

@@ -8,11 +8,12 @@ import { ic, empty, sheet, closeSheet, toast } from '../ui.js';
 import { openReceipt } from '../pdf.js';
 import { ACC, loadAcc, isAdmin, transferSheet, transferOk, spesaGenSheet, sgPick, spesaGenOk, entrataSheet, enPick, entrataOk, quoteTab, compTab, compNewSheet, compOk, compLinkSheet, compLinkOk, compPaySheet, compPayOk, annoTab, Y, pickYear, other, excelAnno } from '../conti.js';
 import { sharedActions } from '../prenota.js';
+import { PP, loadPP, ppCard, ppSync } from '../paypal.js';
 
 const V = { counted: '', note: '', busy: false, tab: 'oggi', who: null, oc: null, ocLoading: false, ocErr: '' };
 const TABS = [['oggi', 'Oggi'], ['anno', 'Contabilità'], ['quote', 'Quote'], ['compensi', 'Compensi']];
 const opOf = id => auth.operators.find(o => o.user_id === id);
-const opName = (id, fallback) => { const o = opOf(id); return o ? titleCase(o.nome || o.username) : titleCase(fallback || 'Senza operatore'); };
+const opName = (id, fallback) => { const o = opOf(id); return o ? titleCase(o.nome || o.username) : /paypal/i.test(fallback || '') ? 'PayPal (online)' : titleCase(fallback || 'Senza operatore'); };
 /* la cassa che si sta guardando: la mia (S.cash) oppure, per l'amministratore, quella dell'altro operatore (V.oc) */
 const viewOp = () => V.who && isAdmin() && auth.me && V.who !== auth.me.user_id ? opOf(V.who) || null : null;
 const curCash = () => viewOp() ? V.oc : S.cash;
@@ -99,11 +100,12 @@ export function render(params, ctx) {
   const vo = viewOp();
   if (vo && !V.oc && !V.ocLoading && !V.ocErr) loadOther(ctx);
   const vn = vo ? esc(titleCase(vo.nome || vo.username)) : '';
+  if (V.tab === 'oggi' && !vo && !PP.rows) loadPP(ctx);
   if (V.tab === 'oggi') body = `${whoSwitch()}${vo ? `<p class="for-note">${ic('swap')}<span>Stai guardando la cassa di <b>${vn}</b>: spese, entrate, consegne e chiusura le registri tu per conto suo, e resta scritto.</span></p>` : ''}<div class="soldi-grid">${cashHero()}${closing()}</div>
     <div class="cash-acts">${vo
       ? `<button class="btn ghost" data-act="transferFrom">${ic('swap')} ${vn} consegna contanti a te</button><button class="btn ghost" data-act="spesaFor">${ic('plus')} Spesa pagata da ${vn}</button><button class="btn ghost" data-act="entrataFor">${ic('plus')} Entrata di ${vn}</button>`
       : `${o ? `<button class="btn ghost" data-act="transfer">${ic('swap')} Consegna contanti a ${esc(titleCase(o.nome || o.username))}</button>` : ''}<button class="btn ghost" data-act="spesaGen">${ic('plus')} Nuova spesa</button><button class="btn ghost" data-act="entrata">${ic('plus')} Nuova entrata</button>`}</div>
-    ${incassi()}`;
+    ${incassi()}${vo ? '' : ppCard()}`;
   else if (ACC.error) body = `${empty('Conti non disponibili', ACC.error)}<button class="btn ghost" data-act="accReload">${ic('refresh')} Riprova</button>`;
   else if (!ACC.data) { loadAcc(ctx); body = '<div class="boot inline"><p>Carico i conti</p></div>'; }
   else body = V.tab === 'anno' ? annoTab() : V.tab === 'quote' ? quoteTab() : compTab();
@@ -123,6 +125,7 @@ export const actions = {
   ...sharedActions,
   sTab(el, ctx) { V.tab = el.dataset.v; if (V.tab !== 'oggi') loadAcc(null, true).then(() => ctx.render()); ctx.go('#/soldi?tab=' + V.tab, { replace: true }); },
   accReload(el, ctx) { loadAcc(ctx, true); },
+  ppSync(el, ctx) { return ppSync(el, ctx); },
   who(el, ctx) { V.who = el.dataset.v || null; V.oc = null; V.ocErr = ''; V.counted = ''; V.note = ''; ctx.render(); },
   transferFrom() { const vo = viewOp(); if (vo) transferSheet(vo.user_id); },
   spesaFor() { const vo = viewOp(); if (vo) spesaGenSheet(vo.user_id); },
