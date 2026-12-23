@@ -28,20 +28,21 @@
 
   /* el: contenitore; o: { bookingId, token, onPaid(result) } */
   async function mount(el, o) {
-    if (!el || !o || !o.bookingId || !o.token) return false;
+    if (!el || !o || !o.bookingId || !o.token) return { ok: false };
     let cfg;
-    try { cfg = await call('config', { bookingId: o.bookingId, token: o.token }); } catch { return false; }
-    if (!cfg || !cfg.enabled || !cfg.clientId || !cfg.payable || !(cfg.importo > 0)) return false;
+    try { cfg = await call('config', { bookingId: o.bookingId, token: o.token }); } catch (e) { return { ok: false, message: e.message }; }
+    const no = { ok: false, motivo: cfg && cfg.motivo, message: cfg && cfg.message, scadeAlle: cfg && cfg.scadeAlle };
+    if (!cfg || !cfg.enabled || !cfg.clientId || !cfg.payable || !(cfg.importo > 0)) return no;
     const amount = Number(cfg.importo);
     const sdk = c => `https://www.paypal.com/sdk/js?client-id=${encodeURIComponent(cfg.clientId)}&currency=EUR&intent=capture&components=${c}&enable-funding=card&locale=it_IT`;
     try { await load(sdk('buttons,applepay,googlepay'), { 'data-page-type': 'checkout' }); }
     catch { /* conto non abilitato ad Apple Pay / Google Pay: restano PayPal e carta */
-      try { await load(sdk('buttons'), { 'data-page-type': 'checkout' }); } catch { return false; } }
+      try { await load(sdk('buttons'), { 'data-page-type': 'checkout' }); } catch { return { ...no, message: 'Il pagamento online non si è caricato: controlla la connessione e riprova.' }; } }
     const paypal = window.paypal;
-    if (!paypal || !paypal.Buttons) return false;
+    if (!paypal || !paypal.Buttons) return { ...no, message: 'Il pagamento online non si è caricato: riprova.' };
 
-    el.innerHTML = `<h3>${o.intero ? 'Paga ora online ' + esc(eur(amount)) : 'Vuoi pagare subito tutto online? ' + esc(eur(amount))}</h3>
-      <p class="muted small">${o.intero ? '' : 'Così non devi versare l’acconto in contanti. '}Con carta di credito, debito o prepagata, PayPal, Apple Pay o Google Pay. Il pagamento è gestito da PayPal: noi non vediamo i dati della carta.</p>
+    el.innerHTML = `<h3>${o.obbligatorio ? 'Paga ' + esc(eur(amount)) + ' per confermare' : o.intero ? 'Paga ora online ' + esc(eur(amount)) : 'Vuoi pagare subito tutto online? ' + esc(eur(amount))}</h3>
+      <p class="muted small">${o.intero || o.obbligatorio ? '' : 'Così non devi versare l’acconto in contanti. '}Con carta di credito, debito o prepagata, PayPal, Apple Pay o Google Pay. Il pagamento è gestito da PayPal: noi non vediamo i dati della carta.</p>
       <div class="pay-wallets"><div id="dgApple" hidden></div><div id="dgGoogle" hidden></div></div>
       <div id="dgPayPal"></div><div id="dgCard"></div>
       <p class="pay-msg" id="dgPayMsg" role="status" hidden></p>`;
@@ -167,8 +168,14 @@
         box.hidden = false;
       } catch (e) { console.warn('Google Pay', e); }
     })();
-    return true;
+    return { ok: true, scadeAlle: cfg.scadeAlle, importo: amount };
   }
 
-  window.DGPagaOnline = { mount };
+  /* regole senza prenotazione: pagamento online attivo? obbligatorio? minuti per pagare */
+  async function regole() {
+    try { const c = await call('config', {}); return { enabled: !!(c && c.enabled), obbligatorio: !!(c && c.obbligatorio), minuti: Number(c && c.minuti) || 20 }; }
+    catch { return { enabled: false, obbligatorio: false, minuti: 20 }; }
+  }
+
+  window.DGPagaOnline = { mount, regole };
 })();

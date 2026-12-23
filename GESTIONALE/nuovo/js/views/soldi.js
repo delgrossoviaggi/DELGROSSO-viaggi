@@ -8,7 +8,7 @@ import { ic, empty, sheet, closeSheet, toast } from '../ui.js';
 import { openReceipt } from '../pdf.js';
 import { ACC, loadAcc, isAdmin, transferSheet, transferOk, spesaGenSheet, sgPick, spesaGenOk, entrataSheet, enPick, entrataOk, quoteTab, compTab, compNewSheet, compOk, compLinkSheet, compLinkOk, compPaySheet, compPayOk, annoTab, Y, pickYear, other, excelAnno } from '../conti.js';
 import { sharedActions } from '../prenota.js';
-import { PP, loadPP, ppCard, ppSync, ppConnect, ppSave } from '../paypal.js';
+import { PP, loadPP, ppCard, ppSync, ppConnect, ppSave, ppObbl } from '../paypal.js';
 
 const V = { counted: '', note: '', busy: false, tab: 'oggi', who: null, oc: null, ocLoading: false, ocErr: '' };
 const TABS = [['oggi', 'Oggi'], ['anno', 'Contabilità'], ['quote', 'Quote'], ['compensi', 'Compensi']];
@@ -128,6 +128,7 @@ export const actions = {
   ppSync(el, ctx) { return ppSync(el, ctx); },
   ppConnect() { return ppConnect(); },
   ppSave(el, ctx) { return ppSave(el, ctx); },
+  ppObbl(el, ctx) { return ppObbl(el, ctx); },
   who(el, ctx) { V.who = el.dataset.v || null; V.oc = null; V.ocErr = ''; V.counted = ''; V.note = ''; ctx.render(); },
   transferFrom() { const vo = viewOp(); if (vo) transferSheet(vo.user_id); },
   spesaFor() { const vo = viewOp(); if (vo) spesaGenSheet(vo.user_id); },

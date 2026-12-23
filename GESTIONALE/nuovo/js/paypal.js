@@ -28,7 +28,9 @@ function linkLine() {
   if (!PP.cfg) return '';
   if (!linked()) return isAdmin() ? `<div class="pp-link"><p><b>PayPal non è ancora collegato.</b> Incolla qui le due chiavi dell'app «Sito DELGROSSO» di PayPal: da quel momento sul sito compare il pagamento online.</p>
     <button class="btn primary" data-act="ppConnect">${ic('plus')} Collega PayPal</button></div>` : '<p class="muted small">PayPal non è ancora collegato: lo collega l’amministratore.</p>';
-  return `<p class="muted small pp-ok">${ic('check')} PayPal collegato${PP.cfg.ambiente === 'sandbox' ? ' (prova)' : ''}${PP.cfg.updated_by ? ' da ' + esc(titleCase(PP.cfg.updated_by)) : ''}${PP.cfg.updated_at ? ' il ' + esc(dateShort(String(PP.cfg.updated_at).slice(0, 10))) : ''}.${isAdmin() ? ' <button class="linkish" data-act="ppConnect">Cambia chiavi</button>' : ''}</p>`;
+  const ob = PP.cfg.obbligatorio !== false, mi = Number(PP.cfg.minuti) || 20;
+  const rule = `<p class="small pp-rule">${ob ? `<b>Pagamento online obbligatorio</b> per chi prenota dal sito: i posti restano bloccati ${mi} minuti; se non paga, la prenotazione si annulla da sola.` : '<b>Pagamento online facoltativo</b>: chi prenota dal sito può anche pagare in contanti.'}${isAdmin() ? ` <button class="linkish" data-act="ppObbl" data-v="${ob ? '0' : '1'}">${ob ? 'Rendi facoltativo' : 'Rendi obbligatorio'}</button>` : ''}</p>`;
+  return rule + `<p class="muted small pp-ok">${ic('check')} PayPal collegato${PP.cfg.ambiente === 'sandbox' ? ' (prova)' : ''}${PP.cfg.updated_by ? ' da ' + esc(titleCase(PP.cfg.updated_by)) : ''}${PP.cfg.updated_at ? ' il ' + esc(dateShort(String(PP.cfg.updated_at).slice(0, 10))) : ''}.${isAdmin() ? ' <button class="linkish" data-act="ppConnect">Cambia chiavi</button>' : ''}</p>`;
 }
 
 export function ppCard() {
@@ -90,5 +92,15 @@ export async function ppSave(el, ctx) {
     else toast((r && r.error) || 'Chiavi salvate, ma PayPal non le accetta: ricontrolla di averle copiate dall’app Live.', true);
   } catch (e) { toast(e.message || 'Salvataggio non riuscito', true); }
   PP.saving = false; if (el) { el.disabled = false; el.innerHTML = `${ic('check')} Salva e prova il collegamento`; }
+  ctx.render();
+}
+
+/* Pagamento online obbligatorio sì/no (solo amministratore). Quando torna obbligatorio vale per le prenotazioni da quel momento. */
+export async function ppObbl(el, ctx) {
+  if (!isAdmin()) return toast('Solo l’amministratore può cambiare questa regola.', true);
+  const on = el && el.dataset.v === '1';
+  if (!confirm(on ? 'Rendere obbligatorio il pagamento online per chi prenota dal sito? Chi non paga entro il tempo previsto perde la prenotazione.' : 'Rendere facoltativo il pagamento online? Chi prenota dal sito potrà anche pagare in contanti e la prenotazione non si annullerà da sola.')) return;
+  try { PP.cfg = await rpc('dg_paypal_set_obbligatorio', { p_on: on, p_minuti: null }); toast(on ? 'Pagamento online ora obbligatorio sul sito.' : 'Pagamento online ora facoltativo.'); }
+  catch (e) { toast(e.message || 'Modifica non riuscita', true); }
   ctx.render();
 }

@@ -1646,3 +1646,4 @@ button.cell.seat{cursor:pointer}
 .pp-link .btn{align-self:flex-start}
 .pp-ok{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
 .linkish{background:none;border:0;padding:0;color:var(--blu-2,#1f4fd1);font:inherit;font-weight:700;text-decoration:underline;cursor:pointer}
+.pp-rule{margin:0;background:#FFF7E6;border-radius:12px;padding:10px 12px;line-height:1.45}

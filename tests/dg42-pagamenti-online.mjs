@@ -24,6 +24,11 @@ assert.ok(cred.includes("revoke all on function public.dg_paypal_credentials() f
 assert.ok(cred.includes('vault.create_secret') && cred.includes("has_permission('admin','write')"), 'Chiave nel Vault e salvataggio solo per l\'amministratore');
 assert.ok(!/decrypted_secret/.test(cred.split('create or replace function public.dg_paypal_config_status')[1].split('$$;')[0]), 'Lo stato per il gestionale non deve mai restituire la chiave');
 
+const ob = read('supabase/patches/paypal_obbligatorio_20261223.sql');
+assert.ok(ob.includes("cron.schedule('dg-paypal-scadenze'") && ob.includes("b.request_id is not null and b.created_at >= c.obbligatorio_dal"), 'Annullo automatico solo per le prenotazioni dal sito dopo l\'attivazione');
+assert.ok(ob.includes("coalesce(b.stato,'') in ('In attesa acconto','In attesa di pagamento online')") && ob.includes('not exists(select 1 from public.pagamenti p where p.prenotazione_id=b.id)'), 'Non si annulla chi ha pagato o è stato confermato a mano');
+assert.ok(read('js/prenota.js').includes('function doneOnline(') && read('js/prenota.js').includes('if(obbl()){doneOnline(result,t,seats);return}'), 'Con il pagamento obbligatorio la conferma arriva solo dopo il pagamento');
+
 // Sito: nessun segreto, importo non scelto dal browser.
 assert.ok(!/secret/i.test(site.replace(/segret/gi, '')), 'Il sito non deve contenere segreti PayPal');
 assert.ok(!/importo\s*:/.test(site.match(/call\('create'[^)]*\)/)[0]), 'Il browser non deve mandare l\'importo');
@@ -41,6 +46,7 @@ const rpcs = {
   dg_paypal_complete: a => { const o = db.orders.get(a.p_order_id); if (o.stato === 'PAGATO') return { ok: true, gia: true, importo: o.importo }; if (a.p_stato !== 'COMPLETED') return { ok: false, motivo: 'IN_ATTESA' }; o.stato = 'PAGATO'; db.booking.due = 0; db.pays.push(a); return { ok: true, importo: a.p_importo, ricevuta: 'DG-RIC-1' }; },
   dg_paypal_fail: a => { db.orders.get(a.p_order_id).stato = a.p_stato; return { ok: true }; },
   dg_paypal_open_orders: () => [],
+  dg_paypal_credentials: () => ({ client_id: '', secret: '', obbligatorio: true, minuti: 20 }),
 };
 const pp = new Map(); let declineNext = false, n = 0;
 globalThis.fetch = async (url, init = {}) => {
@@ -59,7 +65,7 @@ const { handle } = await import('../supabase/functions/dg-paypal/index.ts');
 const call = async b => { const r = await handle(new Request('https://x/', { method: 'POST', body: JSON.stringify(b) })); return [r.status, await r.json()]; };
 
 let [s, d] = await call({ action: 'config', bookingId: B, token: 'tok' });
-assert.ok(d.enabled && d.payable && d.importo === 110 && d.clientId === 'CID' && !JSON.stringify(d).includes('SEC'), 'config');
+assert.ok(d.enabled && d.payable && d.importo === 110 && d.clientId === 'CID' && d.obbligatorio === true && d.minuti === 20 && !JSON.stringify(d).includes('SEC'), 'config');
 [s, d] = await call({ action: 'create', bookingId: B, token: 'sbagliato' });
 assert.equal(s, 409, 'token sbagliato');
 [s, d] = await call({ action: 'create', bookingId: B, token: 'tok', importo: 1 });

@@ -442,3 +442,6 @@ body[data-page="home"] .nav a{color:#fff}
 .tcard.sold .ph img{filter:grayscale(.6)}
 @media (min-width:1100px){.cards-row>*:nth-child(n+5){display:none}}
 .tcard .bot{flex-wrap:nowrap}.tcard .price{white-space:nowrap}.tcard .go{white-space:nowrap}
+.pay-timer{margin:0;font-size:1rem;color:#FFE2B5}
+.pay-timer b{font-variant-numeric:tabular-nums;color:var(--sodio)}
+.btn[hidden],.pay-online[hidden]{display:none!important}

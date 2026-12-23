@@ -13,13 +13,17 @@ const SB_URL = env("SUPABASE_URL");
 const SB_KEY = env("SUPABASE_SERVICE_ROLE_KEY");
 // Credenziali: dai secret della funzione oppure, se mancano, da quelle che Nicola incolla nel gestionale (Vault).
 let PP_ID = "", PP_SECRET = "", PP_ENV = "live", PP_API = "https://api-m.paypal.com", ENABLED = false;
+// Pagamento online obbligatorio per le prenotazioni dal sito (regola salvata nel gestionale) e minuti per pagare.
+let OBBL = false, MINUTI = 20;
 let credAt = 0;
 let tok: { v: string; exp: number } | null = null;
 async function loadCreds(force = false) {
   if (!force && Date.now() - credAt < 60000) return;
   let id = env("PAYPAL_CLIENT_ID").trim(), sec = env("PAYPAL_CLIENT_SECRET").trim(), amb = env("PAYPAL_ENV").trim().toLowerCase();
   if ((!id || !sec) && SB_URL && SB_KEY) {
-    try { const d = await rpc("dg_paypal_credentials", {}); id = T(d?.client_id); sec = T(d?.secret); amb = T(d?.ambiente).toLowerCase(); } catch (e) { console.error("credenziali", e); }
+    try { const d = await rpc("dg_paypal_credentials", {}); id = T(d?.client_id); sec = T(d?.secret); amb = T(d?.ambiente).toLowerCase(); OBBL = d?.obbligatorio === true; MINUTI = Number(d?.minuti) || 20; } catch (e) { console.error("credenziali", e); }
+  } else if (SB_URL && SB_KEY) {
+    try { const d = await rpc("dg_paypal_credentials", {}); OBBL = d?.obbligatorio === true; MINUTI = Number(d?.minuti) || 20; } catch (e) { console.error("regola obbligo", e); }
   }
   const env2 = amb === "sandbox" ? "sandbox" : "live";
   if (id !== PP_ID || sec !== PP_SECRET || env2 !== PP_ENV) tok = null;
@@ -41,6 +45,7 @@ const MSG: R = {
   ANNULLATA: "Questa prenotazione è stata annullata: il pagamento non è possibile.",
   PARTITA: "Il viaggio è già partito: il pagamento online non è più possibile.",
   GIA_PAGATA: "Questa prenotazione risulta già pagata.",
+  SCADUTA: "Il tempo per pagare è scaduto: la prenotazione è stata annullata e i posti sono tornati liberi. Prenota di nuovo.",
   IN_CORSO: "Il pagamento è già in corso: attendi qualche secondo.",
   IN_ATTESA: "PayPal sta verificando il pagamento: riceverai la conferma appena è approvato.",
   RIFIUTATO: "Il pagamento non è andato a buon fine. Prova con un altro metodo.",
@@ -184,11 +189,12 @@ export async function handle(req: Request): Promise<Response> {
     if (p.event_type) return J(ENABLED ? await webhook(p) : { ok: true, ignorato: "non attivo" });
     if (action === "config") {
       if (!ENABLED) return J({ success: true, enabled: false });
-      const out: R = { success: true, enabled: true, clientId: PP_ID, env: PP_ENV, currency: "EUR" };
+      const out: R = { success: true, enabled: true, clientId: PP_ID, env: PP_ENV, currency: "EUR", obbligatorio: OBBL, minuti: MINUTI };
       const b = T(p.bookingId), t = T(p.token);
       if (UUID.test(b) && t) {
         const d = await rpc("dg_paypal_prepare", { p_booking: b, p_token: t });
         out.payable = !!d?.ok; out.importo = d?.ok ? Number(d.importo) : 0; if (!d?.ok) { out.motivo = d?.motivo; out.message = msg(d?.motivo); }
+        if (d?.scade_alle) out.scadeAlle = d.scade_alle;
       }
       return J(out);
     }

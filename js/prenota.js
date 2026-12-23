@@ -37,7 +37,7 @@ function normalize(bus,trip){
   return tpl.rows.map(r=>({cells:r.map(c=>typeof c==='number'?{type:'seat',id:String(c),label:String(c),status:'available'}:{type:c})}));
 }
 
-const S={trips:[],trip:null,rows:[],booked:new Set(),sel:[],max:0,stops:[],prices:{},step:1,form:{nome:'',cognome:'',telefono:'',email:'',note:'',fermata:'',waGite:false},token:0,busName:''};
+const S={pay:null,trips:[],trip:null,rows:[],booked:new Set(),sel:[],max:0,stops:[],prices:{},step:1,form:{nome:'',cognome:'',telefono:'',email:'',note:'',fermata:'',waGite:false},token:0,busName:''};
 
 function setStep(n){S.step=n;stepper.querySelectorAll('li').forEach(li=>{if(Number(li.dataset.s)<=n)li.dataset.on='';else delete li.dataset.on});window.scrollTo({top:0,behavior:'smooth'})}
 function bar(html){let b=$('#bookBar');if(!html){if(b)b.remove();document.body.classList.remove('has-bar');return}if(!b){b=document.createElement('div');b.id='bookBar';b.className='bar';document.body.appendChild(b)}b.innerHTML=html;document.body.classList.add('has-bar')}
@@ -137,7 +137,7 @@ function summaryHtml(){
    <div><div class="sum-line"><span>Posti</span><b>${n?S.sel.slice().sort((a,b)=>a-b).join(', '):'—'}</b></div><div class="sum-line"><span>Persone</span><b>${n}</b></div></div>
    <div class="sum-total">${eur(total())}</div>
    <button class="btn btn-oro btn-largo" type="button" data-a="toData" ${n?'':'disabled'}>Continua</button>
-   <p class="muted small">${intero()?'Il posto si blocca solo con il pagamento: paghi subito l’intero importo, in contanti.':'Non paghi online: versi l’acconto in contanti entro 2 giorni.'}</p>`;
+   <p class="muted small">${obbl()?'Paghi subito online l’intero importo: il posto è confermato solo a pagamento avvenuto.':intero()?'Il posto si blocca solo con il pagamento: paghi subito l’intero importo, in contanti.':'Non paghi online: versi l’acconto in contanti entro 2 giorni.'}</p>`;
 }
 function syncBar(){
   const n=S.sel.length;
@@ -184,6 +184,9 @@ function checkData(){
 /* ---------- passo 3: conferma ---------- */
 function contacts(){return window.DGReceipt&&DGReceipt.stopContacts?DGReceipt.stopContacts(S.form.fermata):[{nome:'Raffaele DELGROSSO',tel:'320 573 0466'},{nome:'Nicola',tel:'366 212 7916'}]}
 const intero=()=>typeof dgPagamentoIntero==='function'&&dgPagamentoIntero(S.trip);
+/* pagamento online obbligatorio (come Trenitalia): vale quando PayPal è collegato e la regola è attiva nel gestionale */
+const obbl=()=>!!(S.pay&&S.pay.enabled&&S.pay.obbligatorio);
+const minuti=()=>Number(S.pay&&S.pay.minuti)||20;
 function viewConfirm(){
   setStep(3);bar('');
   const t=S.trip,f=S.form;
@@ -199,9 +202,9 @@ function viewConfirm(){
     <div class="sum-line"><span>Telefono</span><b>${esc(f.telefono)}</b></div>
    </div>
    <div class="sum-total">${eur(total())} <small class="muted" style="font:500 .95rem var(--f-ui)">totale</small></div>
-   <div class="note-box">${intero()?`<b>I posti si bloccano solo con il pagamento.</b> Finché non paghi non sono garantiti e possono essere dati ad altri. Appena confermi, chiama e paga subito ${eur(total())} in contanti a `:'<b>Acconto entro 2 giorni.</b> Trascorsi 2 giorni dalla prenotazione, se i posti non sono stati bloccati con un acconto, verranno svincolati immediatamente. L’acconto si versa in contanti a '}${contacts().map(c=>`<b>${esc(c.nome)}</b> (${esc(c.tel)})`).join(' o ')}.</div>
+   <div class="note-box">${obbl()?`<b>Pagamento online obbligatorio.</b> Dopo la conferma paghi subito ${eur(total())} con carta (anche prepagata), PayPal, Apple Pay o Google Pay. Hai ${minuti()} minuti: se non paghi, la prenotazione si annulla da sola e i posti tornano liberi. Per informazioni: ${contacts().map(c=>`<b>${esc(c.nome)}</b> (${esc(c.tel)})`).join(' o ')}.`:intero()?`<b>I posti si bloccano solo con il pagamento.</b> Finché non paghi non sono garantiti e possono essere dati ad altri. Appena confermi, chiama e paga subito ${eur(total())} in contanti a `:'<b>Acconto entro 2 giorni.</b> Trascorsi 2 giorni dalla prenotazione, se i posti non sono stati bloccati con un acconto, verranno svincolati immediatamente. L’acconto si versa in contanti a '}${obbl()?'':contacts().map(c=>`<b>${esc(c.nome)}</b> (${esc(c.tel)})`).join(' o ')+'.'}</div>
    <p class="err" id="sendErr" hidden></p>
-   <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn btn-chiaro" type="button" data-a="back2">Modifica</button><button class="btn btn-oro" type="button" data-a="send" id="sendBtn" style="flex:1">Conferma la prenotazione</button></div>
+   <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn btn-chiaro" type="button" data-a="back2">Modifica</button><button class="btn btn-oro" type="button" data-a="send" id="sendBtn" style="flex:1">${obbl()?'Conferma e paga':'Conferma la prenotazione'}</button></div>
   </div>`;
 }
 let sending=false;
@@ -219,6 +222,7 @@ async function send(){
     const result=await createGestionaleBooking({viaggioId:id,nome:f.nome,cognome:f.cognome,telefono:f.telefono,email:f.email||null,note:f.note,posti:seats,fermataPartenza:f.fermata});
     if(!result||!result.success){requested=false;throw new Error((result&&result.error)||'Prenotazione non accettata')}
     if(f.waGite)saveWaConsent(result);
+    if(obbl()){doneOnline(result,t,seats);return}
     notifyOperators(result);
     done(result,t,seats);
   }catch(e){
@@ -281,10 +285,55 @@ function payOnline(result,data,posti,tot,pdfBtn,st){
     if(ok)ok.innerHTML=`<b>Prenotazione pagata.</b> I posti ${esc(posti.join(', '))} sono bloccati per te.`;
     if(nb)nb.innerHTML=`<b>Hai pagato ${eur(p.importo)} online.</b> Non devi versare altro in contanti. Conserva la conferma in PDF; per qualsiasi domanda chiamaci o scrivici su WhatsApp.`;
     try{const b=await DGReceipt.generate({...data,pagatoOnline:p});pdfBtn.href=URL.createObjectURL(b);pdfBtn.removeAttribute('aria-disabled');pdfBtn.textContent='Scarica la conferma in PDF';st.textContent='Conferma aggiornata con il pagamento: salvala.'}catch(e){console.error(e)}
-  }}).then(on=>{
-    if(!on)return;const nb=box.querySelector('.note-box');if(!nb||!data.intero)return;
+  }}).then(r=>{
+    if(!r||!r.ok)return;const nb=box.querySelector('.note-box');if(!nb||!data.intero)return;
     nb.innerHTML=`<b>Paga subito ${eur(tot)} per bloccare i posti:</b> online qui sopra, oppure in contanti chiamando uno dei numeri qui sotto. Finché non paghi, i posti non sono garantiti e possono essere dati ad altri.`;
   }).catch(e=>console.warn('Pagamento online',e));
+}
+/* ---------- pagamento online obbligatorio: posti bloccati per pochi minuti, conferma e PDF solo a pagamento fatto ---------- */
+function doneOnline(result,t,seats){
+  bar('');setStep(3);
+  const posti=(result.posti||seats).map(Number).filter(Number.isFinite).sort((a,b)=>a-b);
+  const tot=Number.isFinite(Number(result.totale))&&Number(result.totale)>=0?Number(result.totale):Number(t.prezzo||0)*posti.length;
+  const code=String(result.numero||result.confirmationNumber||result.id_prenotazione||result.codice||'');
+  const data={riferimento:code,viaggio:t.titolo||t.destinazione||'Viaggio',data:typeof gestFmtDate==='function'?gestFmtDate(t.data_partenza):dLong(t.data_partenza),ora:hhmm(t.ora_partenza),nome:S.form.nome,cognome:S.form.cognome,telefono:S.form.telefono,fermataPartenza:S.form.fermata,numeroPosti:posti.length,posti,prezzo:posti.length?tot/posti.length:0,totale:tot,intero:true};
+  const bookingId=String(result.id||'').trim(),token=String(result.token||'').trim();
+  box.innerHTML=`<div class="card stack" style="max-width:720px">
+   <div class="ok-box" id="onlineHead"><b>Posti ${esc(posti.join(', '))} bloccati per te.</b> Completa il pagamento per confermare la prenotazione.</div>
+   <div><span class="muted small">Codice prenotazione</span><div class="done-code">${esc(code||'—')}</div></div>
+   <p class="pay-timer" id="payTimer" role="timer" aria-live="off"></p>
+   <section class="pay-online" id="payOnline"><p class="muted">Preparo il pagamento sicuro…</p></section>
+   <a class="btn btn-oro" id="pdfBtn" hidden>Scarica la conferma in PDF</a>
+   <p class="muted small" id="pdfStatus" role="status"></p>
+   <div class="note-box" id="payNote"><b>La prenotazione è confermata solo dopo il pagamento.</b> Se non paghi entro il tempo indicato, si annulla da sola e i posti tornano liberi.</div>
+   <div class="people">${contacts().map(c=>`<a class="person" href="tel:+39${esc(c.tel.replace(/\s+/g,''))}"><b>${esc(c.nome)}</b><span class="tel">${esc(c.tel)}</span><span>Per informazioni</span></a>`).join('')}</div>
+   <p style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn btn-chiaro" href="viaggi.html">Torna alle partenze</a><a class="btn btn-wa" href="${WA}?text=${encodeURIComponent('Buongiorno, ho prenotato online. Codice '+code+', posti '+posti.join(', ')+'.')}" target="_blank" rel="noopener">Scrivici su WhatsApp</a></p>
+  </div>`;
+  const el=$('#payOnline'),timer=$('#payTimer'),pdfBtn=$('#pdfBtn'),st=$('#pdfStatus');
+  let paid=false,deadline=Date.now()+minuti()*60000,tick=null;
+  const expired=()=>{if(paid)return;clearInterval(tick);timer.textContent='';el.className='err';el.innerHTML='<b>Tempo scaduto.</b> Il pagamento non è arrivato: la prenotazione si annulla e i posti tornano liberi. Puoi prenotare di nuovo.';
+    $('#onlineHead').outerHTML='<div class="err"><b>Prenotazione non confermata.</b></div>';$('#payNote').innerHTML=`<a class="btn btn-oro" href="prenota.html?viaggio=${encodeURIComponent(t.id)}">Prenota di nuovo</a>`};
+  const run=()=>{const left=Math.max(0,deadline-Date.now()),m=Math.floor(left/60000),s=Math.floor(left%60000/1000);timer.innerHTML=`Tempo per pagare: <b>${m}:${String(s).padStart(2,'0')}</b>`;if(!left)expired()};
+  run();tick=setInterval(run,1000);
+  const onPaid=async p=>{
+    paid=true;clearInterval(tick);timer.textContent='';
+    $('#onlineHead').innerHTML=`<b>Prenotazione confermata e pagata.</b> I posti ${esc(posti.join(', '))} sono tuoi.`;
+    $('#payNote').innerHTML=`<b>Hai pagato ${eur(p.importo)} online.</b> Non devi versare altro. Conserva la conferma in PDF; la ricevuta del pagamento è la n. ${esc(p.ricevuta||'—')}.`;
+    notifyOperators(result);
+    try{const blob=await DGReceipt.generate({...data,pagatoOnline:p});pdfBtn.href=URL.createObjectURL(blob);pdfBtn.download='conferma-'+(code||'prenotazione')+'.pdf';pdfBtn.hidden=false;st.textContent='Salva il PDF: è la tua conferma di prenotazione.';archive(result,blob,st)}
+    catch(e){console.error(e);st.textContent='Prenotazione pagata. Per il PDF contattaci indicando il codice.'}
+  };
+  const start=()=>{
+    if(!window.DGPagaOnline||!bookingId||!token){el.innerHTML='<p class="err">Pagamento non disponibile: contattaci su WhatsApp indicando il codice.</p>';return}
+    DGPagaOnline.mount(el,{bookingId,token,intero:true,obbligatorio:true,onPaid}).then(r=>{
+      if(r&&r.scadeAlle){const d=Date.parse(r.scadeAlle);if(Number.isFinite(d))deadline=d;run()}
+      if(r&&r.ok)return;
+      if(r&&r.motivo==='SCADUTA'){deadline=Date.now();run();return}
+      el.innerHTML=`<p class="err">${esc(r&&r.message||'Il pagamento online non si è caricato.')}</p><button class="btn btn-oro" type="button" id="payRetry">Riprova</button>`;
+      const b=$('#payRetry');if(b)b.onclick=()=>{el.innerHTML='<p class="muted">Preparo il pagamento sicuro…</p>';start()};
+    }).catch(e=>{console.warn(e);el.innerHTML='<p class="err">Il pagamento online non si è caricato.</p>'});
+  };
+  start();
 }
 async function archive(result,blob,st){
   const bookingId=String(result.id||'').trim(),token=String(result.token||'').trim();
@@ -322,6 +371,7 @@ document.addEventListener('input',e=>{if(e.target.closest('#dataForm')){const er
 document.addEventListener('submit',e=>{if(e.target.id==='dataForm'){e.preventDefault();if(checkData())viewConfirm()}});
 
 (async()=>{
+  if(window.DGPagaOnline&&DGPagaOnline.regole)DGPagaOnline.regole().then(r=>{S.pay=r;const sb=$('#sendBtn');if(sb&&!sb.disabled&&obbl())viewConfirm()}).catch(()=>{});
   try{
     const all=await getGestionaleTrips();
     S.trips=all.slice().sort((a,b)=>String(a.data_partenza).localeCompare(String(b.data_partenza)));
