@@ -2,7 +2,7 @@
    dg_save_booking_v13 (prenotazione e posti), dg_generate_confirmation (codice di conferma),
    dg_register_payment (acconti e saldi, con la ricevuta), dg_whatsapp_consenso (sì alle gite su WhatsApp).
    La regola dell'acconto resta: dopo 2 giorni senza acconto i posti si svincolano. */
-import { S, tripById, tripName, stopsOf, stopPrice, layoutFor, seatId, seatUsable, seatOwner, tripStats, nameOf, residuo, myName, contactLine, phoneKey, busGroup, active, seatsOf, seatsOfText, fullPay } from './data.js';
+import { S, tripById, tripName, stopsOf, stopPrice, layoutFor, seatId, seatUsable, seatOwner, tripStats, nameOf, residuo, myName, contactLine, phoneKey, busGroup, active, seatsOf, seatsOfText, fullPay, nameKey } from './data.js';
 import { get, rpc } from './api.js';
 import { esc, eur, num, r2, today, uuid, phoneDigits, plural, titleCase, dayWords, fold } from './util.js';
 import { ic, sheet, closeSheet, toast } from './ui.js';
@@ -88,7 +88,19 @@ function favHint() {
   const same = p.ok.length === B.pax && p.ok.every(x => B.seats.includes(x));
   return `<div class="nb-fav">${ic('seat')}<span>Di solito si siede ${p.want.length === 1 ? 'al posto' : 'ai posti'} <b>${esc(p.want.join(', '))}</b> (${p.n} gite)${p.taken.length ? `: oggi ${p.taken.length === 1 ? 'il ' + esc(p.taken[0]) + ' è già preso' : 'i posti ' + esc(p.taken.join(', ')) + ' sono già presi'}` : ''}.</span>${same ? '<small>Scelti</small>' : p.ok.length ? `<button class="btn ghost small" data-act="nbFav">${p.ok.length === B.pax ? 'Usa questi' : 'Usa i liberi'}</button>` : ''}</div>`;
 }
-const suggestions = () => dupHint() + favHint() + clientSugg();
+/* il collegamento alla scheda lo fa il database quando si salva (nome e cognome + telefono): qui lo si dice prima */
+function knownHint() {
+  if (!CLIENTI || !B) return '';
+  const n = nameKey(B.nome), d = phoneDigits(B.tel), t = d.length >= 9 ? d.slice(-9) : '';
+  if (!n || !n.includes(' ')) return '';
+  const all = CLIENTI.map(c => ({ n: nameKey([c.nome, c.cognome].join(' ')), t: phoneDigits(c.telefono).length >= 9 ? phoneDigits(c.telefono).slice(-9) : '' }));
+  const same = all.filter(c => c.n === n);
+  if (same.length && (t ? same.some(c => c.t === t) || (same.length === 1 && !same[0].t) : same.length === 1))
+    return `<div class="nb-known" role="status">${ic('check')}<span><b>Cliente già registrato</b>: la prenotazione si collega da sola alla sua scheda.</span></div>`;
+  if (t && same.length) return '<p class="muted small">C’è già un cliente con questo nome ma con un altro numero: se è lui, toccalo qui sotto. Altrimenti salvo una scheda nuova.</p>';
+  return '';
+}
+const suggestions = () => knownHint() + dupHint() + favHint() + clientSugg();
 function clientSugg() {
   if (!CLIENTI) return '';
   const q = fold(B.nome).trim(), d = phoneDigits(B.tel);

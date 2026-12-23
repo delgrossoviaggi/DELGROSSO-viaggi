@@ -8,6 +8,7 @@ import { get, post, rpc, fn, auth, upload as putFile } from './api.js';
 import { esc, eur, num, r2, today, plural, titleCase, whenIt, dayWords } from './util.js';
 import { ic, sheet, closeSheet, toast, empty } from './ui.js';
 import { sharePdf } from './pdf.js';
+import '../../quote-nette.js';
 
 export const CATS = ['Pedaggi', 'Parcheggio', 'Pranzo', 'Carburante', 'Ingressi e guide', 'Hotel', 'Compenso autista', 'Altro'];
 const METODI = ['Contanti', 'Carta', 'POS', 'Bonifico'];
@@ -17,7 +18,6 @@ const rootOf = t => (busGroup(t)[0] || t).id;
 const isAutoIn = e => /automatic/i.test(String(e.origine || ''));
 /* il compenso di Nicola è a parte: non è una spesa qualsiasi e non entra nelle quote da passare a Raffaele */
 export const isCompenso = e => /compens/i.test(String(e.categoria || '') + ' ' + String(e.descrizione || '')) && /nicola/i.test(String(e.descrizione || '') + ' ' + String(e.note || ''));
-const badPay = p => /annull|storn|rimbors|rifiutat|failed/i.test(String(p.tipo || '') + ' ' + String(p.stato || '')) || !(num(p.importo) > 0);
 
 export async function loadConti(t, ctx, force = false) {
   const root = rootOf(t);
@@ -27,7 +27,7 @@ export async function loadConti(t, ctx, force = false) {
   try {
     const [eco, pays] = await Promise.all([
       get('economia_movimenti', { select: 'id,tipo,categoria,descrizione,importo,metodo,viaggio_id,origine,operatore,operatore_user_id,allegato_path,data_movimento,created_at', viaggio_id: 'in.(' + ids.join(',') + ')', order: 'created_at.desc', limit: '500' }),
-      bids.length ? get('pagamenti', { select: 'id,prenotazione_id,viaggio_id,importo,tipo,stato,metodo,metodo_pagamento,incassato_da_user_id,incassato_da', prenotazione_id: 'in.(' + bids.join(',') + ')', limit: '3000' }) : []
+      bids.length ? get('pagamenti', { select: 'id,prenotazione_id,viaggio_id,cliente,importo,tipo,stato,metodo,metodo_pagamento,incassato_da_user_id,incassato_da', prenotazione_id: 'in.(' + bids.join(',') + ')', limit: '3000' }) : []
     ]);
     const pids = (pays || []).map(p => p.id);
     const [comp, liq] = await Promise.all([
@@ -43,24 +43,12 @@ export async function loadConti(t, ctx, force = false) {
 /* quote di ogni operatore sulla gita: chi ha incassato, più o meno i passaggi già fatti */
 function quote(c) {
   const out = {};
-  for (const p of c.pays.filter(p => !badPay(p) && p.incassato_da_user_id)) {
-    out[p.incassato_da_user_id] = r2((out[p.incassato_da_user_id] || 0) + num(p.importo));
-  }
-  for (const x of c.qt) {
-    out[x.da_operatore_user_id] = r2((out[x.da_operatore_user_id] || 0) - num(x.importo));
-    out[x.a_operatore_user_id] = r2((out[x.a_operatore_user_id] || 0) + num(x.importo));
-  }
+  for (const x of globalThis.dgQuoteNette(c.pays, c.qt, 'viaggio').rows) for (const op of Object.keys(x.q)) out[op] = r2((out[op] || 0) + x.q[op]);
   return out;
 }
-/* quote ancora mie, pagamento per pagamento (servono per passarle una per una come nel gestionale attuale) */
+/* quote ancora mie, pagamento per pagamento (servono per passarle una per una come nel gestionale attuale); quelle rimborsate non si passano */
 function myQuoteRows(c, me) {
-  const tx = new Map();
-  for (const x of c.qt) { if (!tx.has(x.pagamento_id)) tx.set(x.pagamento_id, []); tx.get(x.pagamento_id).push(x); }
-  return c.pays.filter(p => !badPay(p) && p.incassato_da_user_id).map(p => {
-    let mine = p.incassato_da_user_id === me ? num(p.importo) : 0;
-    for (const x of tx.get(p.id) || []) { if (x.da_operatore_user_id === me) mine -= num(x.importo); if (x.a_operatore_user_id === me) mine += num(x.importo); }
-    return { p, avail: r2(mine) };
-  }).filter(x => x.avail > 0.004);
+  return globalThis.dgQuoteNette(c.pays, c.qt, 'viaggio').rows.map(x => ({ p: x.p, avail: r2(x.q[me] || 0) })).filter(x => x.avail > 0.004);
 }
 
 export function contiTab(t, ctx) {
@@ -91,7 +79,7 @@ export function contiTab(t, ctx) {
         <dt>Da incassare</dt><dd class="${due > 0 ? 'due' : 'ok'}">${due > 0 ? eur(due) : 'niente, tutti in regola'}</dd>
         ${ops.map(o => `<dt>Quote di ${esc(opN(o))}</dt><dd>${eur(q[o.user_id] || 0)}</dd>`).join('')}
       </dl>
-      <p class="muted small">Le quote sono solo acconti e saldi incassati: il compenso di Nicola è a parte e non c'entra.</p>
+      <p class="muted small">Le quote sono acconti e saldi incassati, tolti i rimborsi già dati ai clienti: il compenso di Nicola è a parte e non c'entra.</p>
       ${myQ > 0.004 && other ? `<button class="btn ghost" data-act="quotePassa">Passa le mie quote a ${esc(opN(other))} (${eur(myQ)})</button>` : ''}
       <button class="btn primary" data-act="chiusura">${ic('check')} Chiudi la gita in un passaggio</button>
       <button class="btn ghost" data-act="finePdf">${ic('doc')} PDF di fine gita</button>

@@ -358,6 +358,7 @@ function bookingSheet(id) {
       <dt>Prenotato</dt><dd>${esc(whenIt(b.created_at))}</dd>
       ${b.note ? `<dt>Note</dt><dd>${esc(b.note)}</dd>` : ''}
     </dl>
+    ${b.cliente_id && !b.riserva_aziendale ? `<a class="btn ghost wide-btn" id="bkCli" href="#/clienti?b=${b.id}">${ic('people')} <span>Scheda cliente</span></a>` : ''}
     <div class="row2">
       ${b.telefono ? `<a class="btn ghost" href="${esc(telHref(b.telefono))}">${ic('phone')} Chiama</a>` : ''}
       ${/^\d{11,15}$/.test(wa) && !needsReminder(b) ? `<a class="btn ghost" href="https://wa.me/${wa}" target="_blank" rel="noopener">${ic('chat')} WhatsApp</a>` : ''}
@@ -370,7 +371,15 @@ function bookingSheet(id) {
     <div class="row2 tight"><button class="btn ghost" data-act="biglietto" data-id="${b.id}">${ic('seat')} Biglietto</button><button class="btn ghost" data-act="conferma" data-id="${b.id}">${ic('doc')} Conferma in PDF</button></div>
     ${t && !isClosed(t) && !b.riserva_aziendale ? manageButtons(b) : ''}
   </div>`, { title: nameOf(b) });
-  loadPays(b);
+  loadPays(b); loadKnown(b);
+}
+/* cliente già censito: quante altre gite ha fatto con voi */
+async function loadKnown(b) {
+  if (!b.cliente_id || b.riserva_aziendale) return;
+  const rows = await get('prenotazioni', { select: 'id,viaggio_id,stato', cliente_id: 'eq.' + b.cliente_id, limit: '200' }).catch(() => null);
+  const el = document.querySelector('#bkCli span'); if (!el || !rows) return;
+  const n = new Set(rows.filter(x => x.id !== b.id && x.viaggio_id !== b.viaggio_id && !/annull|cancel|eliminat/i.test(x.stato || '')).map(x => x.viaggio_id)).size;
+  el.textContent = n ? 'Già cliente: ' + plural(n, 'altra gita', 'altre gite') + ' con voi' : 'Scheda cliente (prima gita)';
 }
 async function loadPays(b) {
   const box = () => document.getElementById('bkPays');

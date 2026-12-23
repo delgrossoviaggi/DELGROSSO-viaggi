@@ -6879,17 +6879,28 @@ function owner(p){
  if(name.includes('raffaele'))return 'Raffaele';
  return 'Da attribuire';
 }
+/* quote al netto dei rimborsi (quote-nette.js, lo stesso conto del gestionale nuovo); gli operatori si contano per nome */
+function netAll(){
+ const named=(state.quoteTransfers||[]).map(t=>({...t,da_operatore_user_id:owner({incassato_da_user_id:t.da_operatore_user_id}),a_operatore_user_id:owner({incassato_da_user_id:t.a_operatore_user_id})}));
+ return [['viaggio',state.pagamenti],['noleggio',state.noleggiPagamenti]].map(([tipo,list])=>({tipo,...window.dgQuoteNette(list||[],named,tipo,owner)}));
+}
+function netRows(){const m=new Map();for(const n of netAll())for(const x of n.rows)m.set(n.tipo+x.p.id,x.q);return m}
+function refunds(){
+ const trips=new Map((state.viaggi||[]).map(t=>[t.id,t])),rentals=new Map((state.noleggi||[]).map(t=>[t.id,t]));
+ return netAll().flatMap(n=>n.refunds.map(x=>{const t=n.tipo==='viaggio'?trips.get(x.p.viaggio_id):rentals.get(x.p.noleggio_id);
+  return {tipo:n.tipo,cliente:x.p.cliente||t?.referente||t?.azienda||'—',data:x.p.data_pagamento||x.p.created_at,_trip:(n.tipo==='viaggio'?'gita:'+(x.p.viaggio_id||''):'noleggio:'+x.p.noleggio_id),_title:(t?.titolo||t?.destinazione||t?.tratta_destinazione||'Viaggio')+' · '+(t?.data_partenza||''),_owner:x.by,_amount:x.amount,
+   nota:Object.entries(x.from).filter(([o,a])=>o!==x.by&&a>0.004).map(([o,a])=>'quota di '+o+', anticipati '+euro(a)).join('; ')}}));
+}
 function records(){
  const trips=new Map((state.viaggi||[]).map(t=>[t.id,t]));
  const rentals=new Map((state.noleggi||[]).map(t=>[t.id,t]));
  const bookings=new Map((state.prenotazioni||[]).map(b=>[b.id,b]));
  const valid=x=>Number(x.importo)>0&&!/annull|storn|rimbors|rifiutat|failed/.test(clean(x.tipo)+' '+clean(x.stato));
+ const net=netRows();
  const travel=(state.pagamenti||[]).filter(valid).map(p=>{const tid=p.viaggio_id||bookings.get(p.prenotazione_id)?.viaggio_id||'';const trip=trips.get(tid);return {id:p.id,tipo:'viaggio',cliente:p.cliente||bookings.get(p.prenotazione_id)?.cliente||'—',data:p.data_pagamento||p.created_at,metodo:p.metodo_pagamento||p.metodo,_owner:owner(p),_amount:Number(p.importo),_trip:'gita:'+tid,_title:(trip?.titolo||trip?.destinazione||p.viaggio||'Viaggio')+' · '+(trip?.data_partenza||'')};});
  const rent=(state.noleggiPagamenti||[]).filter(valid).map(p=>{const n=rentals.get(p.noleggio_id);return {id:p.id,tipo:'noleggio',cliente:n?.referente||n?.azienda||'—',data:p.data_pagamento||p.created_at,metodo:p.metodo,_owner:owner(p),_amount:Number(p.importo),_trip:'noleggio:'+p.noleggio_id,_title:'Noleggio · '+(n?.tratta_partenza||'')+' → '+(n?.tratta_destinazione||'')+' · '+(n?.data_partenza||'')};});
- const tx=state.quoteTransfers||[];
  return [...travel,...rent].flatMap(p=>{
-  let saldo={Nicola:p._owner==='Nicola'?p._amount:0,Raffaele:p._owner==='Raffaele'?p._amount:0,'Da attribuire':p._owner==='Da attribuire'?p._amount:0};
-  for(const t of tx){if(t.tipo_origine!==p.tipo||t.pagamento_id!==p.id)continue;const from=(state.operatori||[]).find(o=>o.user_id===t.da_operatore_user_id)?.nome;const to=(state.operatori||[]).find(o=>o.user_id===t.a_operatore_user_id)?.nome;if(saldo[from]!==undefined&&saldo[to]!==undefined){saldo[from]-=Number(t.importo||0);saldo[to]+=Number(t.importo||0)}}
+  let saldo=net.get(p.tipo+p.id)||{Nicola:p._owner==='Nicola'?p._amount:0,Raffaele:p._owner==='Raffaele'?p._amount:0,'Da attribuire':p._owner==='Da attribuire'?p._amount:0};
   return Object.entries(saldo).filter(([o,a])=>a>0.001).map(([o,a])=>({...p,_owner:o,_amount:Math.round(a*100)/100}));
  });
 }
@@ -6905,6 +6916,8 @@ window.dgQuoteRender=function(){
  document.getElementById('dgQuoteMetrics').innerHTML=[...Object.entries(sums),['Totale',filtered.reduce((a,p)=>a+p._amount,0)]].map(([n,v])=>'<div class="dgquote-metric"><span>'+n+'</span><strong>'+euro(v)+'</strong></div>').join('');
  const groups=new Map();filtered.forEach(p=>{if(!groups.has(p._trip))groups.set(p._trip,[]);groups.get(p._trip).push(p)});
  target.innerHTML=[...groups.entries()].map(([id,items])=>'<article class="dgquote-card"><div class="dgquote-head"><strong>'+safe(items[0]._title)+'</strong><span class="dgquote-summary">'+Object.keys(sums).map(n=>safe(n)+' '+euro(items.filter(p=>p._owner===n).reduce((a,p)=>a+p._amount,0))).join(' · ')+'</span></div><div style="overflow:auto"><table class="dgquote-detail"><thead><tr><th>Data</th><th>Cliente</th><th>Origine</th><th>Quota attribuita a</th><th>Metodo</th><th>Importo</th></tr></thead><tbody>'+items.map(p=>'<tr><td>'+safe((p.data||'').slice(0,10))+'</td><td>'+safe(p.cliente)+'</td><td>'+safe(p.tipo)+'</td><td>'+safe(p._owner)+'</td><td>'+safe(p.metodo||'—')+'</td><td>'+euro(p._amount)+'</td></tr>').join('')+'</tbody></table></div></article>').join('')||'<div class="dgquote-empty">Nessun pagamento trovato.</div>';
+ const back=refunds().filter(p=>yearOf(p)===year&&(!q||clean(p._title+' '+p._trip+' '+p.cliente).includes(q))&&(!filter||filter==='unassigned'&&p._owner==='Da attribuire'||clean(p._owner)===filter)).sort((a,b)=>String(b.data||'').localeCompare(String(a.data||'')));
+ if(back.length)target.insertAdjacentHTML('beforeend','<article class="dgquote-card" id="dgQuoteRefunds"><div class="dgquote-head"><strong>Rimborsi ai clienti '+safe(year)+'<small>Soldi già restituiti: sono tolti dalle quote qui sopra</small></strong><span class="dgquote-summary">'+Object.keys(sums).filter(n=>back.some(p=>p._owner===n)).map(n=>safe(n)+' '+euro(back.filter(p=>p._owner===n).reduce((a,p)=>a+p._amount,0))).join(' · ')+'</span></div><div style="overflow:auto"><table class="dgquote-detail"><thead><tr><th>Data</th><th>Cliente</th><th>Viaggio</th><th>Restituito da</th><th>Importo</th></tr></thead><tbody>'+back.map(p=>'<tr><td>'+safe((p.data||'').slice(0,10))+'</td><td>'+safe(p.cliente)+'</td><td>'+safe(p._title)+'</td><td>'+safe(p._owner)+(p.nota?'<br><small>'+safe(p.nota)+'</small>':'')+'</td><td>'+euro(p._amount)+'</td></tr>').join('')+'</tbody></table></div></article>');
 };
 window.dgQuoteRefresh=async function(){await loadAll(true);window.dgQuoteRender()};
 window.dgQuotePrint=()=>window.print();
@@ -8145,7 +8158,8 @@ html body.dg44-ready.dg44-authenticated #app.app.on > main.main #page-dashboard.
  let checks=0;const timer=setInterval(function(){guard();if(++checks>=12)clearInterval(timer)},450);
 })();
 </script>
-<script src="dg61-quote-whatsapp.js?v=63" defer></script>
+<script src="quote-nette.js?v=20261223" defer></script>
+<script src="dg61-quote-whatsapp.js?v=64" defer></script>
 <script src="dg62-whatsapp-cloud.js?v=62" defer></script>
 <script src="dg63-whatsapp-gratis.js?v=63" defer></script>
 <script src="dg64-whatsapp-actions.js?v=66" defer></script>

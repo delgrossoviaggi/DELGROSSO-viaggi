@@ -26,7 +26,16 @@ function eligiblePayments(){
  });
  return [...travel,...rentals];
 }
-function portions(p){const values={};if(p.owner)values[p.owner]=Number(p.amount);
+/* quota al netto dei rimborsi: quello che è già stato ridato al cliente non si può più passare */
+let netKey=null,netMap=null;
+function netOf(p){
+ if(typeof window.dgQuoteNette!=='function')return null;
+ const k=[state.pagamenti,state.noleggiPagamenti,state.quoteTransfers];
+ if(!netKey||k.some((x,i)=>x!==netKey[i])){netKey=k;netMap=new Map();
+  for(const [tipo,list] of [['viaggio',state.pagamenti],['noleggio',state.noleggiPagamenti]])for(const x of window.dgQuoteNette(list||[],state.quoteTransfers||[],tipo,q=>ownerId(q)||'').rows)netMap.set(tipo+x.p.id,x.q)}
+ return netMap.get(p.tipo+p.id)||null;
+}
+function portions(p){const net=p&&p.id?netOf(p):null;if(net)return net;const values={};if(p.owner)values[p.owner]=Number(p.amount);
  for(const t of state.quoteTransfers||[]){if(t.tipo_origine!==p.tipo||t.pagamento_id!==p.id)continue;
   values[t.da_operatore_user_id]=(values[t.da_operatore_user_id]||0)-Number(t.importo||0);
   values[t.a_operatore_user_id]=(values[t.a_operatore_user_id]||0)+Number(t.importo||0);
@@ -42,7 +51,7 @@ function renderTransfers(){
 }
 window.dg61OpenQuoteTransfer=function(){
  if(!canManage())return toast('Servono i permessi di scrittura Cassa.',false);
- const ops=activeOperators(),payments=eligiblePayments().filter(p=>p.owner);
+ const ops=activeOperators(),payments=eligiblePayments().filter(p=>p.owner&&Object.values(portions(p)).some(v=>v>0.004));
  if(ops.length<2)return toast('Nicola e Raffaele non risultano entrambi attivi.',false);
  if(!payments.length)return toast('Nessun pagamento attribuito disponibile da trasferire.',false);
  const selector=payments.map((p,i)=>'<option value="'+i+'">'+escapeHtml(p.label)+'</option>').join('');

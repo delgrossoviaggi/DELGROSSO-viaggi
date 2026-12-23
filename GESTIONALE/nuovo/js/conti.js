@@ -6,6 +6,7 @@ import { get, getAll, post, rpc, auth } from './api.js';
 import { esc, eur, num, r2, today, dateShort, titleCase, plural } from './util.js';
 import { ic, sheet, closeSheet, toast, empty } from './ui.js';
 import { isCompenso } from './gita.js';
+import '../../quote-nette.js';
 
 export const ACC = { data: null, loading: false, error: '' };
 const CAT = ['Parcheggio', 'Pedaggi', 'Pranzo', 'Carburante', 'Compenso autista', 'Compenso collaboratore', 'Hotel', 'Ingressi e guide', 'Manutenzione', 'Ufficio', 'Altro'];
@@ -147,13 +148,13 @@ export const pickYear = v => { QY.year = v === yearNow() ? null : v; };
 /* ---------- quote per gita ---------- */
 export function quoteTab() {
   const A = ACC.data, ops = [nicola(), raffaele()].filter(Boolean), me = auth.me && auth.me.user_id;
-  const tx = new Map(); for (const x of A.qt.filter(x => x.tipo_origine === 'viaggio')) { if (!tx.has(x.pagamento_id)) tx.set(x.pagamento_id, []); tx.get(x.pagamento_id).push(x); }
+  /* quote al netto dei rimborsi: i soldi già ridati al cliente non sono più di nessuno e stanno nella sezione «Rimborsi» */
+  const N = globalThis.dgQuoteNette(A.pays, A.qt, 'viaggio');
   const G = new Map();
-  for (const p of A.pays.filter(p => !isRef(p) && num(p.importo) > 0 && p.incassato_da_user_id && yearOfPay(p) === qYear())) {
+  for (const { p, q: pq } of N.rows.filter(x => yearOfPay(x.p) === qYear())) {
     const t = tripOf(p.viaggio_id), root = t ? (t.bis_parent_id || t.id) : ''; if (!root) continue;
     if (!G.has(root)) G.set(root, {}); const q = G.get(root);
-    q[p.incassato_da_user_id] = r2((q[p.incassato_da_user_id] || 0) + num(p.importo));
-    for (const x of tx.get(p.id) || []) { q[x.da_operatore_user_id] = r2((q[x.da_operatore_user_id] || 0) - num(x.importo)); q[x.a_operatore_user_id] = r2((q[x.a_operatore_user_id] || 0) + num(x.importo)); }
+    for (const op of Object.keys(pq)) q[op] = r2((q[op] || 0) + pq[op]);
   }
   const rows = [...G].map(([root, q]) => ({ t: tripOf(root), root, q })).filter(r => ops.some(o => (r.q[o.user_id] || 0) > .004)).sort((a, b) => String(b.t && b.t.data_partenza || '').localeCompare(String(a.t && a.t.data_partenza || '')));
   const tot = Object.fromEntries(ops.map(o => [o.user_id, r2(rows.reduce((a, r) => a + (r.q[o.user_id] || 0), 0))]));
@@ -162,7 +163,18 @@ export function quoteTab() {
     <p class="muted small">Ogni 1° gennaio le quote ripartono da zero: qui ci sono solo le gite del ${y}, contate per data della gita. Gli altri anni restano salvati: tocca l’anno per vederli.</p>
     <p class="muted small">Le quote dicono a chi sono attribuiti gli incassi di ogni gita. Passarle al collega non sposta contanti: per i soldi usa «Consegna contanti».</p>
     ${rows.length ? `<ul class="q-list">${rows.map(r => { const my = r2(r.q[me] || 0), here = tripById(r.root);
-      return `<li><div class="q-t"><b>${esc(tname(r.t))}</b><small>${esc(r.t ? dateShort(r.t.data_partenza) : '')}</small></div><div class="q-ops">${ops.map(o => `<span><small>${esc(opN(o.user_id))}</small><b>${eur(r.q[o.user_id] || 0)}</b></span>`).join('')}</div>${my > .004 && here ? `<a class="btn ghost small" href="#/viaggio/${r.root}?tab=conti">Passa le mie quote</a>` : ''}</li>`; }).join('')}</ul>` : empty('Quote ' + y + ' a zero', 'Compariranno con i primi incassi delle gite del ' + y + '.')}`;
+      return `<li><div class="q-t"><b>${esc(tname(r.t))}</b><small>${esc(r.t ? dateShort(r.t.data_partenza) : '')}</small></div><div class="q-ops">${ops.map(o => `<span><small>${esc(opN(o.user_id))}</small><b>${eur(r.q[o.user_id] || 0)}</b></span>`).join('')}</div>${my > .004 && here ? `<a class="btn ghost small" href="#/viaggio/${r.root}?tab=conti">Passa le mie quote</a>` : ''}</li>`; }).join('')}</ul>` : empty('Quote ' + y + ' a zero', 'Compariranno con i primi incassi delle gite del ' + y + '.')}${refundBox(N.refunds.filter(x => yearOfPay(x.p) === y), ops, y)}`;
+}
+/* i soldi ridati ai clienti: chi li ha pagati, per quale gita, e se li ha anticipati per il collega */
+function refundBox(list, ops, y) {
+  if (!list.length) return '';
+  const rows = list.slice().sort((a, b) => String(b.p.data_pagamento || b.p.created_at || '').localeCompare(String(a.p.data_pagamento || a.p.created_at || '')));
+  const sum = id => r2(list.filter(x => x.by === id).reduce((a, x) => a + x.amount, 0));
+  return `<section class="q-refunds" id="rimborsi"><h2>Rimborsi ${y}</h2>
+    <p class="muted small">Soldi ridati ai clienti: sono già tolti dalle quote qui sopra.</p>
+    <div class="fine-nums q-tot">${ops.map(o => `<div><small>Restituiti da ${esc(opN(o.user_id))}</small><b>${eur(sum(o.user_id))}</b></div>`).join('')}</div>
+    <ul class="q-list">${rows.map(x => { const t = tripOf(x.p.viaggio_id), others = Object.keys(x.from).filter(id => id !== x.by && x.from[id] > .004);
+      return `<li><div class="q-t"><b>${esc(titleCase(x.p.cliente || 'Cliente'))}</b><small>${t ? esc(tname(t)) + ' ' + esc(dateShort(t.data_partenza)) + '<br>' : ''}Restituiti da ${esc(opN(x.by))} il ${esc(dateShort(String(x.p.data_pagamento || x.p.created_at || '').slice(0, 10)))}</small>${others.length ? `<small class="q-adv">La quota era di ${esc(others.map(opN).join(' e '))}: ${eur(x.advanced)} anticipati da ${esc(opN(x.by))}</small>` : ''}</div><div class="q-ops"><span><small>Rimborso</small><b>${eur(x.amount)}</b></span></div></li>`; }).join('')}</ul></section>`;
 }
 
 /* ---------- compensi di Nicola ---------- */

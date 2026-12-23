@@ -31,7 +31,7 @@ export async function openArchived(id) {
 }
 
 const TRIP_COLS = 'id,id_viaggio,titolo,destinazione,luogo_partenza,descrizione,minimo_partecipanti,data_partenza,ora_partenza,prezzo,stato,pubblicato,posti_totali,autobus_id,bis_parent_id,bis_numero,archiviato_at,locandina,sold_out_manual';
-const BOOK_COLS = 'id,viaggio_id,cliente,cliente_nome,telefono,email,posti,totale,pagato,acconto,stato,posti_selezionati,fermata_partenza,giorni_acconto,created_at,note,checkin_effettuato,checked_in_at,checkin_stato,checkin_operatore,riserva_aziendale';
+const BOOK_COLS = 'id,viaggio_id,cliente,cliente_nome,telefono,email,posti,totale,pagato,acconto,stato,posti_selezionati,fermata_partenza,giorni_acconto,created_at,note,checkin_effettuato,checked_in_at,checkin_stato,checkin_operatore,riserva_aziendale,cliente_id';
 
 export async function loadAll() {
   S.loading = true; S.error = ''; S.partial = [];
@@ -276,6 +276,8 @@ export const isCash = p => /contant/i.test(String((p.metodo && String(p.metodo).
 export const signed = p => isRefund(p) ? -Math.abs(num(p.importo)) : Math.abs(num(p.importo));
 /* DOPPIE PRENOTAZIONI: lo stesso numero con più prenotazioni attive sulla stessa gita (anche su bus diversi).
    «Va bene così» (es. ha aggiunto persone dopo) si ricorda su questo dispositivo; se arriva un'altra prenotazione l'avviso torna. */
+/* stessa regola del database (dg_private.name_key): ordine delle parole, accenti e apostrofi non contano */
+export const nameKey = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f'’`´]/g, '').split(/[^a-z]+/).filter(Boolean).sort().join(' ');
 export const phoneKey = x => { const d = String(x || '').replace(/\D/g, '').replace(/^(00)?39(?=\d{9,10}$)/, ''); return d.length >= 9 ? d : ''; };
 const OKD = 'dg-nuovo-doppie-ok';
 const okDoubles = () => { try { return new Set(JSON.parse(localStorage.getItem(OKD) || '[]')); } catch { return new Set(); } };

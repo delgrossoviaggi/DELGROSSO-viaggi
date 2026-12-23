@@ -1,7 +1,7 @@
 /* CLIENTI: chi viaggia con DELGROSSO, le gite fatte, quanto ha pagato, i clienti abituali.
    Si scrive per le gite nuove solo a chi ha detto SÌ (dg_whatsapp_contatti), come nel gestionale attuale;
    a chi ha detto NO mai. Ogni messaggio si apre in WhatsApp: l'operatore preme invia. */
-import { S, tripById, tripName, tripStats, myName, busGroup, groupStats, isOnline, stopsOf, normStop } from '../data.js';
+import { S, tripById, tripName, tripStats, myName, busGroup, groupStats, isOnline, stopsOf, normStop, nameKey } from '../data.js';
 import { get, getAll, rpc } from '../api.js';
 import { townIndex, towns, paesiBox, townOf } from '../paesi.js';
 import { esc, eur, num, r2, today, addDays, daysBetween, fold, phoneDigits, titleCase, plural, dateShort, dayWords, waNumber, telHref, whenIt } from '../util.js';
@@ -25,7 +25,7 @@ async function load(ctx, force = false) {
     const since = new Date(Date.now() - 365 * 864e5).toISOString();
     const [cl, bk, tr, wa, sent, stops] = await Promise.all([
       get('clienti', { select: 'id,nome,cognome,telefono,email,note,created_at', limit: '5000' }),
-      getAll('prenotazioni', { select: 'id,viaggio_id,cliente,cliente_nome,telefono,posti,totale,pagato,stato,created_at,riserva_aziendale,fermata_partenza', order: 'created_at.desc,id.asc' }),
+      getAll('prenotazioni', { select: 'id,viaggio_id,cliente_id,cliente,cliente_nome,telefono,posti,totale,pagato,stato,created_at,riserva_aziendale,fermata_partenza', order: 'created_at.desc,id.asc' }),
       getAll('viaggi', { select: 'id,titolo,destinazione,data_partenza,bis_parent_id,stato' }),
       get('dg_whatsapp_contatti', { select: 'chiave,telefono,nome,consenso,aggiornato_il', limit: '10000' }).catch(() => []),
       get('dg_whatsapp_invii', { select: 'chiave,tipo,viaggio_id,inviato_il', tipo: 'in.(gita,consenso)', inviato_il: 'gte.' + since, limit: '10000' }).catch(() => []),
@@ -36,16 +36,19 @@ async function load(ctx, force = false) {
     const tripOf = id => D.trips.find(t => t.id === id);
     const M = new Map();
     const add = (k, nome, tel) => { if (!M.has(k)) M.set(k, { k, nome: '', tel: '', books: [], rubrica: false }); const c = M.get(k); if (!c.nome && nome) c.nome = nome; if (!c.tel && tel) c.tel = tel; return c; };
+    /* una scheda per persona: stesso telefono E stesso nome. Due familiari con lo stesso numero restano due clienti;
+       la prenotazione segue il cliente a cui è collegata nel database. */
+    const keyOf = (nome, tel) => key9(tel) ? key9(tel) + '|' + nameKey(nome) : 'n:' + nameKey(nome);
+    const cid = new Map((cl || []).map(c => [c.id, keyOf([c.nome, c.cognome].filter(Boolean).join(' '), c.telefono)]));
     for (const b of (bk || []).filter(live)) {
       const nome = titleCase(String(b.cliente_nome || b.cliente || '').trim()); if (!nome) continue;
-      const k = key9(b.telefono) || 'n:' + fold(nome);
+      const k = cid.get(b.cliente_id) || keyOf(nome, b.telefono);
       const t = tripOf(b.viaggio_id);
       add(k, nome, b.telefono).books.push({ ...b, t });
     }
     for (const c of cl || []) {
       const nome = titleCase([c.nome, c.cognome].filter(Boolean).join(' ').trim()); if (!nome) continue;
-      const k = key9(c.telefono) || 'n:' + fold(nome);
-      add(k, nome, c.telefono).rubrica = true;
+      const x = add(cid.get(c.id), nome, c.telefono); x.rubrica = true; if (nameKey(nome).length > nameKey(x.nome).length) x.nome = nome;
     }
     D.list = [...M.values()].map(c => {
       const trips = new Set(c.books.map(b => (b.t && (b.t.bis_parent_id || b.t.id)) || b.viaggio_id));
@@ -53,13 +56,17 @@ async function load(ctx, force = false) {
       const w = D.wa.get(key9(c.tel));
       const lastDay = (sorted.find(b => b.t && b.t.data_partenza) || {}).t; return { ...c, books: sorted, lastDay: lastDay ? lastDay.data_partenza : '', future: c.books.some(b => b.t && b.t.data_partenza >= today()), gite: trips.size, pagato: r2(c.books.reduce((a, b) => a + num(b.pagato), 0)), deve: r2(c.books.filter(b => b.t && b.t.data_partenza >= today()).reduce((a, b) => a + Math.max(0, num(b.totale) - num(b.pagato)), 0)), last: sorted[0] && sorted[0].t, wa: w ? w.consenso : '' };
     }).sort((a, b) => b.gite - a.gite || a.nome.localeCompare(b.nome, 'it'));
+    /* chi ha lo stesso numero: i messaggi e il sì valgono per il telefono, quindi si scrive una volta sola */
+    const byTel = new Map(); for (const c of D.list) { const t = key9(c.tel); if (!t) continue; if (!byTel.has(t)) byTel.set(t, []); byTel.get(t).push(c); }
+    for (const c of D.list) c.mates = byTel.get(key9(c.tel)) || [c];
   } catch (e) { D.error = e.message; }
   D.loading = false;
   if (ctx) ctx.render();
 }
 
+const oncePerTel = list => { const seen = new Set(); return list.filter(c => { const t = key9(c.tel); if (!t) return true; if (seen.has(t)) return false; seen.add(t); return true; }); };
 /* clienti da riconquistare: hanno viaggiato, ma non da un po' e non hanno gite prenotate */
-const lost = c => c.gite > 0 && !c.future && c.lastDay && c.lastDay < addDays(today(), -Math.round(V.mesi * 30.4));
+const lost = c => c.gite > 0 && !c.mates.some(x => x.future) && c.lastDay && c.lastDay < addDays(today(), -Math.round(V.mesi * 30.4));
 /* il paese del cliente: quello da cui sale più spesso */
 const townCache = new Map();
 function townOfClient(c) {
@@ -74,7 +81,7 @@ export const destKey = t => (fold(String(t && (t.destinazione || t.titolo) || ''
 function similar(c) {
   const t = tripById(V.trip); if (!t) return null;
   const key = destKey(t), ids = new Set(busGroup(t).map(x => x.id)); if (!key) return null;
-  if (c.books.some(b => ids.has(b.viaggio_id))) return null;
+  if (c.mates.some(x => x.books.some(b => ids.has(b.viaggio_id)))) return null;
   return c.books.find(b => b.t && !ids.has(b.t.id) && destKey(b.t) === key) || null;
 }
 const target = c => c.wa === 'si' && waNumber(c.tel) && (V.chi === 'simili' ? !!similar(c) : V.chi === 'tutti' ? c.gite >= 1 : c.gite >= ABITUALE) && (!V.paese || townOfClient(c) === V.paese);
@@ -95,10 +102,11 @@ export function render(params, ctx) {
   if (D.error) return `<div class="page"><header class="page-head"><h1>Clienti</h1></header>${empty('Clienti non disponibili', D.error)}<button class="btn ghost" data-act="cliReload">${ic('refresh')} Riprova</button></div>`;
   if (params && params.f && V.fHash !== location.hash) { V.fHash = location.hash; if (['tutti', 'abituali', 'si', 'chiedi', 'devono', 'persi', 'paesi'].includes(params.f)) V.f = params.f; }
   if (params && params.k && V.kHash !== location.hash) { V.kHash = location.hash; setTimeout(() => clientSheet(params.k), 0); }
+  if (params && params.b && V.bHash !== location.hash) { V.bHash = location.hash; const c = D.list.find(x => x.books.some(b => b.id === params.b)); if (c) setTimeout(() => clientSheet(c.k), 0); }
   if (params && params.avvisa && V.aHash !== location.hash) { V.aHash = location.hash; V.trip = params.avvisa; V.chi = ['tutti', 'abituali', 'simili'].includes(params.chi) ? params.chi : 'simili'; V.paese = ''; setTimeout(() => avvisaSheet(V.trip), 0); }
   const all = D.list, list = all.filter(match), ab = all.filter(c => c.gite >= ABITUALE), si = all.filter(c => c.wa === 'si');
   const wa = new Map(all.map(c => [c.k, c.wa])), books = all.flatMap(c => c.books.map(b => ({ ...b, k: c.k })));
-  const counts = { tutti: all.length, abituali: ab.length, si: si.length, chiedi: all.filter(askable).length, devono: all.filter(c => c.deve > 0).length, persi: all.filter(lost).length, paesi: towns(books, D.idx, V.pPeriod).list.filter(x => x.known).length };
+  const counts = { tutti: all.length, abituali: ab.length, si: si.length, chiedi: oncePerTel(all.filter(askable)).length, devono: all.filter(c => c.deve > 0).length, persi: oncePerTel(all.filter(lost)).length, paesi: towns(books, D.idx, V.pPeriod).list.filter(x => x.known).length };
   const up = S.trips.filter(t => t.data_partenza >= today() && !t.bis_parent_id && tripStats(t).free > 0);
   return `<div class="page clienti">
     <header class="page-head"><div><h1>Clienti</h1><p>${plural(all.length, 'cliente', 'clienti')}, ${plural(ab.length, 'abituale', 'abituali')} (almeno ${ABITUALE} gite)</p></div><div class="head-acts"><a class="btn ghost" href="#/crm">${ic('check')} Cose da fare</a><button class="btn primary" data-act="cliNew">${ic('plus')} Nuovo cliente</button></div></header>
@@ -107,11 +115,11 @@ export function render(params, ctx) {
       <div class="avvisa-row"><select data-input="trip" aria-label="Gita da annunciare"><option value="">Scegli la gita</option>${up.map(t => `<option value="${t.id}" ${V.trip === t.id ? 'selected' : ''}>${esc(dateShort(t.data_partenza))}, ${esc(tripName(t))}</option>`).join('')}</select>
       <select data-input="paese" aria-label="Paese"><option value="">Tutti i paesi</option>${towns(all.flatMap(c => c.books.map(b => ({ ...b, k: c.k }))), D.idx, 'tutto').list.filter(x => x.known).map(x => `<option ${V.paese === x.name ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>
       <div class="avvisa-row"><div class="seg small" role="group" aria-label="A chi"><button class="${V.chi === 'abituali' ? 'on' : ''}" aria-pressed="${V.chi === 'abituali'}" data-act="cliChi" data-v="abituali">Solo abituali</button><button class="${V.chi === 'tutti' ? 'on' : ''}" aria-pressed="${V.chi === 'tutti'}" data-act="cliChi" data-v="tutti">Tutti con il sì</button><button class="${V.chi === 'simili' ? 'on' : ''}" aria-pressed="${V.chi === 'simili'}" data-act="cliChi" data-v="simili">Chi c’era già</button></div>
-      <button class="btn primary" data-act="avvisa" ${V.trip ? '' : 'disabled'}>${ic('chat')} Prepara i messaggi (${all.filter(target).length})</button></div>
+      <button class="btn primary" data-act="avvisa" ${V.trip ? '' : 'disabled'}>${ic('chat')} Prepara i messaggi (${oncePerTel(all.filter(target)).length})</button></div>
     </section>
     <div class="toolbar"><label class="search">${ic('search')}<input type="search" data-input="q" value="${esc(V.q)}" placeholder="Nome o telefono" aria-label="Cerca cliente"></label></div>
     <div class="filters" role="group" aria-label="Filtra clienti">${[['tutti', 'Tutti'], ['abituali', 'Abituali'], ['si', 'Sì su WhatsApp'], ['chiedi', 'Raccogli il sì'], ['devono', 'Devono pagare'], ['persi', 'Da riconquistare'], ['paesi', 'Da dove vengono']].map(([k, l]) => `<button class="${V.f === k ? 'on' : ''}" aria-pressed="${V.f === k}" data-act="cliF" data-v="${k}">${l} <small>${counts[k]}</small></button>`).join('')}</div>
-    ${V.f === 'paesi' ? paesiBox(books, D.idx, V, k => wa.get(k)) : V.f === 'persi' ? persiBox(list) : V.f === 'chiedi' ? askBox(list, all) : list.length ? `<ul class="cli-list">${list.slice(0, 300).map(c => `<li><button class="cli" data-act="cli" data-k="${esc(c.k)}">
+    ${V.f === 'paesi' ? paesiBox(books, D.idx, V, k => wa.get(k)) : V.f === 'persi' ? persiBox(oncePerTel(list)) : V.f === 'chiedi' ? askBox(oncePerTel(list), all) : list.length ? `<ul class="cli-list">${list.slice(0, 300).map(c => `<li><button class="cli" data-act="cli" data-k="${esc(c.k)}">
       <span class="avatar">${esc(c.nome.charAt(0))}</span>
       <span class="cli-who"><b>${esc(c.nome)}</b><small>${c.gite ? plural(c.gite, 'gita', 'gite') + (c.last ? ', ultima ' + esc(tripName(c.last)) + ' ' + esc(dateShort(c.last.data_partenza)) : '') : 'nessuna gita ancora'}</small><span class="cli-badges">${badge(c)}</span></span>
       <span class="cli-money">${c.deve > 0 ? `<b class="due">${eur(c.deve)}</b><small>da pagare</small>` : c.pagato ? `<b>${eur(c.pagato)}</b><small>pagati</small>` : ''}</span>
@@ -172,7 +180,7 @@ function avvisaSheet(tid) {
   const t = tripById(tid); if (!t) return;
   const st = tripStats(t), who = myName() || 'DELGROSSO Viaggi';
   const stopHere = V.paese ? (stopsOf(t).find(x => { const a = normStop(x.nome), b = normStop(V.paese); return a === b || a.startsWith(b) || b.startsWith(a); }) || {}).nome || '' : '';
-  const list = D.list.filter(target);
+  const list = oncePerTel(D.list.filter(target));
   const others = D.list.filter(c => (V.chi === 'simili' ? !!similar(c) : V.chi === 'tutti' ? c.gite >= 1 : c.gite >= ABITUALE) && (!V.paese || townOfClient(c) === V.paese) && c.wa !== 'si' && c.wa !== 'no').length;
   const text = c => `Ciao ${c.nome.split(' ')[0]}! Sono ${who} di DELGROSSO Viaggi 🚌\n${V.chi === 'simili' && similar(c) ? 'Ti scrivo perché hai già fatto con noi «' + tripName(similar(c).t) + '»' : c.gite >= ABITUALE ? 'Ti scrivo tra i primi perché hai già viaggiato con noi' : 'Ti scrivo perché hai già viaggiato con noi'}:\n📍 ${tripName(t)}, ${dayWords(t.data_partenza)}\n💶 ${eur(t.prezzo)} a persona, ancora ${st.free === 1 ? '1 posto libero' : st.free + ' posti liberi'}${stopHere ? '\n🚏 Si parte anche da ' + stopHere : ''}\n\nInfo e prenotazioni: ${SITE}/viaggio.html?id=${t.id}\n\nSe non vuoi più ricevere questi messaggi rispondi STOP.`;
   const sentAt = c => D.sent.find(x => x.chiave === key9(c.tel) && x.viaggio_id === t.id);
@@ -215,14 +223,14 @@ export const actions = {
   async cliAsk(el, ctx) {
     const c = D.list.find(x => x.k === el.dataset.k); if (!c) return;
     el.disabled = true;
-    try { await rpc('dg_whatsapp_consenso', { p_telefono: c.tel, p_nome: c.nome, p_consenso: el.dataset.v }); c.wa = el.dataset.v; toast(el.dataset.v === 'si' ? c.nome + ': sì ai messaggi delle gite' : c.nome + ': niente messaggi delle gite'); ctx.render(); }
+    try { await rpc('dg_whatsapp_consenso', { p_telefono: c.tel, p_nome: c.nome, p_consenso: el.dataset.v }); c.mates.forEach(x => { x.wa = el.dataset.v; }); toast(el.dataset.v === 'si' ? c.nome + ': sì ai messaggi delle gite' : c.nome + ': niente messaggi delle gite'); ctx.render(); }
     catch (e) { el.disabled = false; toast(e.message, true); }
   },
   async cliWa(el, ctx) {
     const c = D.list.find(x => x.k === el.dataset.k); if (!c) return;
     try {
       await rpc('dg_whatsapp_consenso', { p_telefono: c.tel, p_nome: c.nome, p_consenso: el.dataset.v });
-      c.wa = el.dataset.v; toast(el.dataset.v === 'si' ? c.nome + ': sì ai messaggi delle gite' : c.nome + ': niente messaggi delle gite');
+      c.mates.forEach(x => { x.wa = el.dataset.v; }); toast(el.dataset.v === 'si' ? c.nome + ': sì ai messaggi delle gite' : c.nome + ': niente messaggi delle gite');
       clientSheet(c.k); ctx.render();
     } catch (e) { toast(e.message, true); }
   }
