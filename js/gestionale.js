@@ -136,6 +136,27 @@ async function getBusLayout(viaggioId){
   return await gestBridge('bus-layout',{viaggioId});
 }
 
+/* Pagamento intero, senza acconto: lo dice il programma della gita («Pagamento alla prenotazione»).
+   Le gite che non lo scrivono restano con l'acconto. */
+function dgPagamentoIntero(trip){return /pagamento\s+(?:intero\s+|completo\s+)?alla\s+prenotazione|pagamento\s+intero/i.test(String(trip?.descrizione||''))}
+/* «da € 20»: nelle schede delle gite, quando da qualche fermata si paga un prezzo diverso. Mostra sempre il più basso. */
+const dgPrezzi=new Map();
+function dgPrezzoDa(trip){
+  const id=String(trip.active_viaggio_id||trip.id);
+  if(!dgPrezzi.has(id))dgPrezzi.set(id,getTripStops(id).then(rows=>{
+    const base=Number(trip.prezzo)||0,all=rows.filter(r=>r&&r.nome).map(r=>r.prezzo!=null&&r.prezzo!==''&&Number.isFinite(Number(r.prezzo))?Number(r.prezzo):base);
+    return all.some(x=>x!==base)?Math.min(base,...all):null;
+  }).catch(()=>{dgPrezzi.delete(id);return null}));
+  return dgPrezzi.get(id);
+}
+function dgSegnaPrezzi(trips,root=document){
+  const euro=n=>'€ '+Number(n).toLocaleString('it-IT',{minimumFractionDigits:Number(n)%1?2:0,maximumFractionDigits:2});
+  root.querySelectorAll('[data-prezzo]').forEach(el=>{
+    const t=(trips||[]).find(x=>String(x.id)===el.dataset.prezzo);if(!t||t.offline_catalog)return;
+    dgPrezzoDa(t).then(min=>{if(min!=null&&el.isConnected)el.innerHTML='<small>da</small> '+euro(min)+' <small>a persona</small>'});
+  });
+}
+
 async function getTripStops(viaggioId){
   const data=await gestBridge('trip-stops',{viaggioId});
   return Array.isArray(data)?data:[];

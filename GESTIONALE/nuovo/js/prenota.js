@@ -2,7 +2,7 @@
    dg_save_booking_v13 (prenotazione e posti), dg_generate_confirmation (codice di conferma),
    dg_register_payment (acconti e saldi, con la ricevuta), dg_whatsapp_consenso (sì alle gite su WhatsApp).
    La regola dell'acconto resta: dopo 2 giorni senza acconto i posti si svincolano. */
-import { S, tripById, tripName, stopsOf, stopPrice, layoutFor, seatId, seatUsable, seatOwner, tripStats, nameOf, residuo, myName, contactLine, phoneKey, busGroup, active, seatsOf, seatsOfText } from './data.js';
+import { S, tripById, tripName, stopsOf, stopPrice, layoutFor, seatId, seatUsable, seatOwner, tripStats, nameOf, residuo, myName, contactLine, phoneKey, busGroup, active, seatsOf, seatsOfText, fullPay } from './data.js';
 import { get, rpc } from './api.js';
 import { esc, eur, num, r2, today, uuid, phoneDigits, plural, titleCase, dayWords, fold } from './util.js';
 import { ic, sheet, closeSheet, toast } from './ui.js';
@@ -110,14 +110,14 @@ function drawBooking(keep) {
     <label class="field">Fermata<select id="nbStop" data-nb="stop"><option value="">Scegli la fermata</option>${stops.map(s => `<option value="${esc(s.nome)}" ${B.stop === s.nome ? 'selected' : ''}>${esc(s.nome)}</option>`).join('')}</select></label>
     <div class="nb-seats"><span class="field-l">Posti <small id="nbSeatsL">${B.seats.length ? 'n. ' + esc(B.seats.join(', ')) : 'da scegliere'}${layoutFor(t).length ? ` (${B.seats.length} di ${B.pax})` : ''}</small></span>${seatMapPick(t)}</div>
     <label class="field">Totale (€)<input id="nbTot" data-nb="totEdit" type="number" inputmode="decimal" min="0" step="0.01" value="${esc(B.totEdit !== '' ? B.totEdit : String(tot))}"></label>
-    <span class="field-l">Acconto adesso</span>
-    <div class="chips">${[['nessuno', 'Nessuno'], ['meta', 'Metà · ' + eur(half)], ['tutto', 'Tutto · ' + eur(tot)], ['altro', 'Altra cifra']].map(([k, l]) => `<button class="chip pick ${B.acc === k ? 'on' : ''}" data-act="nbAcc" data-v="${k}" aria-pressed="${B.acc === k}">${esc(l)}</button>`).join('')}</div>
+    <span class="field-l">${fullPay(t) ? 'Paga adesso (intero, senza acconto)' : 'Acconto adesso'}</span>
+    <div class="chips">${[['nessuno', 'Nessuno'], ...(fullPay(t) ? [] : [['meta', 'Metà · ' + eur(half)]]), ['tutto', 'Tutto · ' + eur(tot)], ...(fullPay(t) ? [] : [['altro', 'Altra cifra']])].map(([k, l]) => `<button class="chip pick ${B.acc === k ? 'on' : ''}" data-act="nbAcc" data-v="${k}" aria-pressed="${B.acc === k}">${esc(l)}</button>`).join('')}</div>
     ${B.acc === 'altro' ? `<label class="field">Acconto ricevuto (€)<input id="nbAccAltro" data-nb="accAltro" type="number" inputmode="decimal" min="0" step="0.01" value="${esc(B.accAltro)}"></label>` : ''}
     ${B.acc !== 'nessuno' ? `<div class="seg met" role="group" aria-label="Come ha pagato">${METODI.map(m => `<button class="${B.met === m ? 'on' : ''}" data-act="nbMet" data-v="${m}" aria-pressed="${B.met === m}">${m}</button>`).join('')}</div>`
-      : '<p class="muted small">Senza acconto, dopo 2 giorni i posti si svincolano.</p>'}
+      : `<p class="muted small">Senza ${fullPay(t) ? 'pagamento' : 'acconto'}, dopo 2 giorni i posti si svincolano.</p>`}
     <label class="field">Note (facoltative)<input id="nbNote" data-nb="note" value="${esc(B.note)}" autocomplete="off"></label>
     <label class="check"><input type="checkbox" id="nbWa" ${B.wa ? 'checked' : ''}><span>Vuole ricevere le nuove gite su WhatsApp</span></label>
-    <button class="btn primary" data-act="nbSave">Salva la prenotazione${acc > 0 ? ' e l’acconto di ' + eur(acc) : ''}</button>`, { title: 'Nuova prenotazione', wide: true });
+    <button class="btn primary" data-act="nbSave">Salva la prenotazione${acc > 0 ? (acc >= tot - 0.004 ? ' e il pagamento di ' : ' e l’acconto di ') + eur(acc) : ''}</button>`, { title: 'Nuova prenotazione', wide: true });
   const box = document.querySelector('#sheet .sheet-box'); if (box && scroll) box.scrollTop = scroll;
   /* i campi aggiornano la bozza senza ridisegnare il pannello */
   document.querySelectorAll('#sheet [data-nb]').forEach(el => {
@@ -167,14 +167,14 @@ export const nb = {
     }
     if (B.wa && phoneDigits(B.tel).length >= 9) { try { await rpc('dg_whatsapp_consenso', { p_telefono: B.tel.trim(), p_nome: nome, p_consenso: 'si' }); } catch {} }
     const first = nome.split(' ')[0], st = B.stop;
-    const text = `Ciao ${first}! Ti confermo la prenotazione per «${tripName(t)}» di ${dayWords(t.data_partenza)}: ${plural(B.pax, 'persona', 'persone')}${seats.length ? ', posti n. ' + seats.join(', ') : ''}, partenza da ${st}.\nTotale ${eur(tot)}${acc > 0 && !warn.includes('acconto') ? `, ricevuto ${eur(acc)}${tot - acc > 0.004 ? ', resta ' + eur(r2(tot - acc)) : ''}` : '. Per tenere i posti serve l’acconto entro 2 giorni'}.\n${acc >= tot - 0.004 && acc > 0 ? 'Per informazioni' : 'Per l’acconto e per informazioni'}: ${contactLine(st)}.\n${myName() ? myName() + ', ' : ''}DELGROSSO Viaggi`;
+    const text = `Ciao ${first}! Ti confermo la prenotazione per «${tripName(t)}» di ${dayWords(t.data_partenza)}: ${plural(B.pax, 'persona', 'persone')}${seats.length ? ', posti n. ' + seats.join(', ') : ''}, partenza da ${st}.\nTotale ${eur(tot)}${acc > 0 && !warn.includes('acconto') ? `, ricevuto ${eur(acc)}${tot - acc > 0.004 ? ', resta ' + eur(r2(tot - acc)) : ''}` : (fullPay(t) ? '. Il pagamento è intero, senza acconto: va fatto entro 2 giorni per tenere i posti' : '. Per tenere i posti serve l’acconto entro 2 giorni')}.\n${acc >= tot - 0.004 && acc > 0 ? 'Per informazioni' : fullPay(t) ? 'Per il pagamento e per informazioni' : 'Per l’acconto e per informazioni'}: ${contactLine(st)}.\n${myName() ? myName() + ', ' : ''}DELGROSSO Viaggi`;
     const wa = waHref(B.tel, text);
     sheet(`<div class="closed-ok">${ic('check')}<div><b>Prenotazione salvata</b><small>${esc(nome)}, ${plural(B.pax, 'persona', 'persone')}${seats.length ? ', posti ' + esc(seats.join(', ')) : ''}${acc > 0 && !warn.includes('acconto') ? ', acconto ' + eur(acc) : ''}</small></div></div>
       ${warn ? `<p class="err">${esc(warn)}</p>` : ''}
       <p class="contact-line">${ic('phone')}<span>Per ${esc(st)} il cliente contatta <b>${esc(contactLine(st))}</b>: è scritto anche nella conferma.</span></p>
       ${wa ? `<a class="btn wa" href="${esc(wa)}" target="_blank" rel="noopener">${ic('chat')} Manda la conferma su WhatsApp</a>` : ''}
       <button class="btn ghost" data-act="conferma" data-id="${id}">${ic('doc')} Conferma in PDF</button>
-      ${pid ? `<button class="btn ghost" data-act="ricevuta" data-id="${pid}">${ic('doc')} Ricevuta dell’acconto in PDF</button>` : ''}
+      ${pid ? `<button class="btn ghost" data-act="ricevuta" data-id="${pid}">${ic('doc')} Ricevuta in PDF</button>` : ''}
       <button class="btn ghost" data-act="closeSheet">Chiudi</button>`, { title: 'Nuova prenotazione' });
     B = null; ctx.refresh();
   }
@@ -187,7 +187,7 @@ export function paySheet(id) {
   const r = residuo(b); if (r <= 0) return toast(nameOf(b) + ' ha già pagato tutto.');
   if (!P || P.id !== id) P = { id, amt: 'tutto', altro: '', met: 'Contanti' };
   const half = r2(num(b.totale) / 2), a = payAmount(b);
-  const opts = [['tutto', (num(b.pagato) > 0 ? 'Saldo · ' : 'Tutto · ') + eur(r)]].concat(num(b.pagato) <= 0 && half > 0 && half < r ? [['meta', 'Acconto metà · ' + eur(half)]] : []).concat([['altro', 'Altra cifra']]);
+  const opts = [['tutto', (num(b.pagato) > 0 ? 'Saldo · ' : 'Tutto · ') + eur(r)]].concat(!fullPay(tripById(b.viaggio_id)) && num(b.pagato) <= 0 && half > 0 && half < r ? [['meta', 'Acconto metà · ' + eur(half)]] : []).concat([['altro', 'Altra cifra']]);
   sheet(`<p class="nb-trip">Totale ${eur(b.totale)}, versato ${eur(b.pagato)}, <b>deve ${eur(r)}</b></p>
     <div class="chips">${opts.map(([k, l]) => `<button class="chip pick ${P.amt === k ? 'on' : ''}" data-act="payAmt" data-v="${k}" aria-pressed="${P.amt === k}">${esc(l)}</button>`).join('')}</div>
     ${P.amt === 'altro' ? `<label class="field">Importo ricevuto (€)<input id="payAltro" type="number" inputmode="decimal" min="0.01" step="0.01" max="${r}" value="${esc(P.altro)}" placeholder="massimo ${esc(String(r).replace('.', ','))}"></label>` : ''}

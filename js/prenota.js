@@ -57,7 +57,8 @@ function viewPick(){
   const list=S.trips;
   box.innerHTML=`<h2 style="margin-bottom:14px">Quale gita?</h2><div class="trip-pick">${list.map(t=>{const a=avail(t),p=dp(t.data_partenza);return `<button type="button" class="ticket${a.soldOut?' sold':''}" data-trip="${esc(t.id)}" ${a.soldOut?'disabled':''} style="border:0;text-align:left;cursor:${a.soldOut?'not-allowed':'pointer'};font:inherit;width:100%">
    <div class="stub"><span class="d">${p.d}</span><span class="m">${p.m.slice(0,3)}</span><span class="w">${p.w.slice(0,3)}</span></div>
-   <div class="tb"><span class="dest">${esc(tripName(t))}</span>${a.soldOut?'<span class="pill sold">Sold out</span>':a.known?`<span class="pill ${a.free<=5?'poco':'ok'}">${a.free} ${a.free===1?'posto libero':'posti liberi'}</span>`:''}<div class="row"><span class="price">${eur(t.prezzo)} <small>a persona</small></span><span class="go">${a.soldOut?'Al completo':'Scegli'}</span></div></div></button>`}).join('')||'<div class="empty">Al momento non ci sono gite prenotabili online.</div>'}</div>`;
+   <div class="tb"><span class="dest">${esc(tripName(t))}</span>${a.soldOut?'<span class="pill sold">Sold out</span>':a.known?`<span class="pill ${a.free<=5?'poco':'ok'}">${a.free} ${a.free===1?'posto libero':'posti liberi'}</span>`:''}<div class="row"><span class="price" data-prezzo="${esc(t.id)}">${eur(t.prezzo)} <small>a persona</small></span><span class="go">${a.soldOut?'Al completo':'Scegli'}</span></div></div></button>`}).join('')||'<div class="empty">Al momento non ci sono gite prenotabili online.</div>'}</div>`;
+  if(typeof dgSegnaPrezzi==='function')dgSegnaPrezzi(list,box);
 }
 
 /* ---------- passo 1b: posti ---------- */
@@ -136,7 +137,7 @@ function summaryHtml(){
    <div><div class="sum-line"><span>Posti</span><b>${n?S.sel.slice().sort((a,b)=>a-b).join(', '):'—'}</b></div><div class="sum-line"><span>Persone</span><b>${n}</b></div></div>
    <div class="sum-total">${eur(total())}</div>
    <button class="btn btn-oro btn-largo" type="button" data-a="toData" ${n?'':'disabled'}>Continua</button>
-   <p class="muted small">Non paghi online: versi l’acconto in contanti entro 2 giorni.</p>`;
+   <p class="muted small">${intero()?'Pagamento intero, senza acconto: paghi in contanti entro 2 giorni.':'Non paghi online: versi l’acconto in contanti entro 2 giorni.'}</p>`;
 }
 function syncBar(){
   const n=S.sel.length;
@@ -182,6 +183,7 @@ function checkData(){
 
 /* ---------- passo 3: conferma ---------- */
 function contacts(){return window.DGReceipt&&DGReceipt.stopContacts?DGReceipt.stopContacts(S.form.fermata):[{nome:'Raffaele DELGROSSO',tel:'320 573 0466'},{nome:'Nicola',tel:'366 212 7916'}]}
+const intero=()=>typeof dgPagamentoIntero==='function'&&dgPagamentoIntero(S.trip);
 function viewConfirm(){
   setStep(3);bar('');
   const t=S.trip,f=S.form;
@@ -197,7 +199,7 @@ function viewConfirm(){
     <div class="sum-line"><span>Telefono</span><b>${esc(f.telefono)}</b></div>
    </div>
    <div class="sum-total">${eur(total())} <small class="muted" style="font:500 .95rem var(--f-ui)">totale</small></div>
-   <div class="note-box"><b>Acconto entro 2 giorni.</b> Trascorsi 2 giorni dalla prenotazione, se i posti non sono stati bloccati con un acconto, verranno svincolati immediatamente. L’acconto si versa in contanti a ${contacts().map(c=>`<b>${esc(c.nome)}</b> (${esc(c.tel)})`).join(' o ')}.</div>
+   <div class="note-box">${intero()?`<b>Pagamento intero entro 2 giorni, senza acconto.</b> Trascorsi 2 giorni dalla prenotazione senza pagamento, i posti verranno svincolati immediatamente. I ${eur(total())} si pagano in contanti a `:'<b>Acconto entro 2 giorni.</b> Trascorsi 2 giorni dalla prenotazione, se i posti non sono stati bloccati con un acconto, verranno svincolati immediatamente. L’acconto si versa in contanti a '}${contacts().map(c=>`<b>${esc(c.nome)}</b> (${esc(c.tel)})`).join(' o ')}.</div>
    <p class="err" id="sendErr" hidden></p>
    <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn btn-chiaro" type="button" data-a="back2">Modifica</button><button class="btn btn-oro" type="button" data-a="send" id="sendBtn" style="flex:1">Conferma la prenotazione</button></div>
   </div>`;
@@ -252,13 +254,13 @@ async function done(result,t,seats){
   const posti=(result.posti||seats).map(Number).filter(Number.isFinite).sort((a,b)=>a-b);
   const tot=Number.isFinite(Number(result.totale))&&Number(result.totale)>=0?Number(result.totale):Number(t.prezzo||0)*posti.length;
   const code=String(result.numero||result.confirmationNumber||result.id_prenotazione||result.codice||'');
-  const data={riferimento:code,viaggio:t.titolo||t.destinazione||'Viaggio',data:typeof gestFmtDate==='function'?gestFmtDate(t.data_partenza):dLong(t.data_partenza),ora:hhmm(t.ora_partenza),nome:S.form.nome,cognome:S.form.cognome,telefono:S.form.telefono,fermataPartenza:S.form.fermata,numeroPosti:posti.length,posti,prezzo:posti.length?tot/posti.length:0,totale:tot};
+  const data={riferimento:code,viaggio:t.titolo||t.destinazione||'Viaggio',data:typeof gestFmtDate==='function'?gestFmtDate(t.data_partenza):dLong(t.data_partenza),ora:hhmm(t.ora_partenza),nome:S.form.nome,cognome:S.form.cognome,telefono:S.form.telefono,fermataPartenza:S.form.fermata,numeroPosti:posti.length,posti,prezzo:posti.length?tot/posti.length:0,totale:tot,intero:intero()};
   box.innerHTML=`<div class="card stack" style="max-width:720px">
    <div class="ok-box"><b>Prenotazione registrata.</b> I posti ${esc(posti.join(', '))} sono riservati per te.</div>
    <div><span class="muted small">Codice prenotazione</span><div class="done-code">${esc(code||'—')}</div></div>
    <a class="btn btn-oro" id="pdfBtn" aria-disabled="true">Preparo la conferma in PDF…</a>
    <p class="muted small" id="pdfStatus" role="status"></p>
-   <div class="note-box"><b>Ora manca solo l’acconto.</b> Versalo in contanti entro 2 giorni dalla prenotazione. Trascorsi 2 giorni, se i posti non sono stati bloccati con un acconto, verranno svincolati immediatamente.</div>
+   <div class="note-box">${data.intero?`<b>Ora manca solo il pagamento: ${eur(tot)}.</b> Paga l’intero importo in contanti entro 2 giorni dalla prenotazione. Trascorsi 2 giorni senza pagamento, i posti verranno svincolati immediatamente.`:'<b>Ora manca solo l’acconto.</b> Versalo in contanti entro 2 giorni dalla prenotazione. Trascorsi 2 giorni, se i posti non sono stati bloccati con un acconto, verranno svincolati immediatamente.'}</div>
    <div class="people">${contacts().map(c=>`<a class="person" href="tel:+39${esc(c.tel.replace(/\s+/g,''))}"><b>${esc(c.nome)}</b><span class="tel">${esc(c.tel)}</span><span>Tocca per chiamare</span></a>`).join('')}</div>
    <p style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn btn-chiaro" href="viaggi.html">Torna alle partenze</a><a class="btn btn-wa" href="${WA}?text=${encodeURIComponent('Buongiorno, ho prenotato online. Codice '+code+', posti '+posti.join(', ')+'.')}" target="_blank" rel="noopener">Scrivici su WhatsApp</a></p>
   </div>`;

@@ -110,6 +110,9 @@ export function accontoInScadenza(b) {
   return left === 0 || left === 1 ? left : -1;
 }
 
+/* pagamento intero, senza acconto: lo dice il programma della gita («Pagamento alla prenotazione»), come sul sito */
+export const fullPay = t => /pagamento\s+(?:intero\s+|completo\s+)?alla\s+prenotazione|pagamento\s+intero/i.test(String(t && t.descrizione || ''));
+
 /* ---- viaggi ---- */
 export const tripById = id => S.trips.find(t => t.id === id);
 export const bookingsOf = id => S.bookings.filter(b => b.viaggio_id === id && active(b));

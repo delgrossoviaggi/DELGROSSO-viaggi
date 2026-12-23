@@ -110,7 +110,7 @@ function ticket(t){
    <div class="stub"><span class="d">${p.d}</span><span class="m">${p.m.slice(0,3)}</span><span class="w">${p.w.slice(0,3)}</span>${hhmm(t.ora_partenza)&&hhmm(t.ora_partenza)!=='00:00'?`<span class="h">ore ${hhmm(t.ora_partenza)}</span>`:''}</div>
    <div class="tb"><div class="tt"><div><span class="dest">${esc(tripName(t))}</span>${route(st)}</div>${img?`<img class="thumb" src="${esc(img)}" alt="" loading="lazy">`:''}</div>
     ${statusPill(t)}
-    <div class="row"><span class="price">${eur(t.prezzo)} <small>a persona</small></span><span class="go">${a.sold?'Al completo':'Prenota'}</span></div></div>
+    <div class="row"><span class="price" data-prezzo="${esc(t.id)}">${eur(t.prezzo)} <small>a persona</small></span><span class="go">${a.sold?'Al completo':'Prenota'}</span></div></div>
    ${img?`<img class="poster" src="${esc(img)}" alt="" loading="lazy">`:''}
   </a>`;
 }
@@ -120,7 +120,7 @@ function card(t,photo){
   return `<a class="tcard${a.sold?' sold':''}" href="viaggio.html?id=${encodeURIComponent(t.id)}">
    <div class="ph"><img src="${esc(img)}" alt="" loading="lazy" decoding="async"><span class="dt"><b>${p.d}</b>${p.m.slice(0,3)}</span>${statusPill(t)}</div>
    <div class="in"><h3>${esc(tripName(t))}</h3><span class="meta">${esc(p.w.charAt(0).toUpperCase()+p.w.slice(1))}${hhmm(t.ora_partenza)&&hhmm(t.ora_partenza)!=='00:00'?' · ore '+hhmm(t.ora_partenza):''}${st.length?' · da '+esc(st[0])+(st.length>1?' +'+(st.length-1):''):''}</span>
-   <div class="bot"><span class="price">${eur(t.prezzo)} <small>a persona</small></span><span class="go">${a.sold?'Completo':'Prenota'}</span></div></div></a>`;
+   <div class="bot"><span class="price" data-prezzo="${esc(t.id)}">${eur(t.prezzo)} <small>a persona</small></span><span class="go">${a.sold?'Completo':'Prenota'}</span></div></div></a>`;
 }
 const photoFor=(p,i)=>p&&p.gite.length?p.gite[i%p.gite.length]:FALLBACK[i%FALLBACK.length];
 let TRIPS=null;
@@ -131,6 +131,7 @@ async function trips(){
   TRIPS=all.slice().sort((a,b)=>String(a.data_partenza).localeCompare(String(b.data_partenza))||String(a.ora_partenza||'').localeCompare(String(b.ora_partenza||'')));
   return TRIPS;
 }
+const prezziDa=(list,box)=>{if(typeof dgSegnaPrezzi==='function')dgSegnaPrezzi(list,box)};
 const tripsError=`<div class="empty">Non riesco a caricare le partenze in questo momento. Riprova tra poco oppure <a href="${WA}" target="_blank" rel="noopener">scrivici su WhatsApp</a>.</div>`;
 
 async function home(){
@@ -144,6 +145,7 @@ async function home(){
     const next=open.find(t=>avail(t).known&&avail(t).free>0);
     if(next){const c=$('#liveChip');c.querySelector('span').textContent=`${avail(next).free} ${avail(next).free===1?'posto libero':'posti liberi'} · ${tripName(next)}`;c.href=`viaggio.html?id=${encodeURIComponent(next.id)}`;c.hidden=false}
     box.innerHTML=show.length?show.map((t,i)=>card(t,photoFor(ph,i))).join(''):`<div class="empty">Nuove partenze in arrivo. <a href="${WA}" target="_blank" rel="noopener">Scrivici</a> per sapere le prossime date.</div>`;
+    prezziDa(show,box);
   }catch(e){console.warn(e);box.innerHTML=tripsError}
   // foto della Home (stesse del gestionale) e foto dei mezzi per i servizi
   photos().then(p=>{
@@ -175,6 +177,7 @@ async function catalog(){
     if(!l.length){box.innerHTML=`<div class="empty">Nessuna gita con questi filtri. <a href="${WA}" target="_blank" rel="noopener">Chiedici le prossime date</a>.</div>`;return}
     const groups=new Map();l.forEach(t=>{const p=dparts(t.data_partenza),k=p.m+' '+p.y;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(t)});
     let n=0;box.innerHTML=[...groups].map(([k,g])=>`<h2 class="month-label">${esc(k)}</h2><div class="cards-grid">${g.map(t=>card(t,photoFor(PH,n++))).join('')}</div>`).join('');
+    prezziDa(l,box);
   };
   fbox.addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;month=b.dataset.m;fbox.querySelectorAll('[data-m]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));draw()});
   only.addEventListener('change',draw);
@@ -247,7 +250,7 @@ async function detail(){
      ${cta}
     </div>
     ${t.descrizione&&small(t.descrizione).length>3?`<div class="card desc">${prog(t.descrizione)}</div>`:''}
-    <div class="note-box">Per bloccare i posti serve un acconto entro 2 giorni dalla prenotazione: nella conferma trovi il numero da chiamare. Trascorsi 2 giorni senza acconto, i posti vengono svincolati.</div>
+    <div class="note-box">${typeof dgPagamentoIntero==='function'&&dgPagamentoIntero(t)?'<b>Pagamento intero, senza acconto.</b> Si paga tutto in contanti entro 2 giorni dalla prenotazione: nella conferma trovi il numero da chiamare. Trascorsi 2 giorni senza pagamento, i posti vengono svincolati.':'Per bloccare i posti serve un acconto entro 2 giorni dalla prenotazione: nella conferma trovi il numero da chiamare. Trascorsi 2 giorni senza acconto, i posti vengono svincolati.'}</div>
    </div></div>`;
   // su telefono il pulsante resta sempre visibile in basso
   const b=document.createElement('div');b.className='bar';b.innerHTML=`<div class="info"><b>${eur(t.prezzo)} a persona</b><span>${a.sold?'Al completo':a.known?a.free+(a.free===1?' posto libero':' posti liberi'):'Posti da verificare'}</span></div>${a.sold?`<a class="btn btn-oro" href="#attesa">Lista d’attesa</a>`:`<a class="btn btn-oro" href="prenota.html?viaggio=${encodeURIComponent(t.id)}">Prenota</a>`}`;

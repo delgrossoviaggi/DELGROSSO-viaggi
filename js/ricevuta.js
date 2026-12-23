@@ -95,13 +95,13 @@
     content.push('1 0.97 0.92 rg 50 160 495 58 re f');
     content.push('0.89 0.64 0.17 rg 50 160 4 58 re f');
     content.push('0 0 0 rg');
-    line(65,200,'IMPORTANTE - ACCONTO ENTRO 2 GIORNI',10,true);
-    line(65,184,'Trascorsi 2 giorni dalla prenotazione, se i posti non sono stati bloccati con un acconto,',8.6,false);
+    line(65,200,data.intero?'IMPORTANTE - PAGAMENTO INTERO ENTRO 2 GIORNI':'IMPORTANTE - ACCONTO ENTRO 2 GIORNI',10,true);
+    line(65,184,data.intero?'Non e previsto acconto. Trascorsi 2 giorni dalla prenotazione senza il pagamento intero, i posti':'Trascorsi 2 giorni dalla prenotazione, se i posti non sono stati bloccati con un acconto,',8.6,false);
     line(65,171,'verranno svincolati immediatamente.',8.6,false);
     line(50,140,'Conserva questo documento. La conferma non costituisce ricevuta di pagamento.',8.6,false);
     // Contatto per la fermata scelta, in basso a sinistra.
     const contacts=stopContacts(data.fermataPartenza);
-    line(50,112,'Per l\'acconto e per informazioni contatta:',8.6,false);
+    line(50,112,data.intero?'Per il pagamento e per informazioni contatta:':'Per l\'acconto e per informazioni contatta:',8.6,false);
     contacts.forEach((c,i)=>line(50,94-i*18,c.nome+'  -  Tel. e WhatsApp '+c.tel,12,true));
     line(330,60,'DELGROSSO Viaggi & Limousine Bus',8,false);
     line(330,47,'Conferma generata dal sito ufficiale.',7.5,false);
