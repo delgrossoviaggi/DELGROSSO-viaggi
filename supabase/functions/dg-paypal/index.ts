@@ -11,11 +11,23 @@ type R = Record<string, any>;
 const env = (k: string) => (typeof Deno !== "undefined" ? Deno.env.get(k) : undefined) || "";
 const SB_URL = env("SUPABASE_URL");
 const SB_KEY = env("SUPABASE_SERVICE_ROLE_KEY");
-const PP_ID = env("PAYPAL_CLIENT_ID").trim();
-const PP_SECRET = env("PAYPAL_CLIENT_SECRET").trim();
-const PP_ENV = env("PAYPAL_ENV").trim().toLowerCase() === "sandbox" ? "sandbox" : "live";
-const PP_API = PP_ENV === "sandbox" ? "https://api-m.sandbox.paypal.com" : "https://api-m.paypal.com";
-const ENABLED = !!(PP_ID && PP_SECRET && SB_URL && SB_KEY);
+// Credenziali: dai secret della funzione oppure, se mancano, da quelle che Nicola incolla nel gestionale (Vault).
+let PP_ID = "", PP_SECRET = "", PP_ENV = "live", PP_API = "https://api-m.paypal.com", ENABLED = false;
+let credAt = 0;
+let tok: { v: string; exp: number } | null = null;
+async function loadCreds(force = false) {
+  if (!force && Date.now() - credAt < 60000) return;
+  let id = env("PAYPAL_CLIENT_ID").trim(), sec = env("PAYPAL_CLIENT_SECRET").trim(), amb = env("PAYPAL_ENV").trim().toLowerCase();
+  if ((!id || !sec) && SB_URL && SB_KEY) {
+    try { const d = await rpc("dg_paypal_credentials", {}); id = T(d?.client_id); sec = T(d?.secret); amb = T(d?.ambiente).toLowerCase(); } catch (e) { console.error("credenziali", e); }
+  }
+  const env2 = amb === "sandbox" ? "sandbox" : "live";
+  if (id !== PP_ID || sec !== PP_SECRET || env2 !== PP_ENV) tok = null;
+  PP_ID = id; PP_SECRET = sec; PP_ENV = env2;
+  PP_API = PP_ENV === "sandbox" ? "https://api-m.sandbox.paypal.com" : "https://api-m.paypal.com";
+  ENABLED = !!(PP_ID && PP_SECRET && SB_URL && SB_KEY);
+  credAt = Date.now();
+}
 
 const H = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS", "Content-Type": "application/json; charset=utf-8" };
 const J = (d: unknown, s = 200) => new Response(JSON.stringify(d), { status: s, headers: H });
@@ -45,7 +57,6 @@ async function rpc(name: string, args: R) {
 }
 
 /* ---------- PayPal ---------- */
-let tok: { v: string; exp: number } | null = null;
 async function ppToken() {
   if (tok && tok.exp > Date.now() + 60000) return tok.v;
   const r = await fetch(`${PP_API}/v1/oauth2/token`, { method: "POST", headers: { Authorization: "Basic " + btoa(`${PP_ID}:${PP_SECRET}`), "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" }, body: "grant_type=client_credentials" });
@@ -168,8 +179,9 @@ export async function handle(req: Request): Promise<Response> {
   let p: R = {};
   try { p = await req.json(); } catch { return J({ success: false, error: "Richiesta non valida" }, 400); }
   try {
-    if (p.event_type) return J(ENABLED ? await webhook(p) : { ok: true, ignorato: "non attivo" });
     const action = T(p.action);
+    await loadCreds(action === "check");
+    if (p.event_type) return J(ENABLED ? await webhook(p) : { ok: true, ignorato: "non attivo" });
     if (action === "config") {
       if (!ENABLED) return J({ success: true, enabled: false });
       const out: R = { success: true, enabled: true, clientId: PP_ID, env: PP_ENV, currency: "EUR" };
@@ -179,6 +191,14 @@ export async function handle(req: Request): Promise<Response> {
         out.payable = !!d?.ok; out.importo = d?.ok ? Number(d.importo) : 0; if (!d?.ok) { out.motivo = d?.motivo; out.message = msg(d?.motivo); }
       }
       return J(out);
+    }
+    if (action === "check") {
+      // Prova del collegamento dal gestionale: chiede l'accesso a PayPal con le chiavi salvate.
+      if (!await operatore(req)) return J({ success: false, error: "Riservato agli operatori." }, 403);
+      if (!ENABLED) return J({ success: false, error: "Le chiavi PayPal non risultano salvate: incollale di nuovo e premi Salva." });
+      tok = null;
+      try { await ppToken(); return J({ success: true, env: PP_ENV, clientId: PP_ID.slice(0, 6) + "…" }); }
+      catch { return J({ success: false, error: "PayPal non accetta queste chiavi. Controlla di aver copiato Client ID e chiave segreta dell'app Live." }); }
     }
     if (!ENABLED) return J({ success: false, error: "Pagamento online non attivo." }, 503);
     if (action === "create") {

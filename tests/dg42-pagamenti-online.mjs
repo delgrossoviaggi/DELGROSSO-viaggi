@@ -19,6 +19,11 @@ assert.ok(sql.includes("'PayPal','PayPal',dt") && sql.includes("null,'PayPal (on
 assert.ok(sql.includes('b.confirmation_token<>coalesce(p_token,\'\')'), 'Serve il codice segreto della prenotazione');
 assert.ok(sql.includes('enable row level security'), 'paypal_ordini deve avere RLS');
 
+const cred = read('supabase/patches/paypal_credenziali_20261223.sql');
+assert.ok(cred.includes("revoke all on function public.dg_paypal_credentials() from public, anon, authenticated") && cred.includes('grant execute on function public.dg_paypal_credentials() to service_role'), 'La chiave segreta la legge solo la funzione dg-paypal');
+assert.ok(cred.includes('vault.create_secret') && cred.includes("has_permission('admin','write')"), 'Chiave nel Vault e salvataggio solo per l\'amministratore');
+assert.ok(!/decrypted_secret/.test(cred.split('create or replace function public.dg_paypal_config_status')[1].split('$$;')[0]), 'Lo stato per il gestionale non deve mai restituire la chiave');
+
 // Sito: nessun segreto, importo non scelto dal browser.
 assert.ok(!/secret/i.test(site.replace(/segret/gi, '')), 'Il sito non deve contenere segreti PayPal');
 assert.ok(!/importo\s*:/.test(site.match(/call\('create'[^)]*\)/)[0]), 'Il browser non deve mandare l\'importo');

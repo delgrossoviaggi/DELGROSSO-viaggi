@@ -1641,3 +1641,8 @@ button.cell.seat{cursor:pointer}
 .pp-prob{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
 .pp-prob li{background:#FFF4E0;border-radius:12px;padding:8px 12px;line-height:1.4}
 .pp-prob small{display:block;color:var(--grigio,#667);margin-top:2px;word-break:break-word}
+.pp-link{background:#EEF4FF;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.pp-link p{margin:0;line-height:1.45}
+.pp-link .btn{align-self:flex-start}
+.pp-ok{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.linkish{background:none;border:0;padding:0;color:var(--blu-2,#1f4fd1);font:inherit;font-weight:700;text-decoration:underline;cursor:pointer}

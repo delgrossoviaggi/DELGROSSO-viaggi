@@ -1,11 +1,12 @@
 /* PAGAMENTI ONLINE (PayPal) nella pagina Soldi.
    I soldi pagati dal sito arrivano sul conto PayPal: non sono nei contanti di Nicola né di Raffaele e non entrano nelle quote.
    Il riquadro compare solo quando c'è almeno un pagamento online; segnala anche quelli da controllare. */
-import { get, fn } from './api.js';
+import { get, fn, rpc } from './api.js';
 import { esc, eur, num, r2, today, dateShort, clock, titleCase, plural } from './util.js';
-import { ic, toast } from './ui.js';
+import { ic, toast, sheet, closeSheet } from './ui.js';
+import { isAdmin } from './conti.js';
 
-export const PP = { rows: null, loading: false, off: false, syncing: false };
+export const PP = { rows: null, loading: false, off: false, syncing: false, cfg: null, saving: false };
 const VIA = { card: 'carta', applepay: 'Apple Pay', googlepay: 'Google Pay', paypal: 'conto PayPal' };
 /* motivo leggibile, senza ripetere quello che la riga dice già */
 const why = e => { const t = String(e || '').replace(/^Incassato su PayPal ma non registrato:\s*/i, '');
@@ -15,15 +16,24 @@ export async function loadPP(ctx, force) {
   if (PP.loading || PP.off || (PP.rows && !force)) return;
   PP.loading = true;
   try {
+    PP.cfg = await rpc('dg_paypal_config_status', {}).catch(() => null);
     PP.rows = await get('paypal_ordini', { select: 'order_id,prenotazione_id,cliente,importo,stato,fonte,errore,created_at,pagato_at,ambiente', order: 'created_at.desc', limit: '200' });
   } catch (e) { PP.rows = null; PP.off = true; console.warn('paypal_ordini', e); }
   PP.loading = false;
   if (ctx) ctx.render();
 }
 
+const linked = () => !!(PP.cfg && PP.cfg.client_id && PP.cfg.secret);
+function linkLine() {
+  if (!PP.cfg) return '';
+  if (!linked()) return isAdmin() ? `<div class="pp-link"><p><b>PayPal non è ancora collegato.</b> Incolla qui le due chiavi dell'app «Sito DELGROSSO» di PayPal: da quel momento sul sito compare il pagamento online.</p>
+    <button class="btn primary" data-act="ppConnect">${ic('plus')} Collega PayPal</button></div>` : '<p class="muted small">PayPal non è ancora collegato: lo collega l’amministratore.</p>';
+  return `<p class="muted small pp-ok">${ic('check')} PayPal collegato${PP.cfg.ambiente === 'sandbox' ? ' (prova)' : ''}${PP.cfg.updated_by ? ' da ' + esc(titleCase(PP.cfg.updated_by)) : ''}${PP.cfg.updated_at ? ' il ' + esc(dateShort(String(PP.cfg.updated_at).slice(0, 10))) : ''}.${isAdmin() ? ' <button class="linkish" data-act="ppConnect">Cambia chiavi</button>' : ''}</p>`;
+}
+
 export function ppCard() {
   const rows = (PP.rows || []).filter(o => o.ambiente !== 'sandbox' || o.stato === 'PAGATO');
-  if (!rows.length) return '';
+  if (!rows.length) return PP.cfg ? `<section class="card pp-card"><div class="sec-row"><h3>Pagamenti online (PayPal)</h3></div>${linkLine()}</section>` : '';
   const paid = rows.filter(o => o.stato === 'PAGATO');
   const month = today().slice(0, 7), y = today().slice(0, 4);
   const sum = list => r2(list.reduce((a, o) => a + num(o.importo), 0));
@@ -33,6 +43,7 @@ export function ppCard() {
   const test = paid.some(o => o.ambiente === 'sandbox');
   return `<section class="card pp-card">
     <div class="sec-row"><h3>Pagamenti online (PayPal)</h3><span class="total-chip">${eur(sum(mPaid))} questo mese</span></div>
+    ${linkLine()}
     <p class="muted small">Arrivano sul conto PayPal: non sono nei contanti di nessuno e non entrano nelle quote. Nel ${y}: ${eur(sum(yPaid))}, ${plural(yPaid.length, 'pagamento', 'pagamenti')}.${test ? ' Ci sono pagamenti di prova (sandbox).' : ''}</p>
     ${prob.length ? `<ul class="pp-prob">${prob.map(o => `<li><b>${esc(titleCase(o.cliente || 'Cliente'))}</b> ${eur(o.importo)}: ${o.stato === 'ERRORE' ? 'incassato su PayPal ma non registrato. Controlla la prenotazione: se è annullata, rimborsa da PayPal.' : o.stato === 'IN_ATTESA' ? 'PayPal lo sta verificando: si registra da solo quando è approvato.' : 'pagamento rimasto a metà: tocca «Controlla».'}${o.errore ? `<small>${esc(why(o.errore))}</small>` : ''}</li>`).join('')}</ul>` : ''}
     ${paid.length ? `<ul class="pay-list">${paid.slice(0, 8).map(o => `<li><div class="pay-who"><b>${esc(titleCase(o.cliente || 'Cliente'))}</b><small>${esc(VIA[o.fonte] || 'PayPal')}, ${esc(dateShort(String(o.pagato_at || o.created_at).slice(0, 10)))} alle ${esc(clock(o.pagato_at || o.created_at))}${o.ambiente === 'sandbox' ? ', prova' : ''}</small></div><b class="pay-amt">${eur(o.importo)}</b></li>`).join('')}</ul>` : ''}
@@ -51,5 +62,33 @@ export async function ppSync(el, ctx) {
   } catch (e) { toast(e.message || 'Controllo non riuscito', true); }
   PP.syncing = false;
   await loadPP(null, true);
+  ctx.render();
+}
+
+/* «Collega PayPal»: Nicola incolla le due chiavi copiate da PayPal. La chiave segreta va nel Vault e non si rilegge più. */
+export function ppConnect() {
+  if (!isAdmin()) return toast('Solo l’amministratore può collegare PayPal.', true);
+  const has = linked();
+  sheet(`<p>Apri PayPal dal telefono: <b>Sviluppatore</b>, poi <b>App e credenziali</b> (in alto <b>Live</b>), poi l’app <b>«Sito DELGROSSO»</b>. Copia e incolla qui le due chiavi.</p>
+    <label class="field">ID cliente (Client ID)<input id="ppCid" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Incolla l’ID cliente" value="${esc(PP.cfg && PP.cfg.client_id || '')}"></label>
+    <label class="field">Chiave segreta (Secret)<input id="ppSec" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" placeholder="${has ? 'Lascia vuoto per tenere quella salvata' : 'Incolla la chiave segreta'}"></label>
+    <p class="muted small">La chiave segreta viene salvata cifrata: dopo il salvataggio non la può rileggere nessuno. Non mandarla mai in chat o su WhatsApp.</p>
+    <button class="btn primary" data-act="ppSave">${ic('check')} Salva e prova il collegamento</button>`, { title: 'Collega PayPal' });
+}
+
+export async function ppSave(el, ctx) {
+  if (PP.saving) return;
+  const cid = (document.getElementById('ppCid') || {}).value || '', sec = (document.getElementById('ppSec') || {}).value || '';
+  if (cid.trim().length < 20) return toast('Incolla l’ID cliente di PayPal.', true);
+  if (!linked() && sec.trim().length < 20) return toast('Incolla anche la chiave segreta.', true);
+  PP.saving = true; if (el) { el.disabled = true; el.textContent = 'Salvo e provo…'; }
+  try {
+    PP.cfg = await rpc('dg_paypal_set_credentials', { p_client_id: cid.trim(), p_secret: sec.trim() || null, p_ambiente: 'live' });
+    const s = document.getElementById('ppSec'); if (s) s.value = '';
+    const r = await fn('dg-paypal', { action: 'check' }).catch(e => ({ success: false, error: e.message }));
+    if (r && r.success) { closeSheet(); toast('PayPal collegato: sul sito ora compare il pagamento online.'); }
+    else toast((r && r.error) || 'Chiavi salvate, ma PayPal non le accetta: ricontrolla di averle copiate dall’app Live.', true);
+  } catch (e) { toast(e.message || 'Salvataggio non riuscito', true); }
+  PP.saving = false; if (el) { el.disabled = false; el.innerHTML = `${ic('check')} Salva e prova il collegamento`; }
   ctx.render();
 }
