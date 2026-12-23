@@ -137,7 +137,7 @@ function summaryHtml(){
    <div><div class="sum-line"><span>Posti</span><b>${n?S.sel.slice().sort((a,b)=>a-b).join(', '):'—'}</b></div><div class="sum-line"><span>Persone</span><b>${n}</b></div></div>
    <div class="sum-total">${eur(total())}</div>
    <button class="btn btn-oro btn-largo" type="button" data-a="toData" ${n?'':'disabled'}>Continua</button>
-   <p class="muted small">${obbl()?'Paghi subito online l’intero importo: il posto è confermato solo a pagamento avvenuto.':intero()?'Il posto si blocca solo con il pagamento: paghi subito l’intero importo, in contanti.':'Non paghi online: versi l’acconto in contanti entro 2 giorni.'}</p>`;
+   <p class="muted small">${obbl()?'Si paga solo online, non in contanti: paghi subito l’intero importo e il posto è confermato a pagamento avvenuto.':intero()?'Il posto si blocca solo con il pagamento: paghi subito l’intero importo, in contanti.':'Non paghi online: versi l’acconto in contanti entro 2 giorni.'}</p>`;
 }
 function syncBar(){
   const n=S.sel.length;
@@ -202,7 +202,7 @@ function viewConfirm(){
     <div class="sum-line"><span>Telefono</span><b>${esc(f.telefono)}</b></div>
    </div>
    <div class="sum-total">${eur(total())} <small class="muted" style="font:500 .95rem var(--f-ui)">totale</small></div>
-   <div class="note-box">${obbl()?`<b>Pagamento online obbligatorio.</b> Dopo la conferma paghi subito ${eur(total())} con carta (anche prepagata), PayPal, Apple Pay o Google Pay. Hai ${minuti()} minuti: se non paghi, la prenotazione si annulla da sola e i posti tornano liberi. Per informazioni: ${contacts().map(c=>`<b>${esc(c.nome)}</b> (${esc(c.tel)})`).join(' o ')}.`:intero()?`<b>I posti si bloccano solo con il pagamento.</b> Finché non paghi non sono garantiti e possono essere dati ad altri. Appena confermi, chiama e paga subito ${eur(total())} in contanti a `:'<b>Acconto entro 2 giorni.</b> Trascorsi 2 giorni dalla prenotazione, se i posti non sono stati bloccati con un acconto, verranno svincolati immediatamente. L’acconto si versa in contanti a '}${obbl()?'':contacts().map(c=>`<b>${esc(c.nome)}</b> (${esc(c.tel)})`).join(' o ')+'.'}</div>
+   <div class="note-box">${obbl()?`<b>Si paga solo online, non in contanti.</b> Dopo la conferma paghi subito ${eur(total())} con carta (anche prepagata), PayPal, Apple Pay o Google Pay. Hai ${minuti()} minuti: se non paghi, la prenotazione si annulla da sola e i posti tornano liberi. ${typeof dgTestoMinimo==='function'?dgTestoMinimo():''} Per informazioni: ${contacts().map(c=>`<b>${esc(c.nome)}</b> (${esc(c.tel)})`).join(' o ')}.`:intero()?`<b>I posti si bloccano solo con il pagamento.</b> Finché non paghi non sono garantiti e possono essere dati ad altri. Appena confermi, chiama e paga subito ${eur(total())} in contanti a `:'<b>Acconto entro 2 giorni.</b> Trascorsi 2 giorni dalla prenotazione, se i posti non sono stati bloccati con un acconto, verranno svincolati immediatamente. L’acconto si versa in contanti a '}${obbl()?'':contacts().map(c=>`<b>${esc(c.nome)}</b> (${esc(c.tel)})`).join(' o ')+'.'}</div>
    <p class="err" id="sendErr" hidden></p>
    <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn btn-chiaro" type="button" data-a="back2">Modifica</button><button class="btn btn-oro" type="button" data-a="send" id="sendBtn" style="flex:1">${obbl()?'Conferma e paga':'Conferma la prenotazione'}</button></div>
   </div>`;
@@ -305,7 +305,7 @@ function doneOnline(result,t,seats){
    <section class="pay-online" id="payOnline"><p class="muted">Preparo il pagamento sicuro…</p></section>
    <a class="btn btn-oro" id="pdfBtn" hidden>Scarica la conferma in PDF</a>
    <p class="muted small" id="pdfStatus" role="status"></p>
-   <div class="note-box" id="payNote"><b>La prenotazione è confermata solo dopo il pagamento.</b> Se non paghi entro il tempo indicato, si annulla da sola e i posti tornano liberi.</div>
+   <div class="note-box" id="payNote"><b>La prenotazione è confermata solo dopo il pagamento online.</b> Non si accettano contanti. Se non paghi entro il tempo indicato, la prenotazione si annulla da sola e i posti tornano liberi.</div>
    <div class="people">${contacts().map(c=>`<a class="person" href="tel:+39${esc(c.tel.replace(/\s+/g,''))}"><b>${esc(c.nome)}</b><span class="tel">${esc(c.tel)}</span><span>Per informazioni</span></a>`).join('')}</div>
    <p style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn btn-chiaro" href="viaggi.html">Torna alle partenze</a><a class="btn btn-wa" href="${WA}?text=${encodeURIComponent('Buongiorno, ho prenotato online. Codice '+code+', posti '+posti.join(', ')+'.')}" target="_blank" rel="noopener">Scrivici su WhatsApp</a></p>
   </div>`;
@@ -318,7 +318,7 @@ function doneOnline(result,t,seats){
   const onPaid=async p=>{
     paid=true;clearInterval(tick);timer.textContent='';
     $('#onlineHead').innerHTML=`<b>Prenotazione confermata e pagata.</b> I posti ${esc(posti.join(', '))} sono tuoi.`;
-    $('#payNote').innerHTML=`<b>Hai pagato ${eur(p.importo)} online.</b> Non devi versare altro. Conserva la conferma in PDF; la ricevuta del pagamento è la n. ${esc(p.ricevuta||'—')}.`;
+    $('#payNote').innerHTML=`<b>Hai pagato ${eur(p.importo)} online.</b> Non devi versare altro. Conserva la conferma in PDF; la ricevuta del pagamento è la n. ${esc(p.ricevuta||'—')}. ${typeof dgTestoMinimo==='function'?esc(dgTestoMinimo()):''}`;
     notifyOperators(result);
     try{const blob=await DGReceipt.generate({...data,pagatoOnline:p});pdfBtn.href=URL.createObjectURL(blob);pdfBtn.download='conferma-'+(code||'prenotazione')+'.pdf';pdfBtn.hidden=false;st.textContent='Salva il PDF: è la tua conferma di prenotazione.';archive(result,blob,st)}
     catch(e){console.error(e);st.textContent='Prenotazione pagata. Per il PDF contattaci indicando il codice.'}

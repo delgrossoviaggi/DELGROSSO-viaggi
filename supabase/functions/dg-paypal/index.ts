@@ -51,7 +51,7 @@ const MSG: R = {
   RIFIUTATO: "Il pagamento non è andato a buon fine. Prova con un altro metodo.",
   REGISTRAZIONE: "Il pagamento è arrivato ma non siamo riusciti a registrarlo: ti contattiamo noi, non pagare di nuovo.",
 };
-const msg = (m: string) => MSG[m] || "Pagamento non riuscito. Riprova o paga in contanti.";
+const msg = (m: string) => MSG[m] || "Pagamento non riuscito. Riprova o usa un altro metodo.";
 
 /* ---------- database (solo il servizio può usare queste funzioni) ---------- */
 async function rpc(name: string, args: R) {
@@ -218,7 +218,7 @@ export async function handle(req: Request): Promise<Response> {
         purchase_units: [{ reference_id: b, custom_id: b, description: T(d.descrizione).slice(0, 120) || "Viaggio DELGROSSO", amount: { currency_code: "EUR", value: amount } }],
         application_context: { brand_name: "DELGROSSO VIAGGI", locale: "it-IT", shipping_preference: "NO_SHIPPING", user_action: "PAY_NOW" },
       }, `dgord-${b}-${crypto.randomUUID()}`);
-      if (!o.ok || !ORDER.test(T(o.data.id))) { console.error("create", o.status, JSON.stringify(o.data).slice(0, 400)); return J({ success: false, error: "PayPal non risponde. Riprova tra poco o paga in contanti." }, 502); }
+      if (!o.ok || !ORDER.test(T(o.data.id))) { console.error("create", o.status, JSON.stringify(o.data).slice(0, 400)); return J({ success: false, error: "PayPal non risponde. Riprova tra poco." }, 502); }
       await rpc("dg_paypal_order_new", { p_order_id: o.data.id, p_booking: b, p_importo: Number(amount), p_ambiente: PP_ENV });
       return J({ success: true, orderId: o.data.id, importo: Number(amount) });
     }
@@ -234,7 +234,7 @@ export async function handle(req: Request): Promise<Response> {
     return J({ success: false, error: "Azione non riconosciuta" }, 400);
   } catch (e) {
     console.error("dg-paypal", e);
-    return J({ success: false, error: "Pagamento online momentaneamente non disponibile. Riprova o paga in contanti." }, 500);
+    return J({ success: false, error: "Pagamento online momentaneamente non disponibile. Riprova tra poco." }, 500);
   }
 }
 

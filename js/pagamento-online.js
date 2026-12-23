@@ -13,7 +13,7 @@
     try { r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, ...body }), cache: 'no-store' }); }
     catch { throw new Error('Connessione interrotta. Controlla la rete e riprova.'); }
     const d = await r.json().catch(() => null);
-    if (!d) throw new Error('Servizio di pagamento non raggiungibile. Riprova o paga in contanti.');
+    if (!d) throw new Error('Servizio di pagamento non raggiungibile. Riprova tra qualche secondo.');
     return d;
   }
   const scripts = {};
@@ -50,6 +50,7 @@
     const msgBox = el.querySelector('#dgPayMsg');
     const say = (t, bad) => { msgBox.textContent = t; msgBox.className = 'pay-msg' + (bad ? ' err' : ''); msgBox.hidden = !t; };
     let finished = false;
+    const KO = o.obbligatorio ? 'Pagamento non riuscito. Riprova o usa un altro metodo.' : 'Pagamento non riuscito. Riprova o paga in contanti.';
     const createOrder = async () => {
       say('');
       const d = await call('create', { bookingId: o.bookingId, token: o.token });
@@ -69,7 +70,7 @@
     };
     const fail = d => {
       if (d && d.attesa) say(d.error || 'PayPal sta verificando il pagamento: riceverai la conferma appena è approvato.', false);
-      else say((d && d.error) || 'Pagamento non riuscito. Riprova o paga in contanti.', true);
+      else say((d && d.error) || KO, true);
     };
 
     /* PayPal e carta: pulsanti ufficiali PayPal */
@@ -85,7 +86,7 @@
             if (d.success) paid(d, source); else fail(d);
           },
           onCancel: () => say('Pagamento annullato. Puoi riprovare quando vuoi.'),
-          onError: e => { console.error('PayPal', e); if (!msgBox.textContent) say('Pagamento non riuscito. Riprova o paga in contanti.', true); },
+          onError: e => { console.error('PayPal', e); if (!msgBox.textContent) say(KO, true); },
         });
         if (b.isEligible && !b.isEligible()) return;
         b.render(el.querySelector(sel)).catch(e => console.warn('PayPal render', e));

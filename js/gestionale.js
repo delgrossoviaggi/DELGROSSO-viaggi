@@ -138,6 +138,19 @@ async function getBusLayout(viaggioId){
 
 /* Pagamento intero, senza acconto: lo dice il programma della gita («Pagamento alla prenotazione»).
    Le gite che non lo scrivono restano con l'acconto. */
+/* Minimo partecipanti: sotto questo numero la gita si annulla e si rimborsa quanto pagato, tranne la commissione del pagamento online. */
+const DG_MINIMO_PARTECIPANTI=40;
+const dgTestoMinimo=()=>`Se la gita non raggiunge il minimo di ${DG_MINIMO_PARTECIPANTI} partecipanti viene annullata e ti rimborsiamo quanto hai pagato, tranne la commissione del pagamento online.`;
+/* Regola del pagamento online decisa nel gestionale: {enabled, obbligatorio, minuti}. In memoria per 5 minuti. */
+async function dgRegolePagamento(){
+  try{const c=JSON.parse(sessionStorage.getItem('dgPayRules')||'null');if(c&&Date.now()-c.t<300000)return c.r}catch{}
+  try{
+    const r=await fetch('https://chkuayhbmitdmzmmvona.supabase.co/functions/v1/dg-paypal',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"action":"config"}',cache:'no-store'});
+    const d=await r.json();const out={enabled:!!(d&&d.enabled),obbligatorio:!!(d&&d.enabled&&d.obbligatorio),minuti:Number(d&&d.minuti)||20};
+    try{sessionStorage.setItem('dgPayRules',JSON.stringify({t:Date.now(),r:out}))}catch{}
+    return out;
+  }catch{return null}
+}
 function dgPagamentoIntero(trip){return /pagamento\s+(?:intero\s+|completo\s+)?alla\s+prenotazione|pagamento\s+intero/i.test(String(trip?.descrizione||''))}
 /* «da € 20»: nelle schede delle gite, quando da qualche fermata si paga un prezzo diverso. Mostra sempre il più basso. */
 const dgPrezzi=new Map();

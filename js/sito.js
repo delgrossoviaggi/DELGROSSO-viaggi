@@ -225,6 +225,18 @@ function wireWait(t){
     }catch(x){btn.disabled=false;btn.textContent='Avvisami se si libera un posto';bad(x.message+' Puoi anche scriverci su WhatsApp.')}
   });
 }
+/* nota sul pagamento nella pagina della gita: solo online quando la regola è attiva nel gestionale */
+function tripPayNote(t){
+  window.__dgTrip=t;
+  const r=window.__dgPay;
+  if(r&&r.obbligatorio)return `<b>Si paga solo online, non in contanti.</b> Quando prenoti paghi subito l’intero importo con carta (anche prepagata), PayPal, Apple Pay o Google Pay. Il posto è confermato solo a pagamento avvenuto: se non paghi entro ${r.minuti} minuti, la prenotazione si annulla. ${typeof dgTestoMinimo==='function'?dgTestoMinimo():''}`;
+  return typeof dgPagamentoIntero==='function'&&dgPagamentoIntero(t)?'<b>Il posto si blocca solo con il pagamento.</b> Si paga subito l’intero importo in contanti, senza acconto: nella conferma trovi il numero da chiamare. Finché non paghi, il posto non è garantito e può essere dato ad altri.':'Per bloccare i posti serve un acconto entro 2 giorni dalla prenotazione: nella conferma trovi il numero da chiamare. Trascorsi 2 giorni senza acconto, i posti vengono svincolati.';
+}
+if(typeof dgRegolePagamento==='function')dgRegolePagamento().then(r=>{
+  window.__dgPay=r;
+  const n=document.getElementById('tripPayNote');if(n&&window.__dgTrip)n.innerHTML=tripPayNote(window.__dgTrip);
+  const h=document.getElementById('payStep');if(h&&r&&!r.obbligatorio)h.textContent='Ricevi il PDF con il numero da chiamare: il posto si blocca quando paghi, in contanti.';
+}).catch(()=>{});
 async function detail(){
   const host=$('#tripDetail'),id=new URLSearchParams(location.search).get('id');
   let list;try{list=await trips()}catch(e){host.innerHTML=tripsError;$('#tripTitle').textContent='Gita';return}
@@ -250,7 +262,7 @@ async function detail(){
      ${cta}
     </div>
     ${t.descrizione&&small(t.descrizione).length>3?`<div class="card desc">${prog(t.descrizione)}</div>`:''}
-    <div class="note-box">${typeof dgPagamentoIntero==='function'&&dgPagamentoIntero(t)?'<b>Il posto si blocca solo con il pagamento.</b> Si paga subito l’intero importo in contanti, senza acconto: nella conferma trovi il numero da chiamare. Finché non paghi, il posto non è garantito e può essere dato ad altri.':'Per bloccare i posti serve un acconto entro 2 giorni dalla prenotazione: nella conferma trovi il numero da chiamare. Trascorsi 2 giorni senza acconto, i posti vengono svincolati.'}</div>
+    <div class="note-box" id="tripPayNote">${tripPayNote(t)}</div>
    </div></div>`;
   // su telefono il pulsante resta sempre visibile in basso
   const b=document.createElement('div');b.className='bar';b.innerHTML=`<div class="info"><b>${eur(t.prezzo)} a persona</b><span>${a.sold?'Al completo':a.known?a.free+(a.free===1?' posto libero':' posti liberi'):'Posti da verificare'}</span></div>${a.sold?`<a class="btn btn-oro" href="#attesa">Lista d’attesa</a>`:`<a class="btn btn-oro" href="prenota.html?viaggio=${encodeURIComponent(t.id)}">Prenota</a>`}`;
