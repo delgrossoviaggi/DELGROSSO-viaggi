@@ -138,9 +138,9 @@ async function getBusLayout(viaggioId){
 
 /* Pagamento intero, senza acconto: lo dice il programma della gita («Pagamento alla prenotazione»).
    Le gite che non lo scrivono restano con l'acconto. */
-/* Minimo partecipanti: sotto questo numero la gita si annulla e si rimborsa quanto pagato, tranne la commissione del pagamento online. */
+/* Minimo partecipanti: sotto questo numero la gita si annulla e si rimborsa tutto quello che è stato pagato. */
 const DG_MINIMO_PARTECIPANTI=40;
-const dgTestoMinimo=()=>`Se la gita non raggiunge il minimo di ${DG_MINIMO_PARTECIPANTI} partecipanti viene annullata e ti rimborsiamo quanto hai pagato, tranne la commissione del pagamento online.`;
+const dgTestoMinimo=()=>`Se la gita non raggiunge il minimo di ${DG_MINIMO_PARTECIPANTI} partecipanti viene annullata e ti rimborsiamo tutto quello che hai pagato.`;
 /* Regola del pagamento online decisa nel gestionale: {enabled, obbligatorio, minuti}. In memoria per 5 minuti. */
 async function dgRegolePagamento(){
   try{const c=JSON.parse(sessionStorage.getItem('dgPayRules')||'null');if(c&&Date.now()-c.t<300000)return c.r}catch{}

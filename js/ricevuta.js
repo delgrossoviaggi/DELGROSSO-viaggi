@@ -107,7 +107,7 @@
     line(65,171,data.intero?'e puo essere dato ad altri.':'verranno svincolati immediatamente.',8.6,false);
     }
     line(50,140,po?'Conserva questo documento insieme alla ricevuta di pagamento.':'Conserva questo documento. La conferma non costituisce ricevuta di pagamento.',8.6,false);
-    if(po)line(50,127,`Con meno di ${typeof DG_MINIMO_PARTECIPANTI==='number'?DG_MINIMO_PARTECIPANTI:40} partecipanti la gita si annulla: rimborso di quanto pagato, esclusa la commissione online.`,7.8,false);
+    if(po)line(50,127,`Con meno di ${typeof DG_MINIMO_PARTECIPANTI==='number'?DG_MINIMO_PARTECIPANTI:40} partecipanti la gita si annulla e rimborsiamo tutto quello che hai pagato.`,7.8,false);
     // Contatto per la fermata scelta, in basso a sinistra.
     const contacts=stopContacts(data.fermataPartenza);
     line(50,112,po?'Per informazioni contatta:':data.intero?'Per il pagamento e per informazioni contatta:':'Per l\'acconto e per informazioni contatta:',8.6,false);
