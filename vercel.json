@@ -40,22 +40,17 @@
       ]
     }
   ],
-  "redirects": [
-    {
-      "source": "/",
-      "destination": "/manutenzione.html",
-      "permanent": false
-    },
-    {
-      "source": "/((?!manutenzione\\.html$|area-riservata(?:\\.html)?$|admin(?:\\.html)?$|GESTIONALE/|GESTIONALE$|api/|assets/|css/|js/|_vercel/|\\.well-known/)(?:.*\\.html?|[^.]+))",
-      "destination": "/manutenzione.html",
-      "permanent": false
-    }
-  ],
   "rewrites": [
     {
       "source": "/.well-known/apple-developer-merchantid-domain-association",
       "destination": "https://paypalobjects.com/devdoc/apple-pay/well-known/apple-developer-merchantid-domain-association"
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/manutenzione.html",
+      "destination": "/",
+      "permanent": false
     }
   ]
 }
