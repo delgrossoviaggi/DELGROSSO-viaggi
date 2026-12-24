@@ -30,8 +30,7 @@ function linkLine() {
     <button class="btn primary" data-act="ppConnect">${ic('plus')} Collega PayPal</button></div>` : '<p class="muted small">PayPal non è ancora collegato: lo collega l’amministratore.</p>';
   const ob = PP.cfg.obbligatorio !== false, mi = Number(PP.cfg.minuti) || 20;
   const rule = `<p class="small pp-rule">${ob ? `<b>Pagamento online obbligatorio</b> per chi prenota dal sito: i posti restano bloccati ${mi} minuti; se non paga, la prenotazione si annulla da sola.` : '<b>Pagamento online facoltativo</b>: chi prenota dal sito può anche pagare in contanti.'}${isAdmin() ? ` <button class="linkish" data-act="ppObbl" data-v="${ob ? '0' : '1'}">${ob ? 'Rendi facoltativo' : 'Rendi obbligatorio'}</button>` : ''}</p>`;
-  return rule + `<p class="muted small pp-ok">${ic('check')} PayPal collegato${PP.cfg.ambiente === 'sandbox' ? ' (prova)' : ''}${PP.cfg.updated_by ? ' da ' + esc(titleCase(PP.cfg.updated_by)) : ''}${PP.cfg.updated_at ? ' il ' + esc(dateShort(String(PP.cfg.updated_at).slice(0, 10))) : ''}.${isAdmin() ? ' <button class="linkish" data-act="ppConnect">Cambia chiavi</button>' : ''}</p>
-    ${isAdmin() ? `<button class="btn ghost small" data-act="ppWallet">${ic('globe')} Attiva Apple Pay sul sito</button>` : ''}`;
+  return rule + `<p class="muted small pp-ok">${ic('check')} PayPal collegato${PP.cfg.ambiente === 'sandbox' ? ' (prova)' : ''}${PP.cfg.updated_by ? ' da ' + esc(titleCase(PP.cfg.updated_by)) : ''}${PP.cfg.updated_at ? ' il ' + esc(dateShort(String(PP.cfg.updated_at).slice(0, 10))) : ''}.${isAdmin() ? ' <button class="linkish" data-act="ppConnect">Cambia chiavi</button>' : ''}</p>`;
 }
 
 export function ppCard() {
