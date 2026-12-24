@@ -26,7 +26,7 @@ export const title = 'Clienti e CRM';
 export function render(params, ctx) {
   if (params && params.tab && V.hash !== location.hash) { V.hash = location.hash; if (['dafare', 'attesa'].includes(params.tab)) V.tab = params.tab; }
   if (!D.list && !D.error) load(ctx);
-  const head = `<a class="back-menu" href="#/menu">${ic('back')} Menu</a>
+  const head = `<a class="back-menu" href="#/clienti">${ic('back')} Clienti</a>
     <header class="page-head"><div><h1>Clienti e CRM</h1><p>Le cose da fare con i clienti e chi aspetta un posto</p></div>
       <div class="head-acts"><button class="btn ghost" data-act="crmCliente">${ic('plus')} Nuovo cliente</button><button class="btn primary" data-act="crmNew">${ic('plus')} Cosa da fare</button></div></header>`;
   const openN = (D.list || []).filter(open).length, waitN = S.wait.length;

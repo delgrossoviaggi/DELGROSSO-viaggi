@@ -1647,3 +1647,140 @@ button.cell.seat{cursor:pointer}
 .pp-ok{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
 .linkish{background:none;border:0;padding:0;color:var(--blu-2,#1f4fd1);font:inherit;font-weight:700;text-decoration:underline;cursor:pointer}
 .pp-rule{margin:0;background:#FFF7E6;border-radius:12px;padding:10px 12px;line-height:1.45}
+
+/* ===================== VERSIONE 2027: nuova struttura =====================
+   Cinque sezioni in basso, il tasto «+» sempre a portata, Oggi con le cose urgenti in cima,
+   scheda gita in cinque schede, Soldi in tre, Altro con ogni funzione una volta sola. */
+
+/* tasto «+»: sul telefono sopra la barra in basso, a destra; sul computer in basso a destra */
+.fab{position:fixed;right:16px;bottom:calc(var(--tab-h) + 14px + env(safe-area-inset-bottom));z-index:31;display:inline-flex;align-items:center;gap:8px;height:56px;padding:0 20px 0 16px;border:0;border-radius:18px;background:var(--ambra);color:var(--blu-notte);font-weight:800;font-size:16px;box-shadow:0 10px 24px -10px rgba(11,27,63,.55),0 2px 4px rgba(11,27,63,.15)}
+.fab .ic{width:26px;height:26px;stroke-width:2.6}
+.fab:active{transform:translateY(1px)}
+body.locked .fab{display:none}
+@media (min-width:960px){.fab{bottom:28px;right:28px}}
+@media print{.fab{display:none!important}}
+/* numero delle cose urgenti sull'icona Oggi */
+.tabbar a,.topnav a{position:relative}
+.nav-badge{position:absolute;top:2px;left:calc(50% + 6px);min-width:19px;height:19px;padding:0 5px;border-radius:99px;background:var(--rosso);color:#fff;font:800 11.5px/19px var(--font);font-style:normal;text-align:center;box-shadow:0 0 0 2px var(--bianco)}
+.topnav .nav-badge{position:static;margin-left:2px;box-shadow:none}
+/* pannello del tasto «+» */
+.qk{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.qk button{width:100%;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;text-align:left;background:var(--bianco);border:1px solid var(--linea);border-radius:14px;padding:10px 12px;min-height:60px}
+.qk button:hover{background:var(--carta)}
+.qk-ic{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:var(--cielo);color:var(--blu)}
+.qk li:first-child .qk-ic,.qk li:nth-child(2) .qk-ic,.qk li:nth-child(3) .qk-ic{background:var(--ambra-bg);color:var(--ambra-testo)}
+.qk-t{display:flex;flex-direction:column;min-width:0}.qk-t b{font-weight:750}.qk-t small{color:var(--grigio);font-size:13.5px;line-height:1.3}
+.qk-go{width:18px;height:18px;color:var(--grigio-2)}
+.qk-pay{list-style:none;margin:10px 0 0;padding:0;border:1px solid var(--linea);border-radius:14px;overflow:hidden}
+.qk-pay li+li{border-top:1px solid var(--linea-2)}
+.qk-pay button{width:100%;display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;background:var(--bianco);border:0;padding:11px 14px}
+.qk-pay button:hover{background:var(--carta)}
+.qp-who{display:flex;flex-direction:column;min-width:0}.qp-who small{color:var(--grigio);font-size:13.5px}
+.qp-amt{display:flex;flex-direction:column;align-items:flex-end}.qp-amt b{color:var(--rosso);font-variant-numeric:tabular-nums}.qp-amt small{color:var(--grigio);font-size:12.5px}
+
+/* OGGI: numeri in alto toccabili, cose da fare prima di tutto */
+.hero-facts{grid-template-columns:repeat(2,1fr)}
+@media (min-width:700px){.hero-facts{grid-template-columns:repeat(4,1fr)}}
+.hero-facts>a{display:block;text-decoration:none;color:inherit;background:rgba(19,42,92,.88);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:10px 12px;min-width:0}
+.hero-facts>a:hover{border-color:rgba(255,255,255,.35)}
+.hero-facts>a.neg b{color:#FFB4AB}
+[data-tema="chiara"] .hero-facts>a{background:var(--cielo);border-color:transparent}
+[data-tema="chiara"] .hero-facts>a.neg b{color:var(--rosso)}
+[data-tema="scura"] .hero-facts>a{background:rgba(8,17,41,.75)}
+[data-tema="foto"] .hero-facts>a{background:rgba(11,27,63,.78);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+[data-tema="viva"] .hero .hero-facts>a{background:rgba(8,18,44,.42);border-color:rgba(255,255,255,.18);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+.hero-note{position:relative;display:flex;gap:8px;align-items:center;margin:12px 0 0;font-size:14px;color:#DCE6F7}
+.hero-note .ic{width:18px;height:18px;color:var(--ambra)}
+[data-tema="chiara"] .hero-note{color:var(--grigio)}
+.col-todo,.col-rides{min-width:0}
+@media (min-width:960px){.oggi-grid{grid-template-columns:minmax(0,1fr) minmax(0,1.5fr)}}
+.sec-n{display:inline-grid;place-items:center;min-width:24px;height:24px;padding:0 7px;margin-left:6px;border-radius:99px;background:var(--rosso);color:#fff;font:800 13px/1 var(--font);font-style:normal;vertical-align:3px}
+.todo.now .badge{background:var(--blu);color:#fff}
+.todo.hot .badge{background:var(--rosso-bg);color:var(--rosso)}
+.all-ok{display:flex;gap:12px;align-items:flex-start;background:var(--verde-bg);border-radius:var(--r2);padding:16px;margin-bottom:12px}
+.all-ok .ic{width:28px;height:28px;color:var(--verde);stroke-width:2.6}
+.all-ok div{display:flex;flex-direction:column}.all-ok b{color:var(--verde)}.all-ok span{color:var(--asfalto);font-size:14.5px}
+
+/* SCHEDA GITA: cinque schede, il riepilogo con i problemi e i numeri */
+.tabs5 button{flex:1 1 0;min-width:0}
+@media (max-width:520px){.tabs5 button{min-width:0;padding:11px 2px;font-size:14px}}
+.tab-warn{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:var(--rosso);color:#fff!important;font-weight:800!important;font-size:11.5px}
+@media (max-width:520px){.tabs .tab-warn{display:inline-grid;margin:2px auto 0}}
+.rp-probs h3{margin-bottom:10px}
+.rp-list{list-style:none;margin:0;padding:0}
+.rp{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px 12px;align-items:center;padding:10px 0;border-top:1px solid var(--linea-2)}
+.rp:first-child{border-top:0;padding-top:2px}
+.rp-ic{display:grid;place-items:center;width:36px;height:36px;border-radius:11px;background:var(--cielo);color:var(--blu)}
+.rp.warn .rp-ic{background:var(--ambra-bg);color:var(--ambra-testo)}
+.rp.hot .rp-ic{background:var(--rosso-bg);color:var(--rosso)}
+.rp.now .rp-ic{background:var(--blu);color:#fff}
+.rp-t{display:flex;flex-direction:column;min-width:0}.rp-t small{color:var(--grigio);font-size:14px;line-height:1.3}
+@media (max-width:520px){.rp{grid-template-columns:auto minmax(0,1fr)}.rp .btn{grid-column:2;justify-self:start}}
+.rp-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+@media (max-width:620px){.rp-grid{grid-template-columns:1fr 1fr}}
+.rp-grid>div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.rp-grid small{color:var(--grigio);font-size:13px}
+.rp-grid b{font-size:24px;font-style:italic;font-variation-settings:"wdth" 118;font-weight:800;font-variant-numeric:tabular-nums}
+.rp-grid b i{font-size:15px;color:var(--grigio);font-style:normal}
+.rp-grid span{color:var(--grigio);font-size:13px}
+.rp-grid .meter{margin-top:6px}
+.rp-quick{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.rp-quick .btn{width:auto;flex:1 1 200px}
+details.desc-card>summary,details.avvisa>summary{list-style:none;display:flex;justify-content:space-between;align-items:center;cursor:pointer;gap:10px}
+details.desc-card>summary::-webkit-details-marker,details.avvisa>summary::-webkit-details-marker{display:none}
+details.desc-card .mchev,details.avvisa .mchev,.pt-docs .mchev{width:18px;height:18px;color:var(--grigio-2);transition:transform .15s}
+details[open].desc-card .mchev,details[open].avvisa .mchev,.pt-docs[open] .mchev{transform:rotate(90deg)}
+details.desc-card .desc{margin-top:12px}
+details.avvisa>summary h3{display:flex;align-items:center;gap:8px}
+details.avvisa[open]>summary{margin-bottom:10px}
+/* PARTENZA: prima, andata, rientro; liste e link in un pannello che si apre */
+.leg3{display:flex;width:100%;margin-bottom:12px}
+.leg3 button{flex:1}
+.pt-docs{background:var(--bianco);border:1px solid var(--linea);border-radius:var(--r2);margin-bottom:12px}
+.pt-docs>summary{list-style:none;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 14px;cursor:pointer}
+.pt-docs>summary::-webkit-details-marker{display:none}
+.pt-docs>summary>.ic:first-child{color:var(--blu)}
+.pt-docs>summary span{display:flex;flex-direction:column}.pt-docs>summary small{color:var(--grigio);font-size:13.5px}
+.pt-docs .driver-acts{padding:0 14px 14px;margin:0}
+
+/* SOLDI e CLIENTI: collegamenti in griglia, spiegazioni brevi */
+.seg.who button{display:flex;flex-direction:column;align-items:center;line-height:1.2}
+.seg.who button small{font-weight:700;font-size:13px;color:var(--asfalto);font-variant-numeric:tabular-nums}
+.tab-intro{color:var(--grigio);font-size:14.5px;margin:0 0 12px}
+.link-grid{list-style:none;margin:0 0 14px;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px}
+.link-grid a{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;text-decoration:none;background:var(--bianco);border:1px solid var(--linea);border-radius:14px;padding:12px 14px;height:100%}
+.link-grid a:hover{background:var(--carta)}
+.link-grid b{font-weight:750}.link-grid small{grid-column:1;color:var(--grigio);font-size:13.5px;line-height:1.3}
+.link-grid .go{grid-column:2;grid-row:1/span 2;width:18px;height:18px;color:var(--grigio-2)}
+.cli-links{margin-top:4px}
+
+/* ALTRO: gruppi sempre aperti, in colonne sul computer */
+.mgrid{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+@media (min-width:760px){.mgrid{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}}
+@media (min-width:1150px){.mgrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.mcard{padding:12px 8px 6px;margin:0}
+.mcard h2{font-size:15px;color:var(--grigio);font-weight:750;letter-spacing:.01em;margin:2px 10px 4px}
+.mcard .mlist{padding:0}
+.moved{list-style:none;margin:0 0 14px;padding:0;background:var(--bianco);border:1px solid var(--linea);border-radius:var(--r2)}
+.moved li{display:flex;flex-direction:column;padding:11px 14px;border-top:1px solid var(--linea-2)}
+.moved li:first-child{border-top:0}
+.moved span{color:var(--grigio);font-size:14px}
+@media (max-width:959px){main#main{padding-bottom:calc(var(--tab-h) + 96px + env(safe-area-inset-bottom))}}
+@media (max-width:520px){.tabs5 button{font-size:13.5px;padding:11px 0}.tabs .tab-warn{display:grid;width:fit-content;margin:2px auto 0}}
+.rp-quick{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.rp-quick .btn{width:100%}
+.rp-quick .btn.primary{grid-column:1/-1}
+.rp-quick .btn:only-child{grid-column:1/-1}
+
+/* PAGAMENTO ONLINE nella prenotazione e nell'elenco passeggeri */
+.ol-tag{display:inline-flex;align-items:center;gap:4px;width:fit-content;margin-top:3px;padding:2px 8px;border-radius:99px;font-size:12.5px!important;font-weight:650;background:var(--cielo);color:var(--blu)!important}
+.ol-tag .ic{width:14px;height:14px}
+.ol-tag.ok{background:var(--verde-bg);color:var(--verde)!important}
+.ol-tag.part{background:var(--ambra-bg);color:var(--ambra-testo)!important}
+.ol-tag.bad{background:var(--rosso-bg);color:var(--rosso)!important}
+.ol-line{display:flex;gap:10px;align-items:flex-start;border-radius:12px;padding:10px 12px;margin:0 0 12px;font-size:14.5px;background:var(--cielo);color:var(--asfalto)}
+.ol-line .ic{width:20px;height:20px;color:var(--blu);margin-top:1px}
+.ol-line.ok{background:var(--verde-bg)}.ol-line.ok .ic{color:var(--verde)}
+.ol-line.part{background:var(--ambra-bg)}.ol-line.part .ic{color:var(--ambra-testo)}
+.ol-line.bad{background:var(--rosso-bg)}.ol-line.bad .ic{color:var(--rosso)}
+.pay-online-btn{margin-top:8px}

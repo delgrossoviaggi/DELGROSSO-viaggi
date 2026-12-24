@@ -26,12 +26,12 @@
     return scripts[src];
   }
 
-  /* el: contenitore; o: { bookingId, token, onPaid(result) } */
+  /* el: contenitore; o: { bookingId, token, onPaid(result), obbligatorio, intero, link (pagamento dal link mandato da DELGROSSO) } */
   async function mount(el, o) {
     if (!el || !o || !o.bookingId || !o.token) return { ok: false };
     let cfg;
     try { cfg = await call('config', { bookingId: o.bookingId, token: o.token }); } catch (e) { return { ok: false, message: e.message }; }
-    const no = { ok: false, motivo: cfg && cfg.motivo, message: cfg && cfg.message, scadeAlle: cfg && cfg.scadeAlle };
+    const no = { ok: false, motivo: cfg && cfg.motivo, message: cfg && cfg.message, scadeAlle: cfg && cfg.scadeAlle, enabled: !!(cfg && cfg.enabled) };
     if (!cfg || !cfg.enabled || !cfg.clientId || !cfg.payable || !(cfg.importo > 0)) return no;
     const amount = Number(cfg.importo);
     const sdk = c => `https://www.paypal.com/sdk/js?client-id=${encodeURIComponent(cfg.clientId)}&currency=EUR&intent=capture&components=${c}&enable-funding=card&locale=it_IT`;
@@ -65,7 +65,7 @@
     const paid = (d, source) => {
       if (finished) return; finished = true;
       const via = NOMI[d.fonte || source] || 'PayPal';
-      el.innerHTML = `<div class="ok-box"><b>Pagamento ricevuto: ${esc(eur(d.importo || amount))} con ${esc(via)}.</b> I posti sono bloccati per te.${d.ricevuta ? ` Ricevuta n. ${esc(d.ricevuta)}.` : ''}</div>`;
+      el.innerHTML = `<div class="ok-box"><b>Pagamento ricevuto: ${esc(eur(d.importo || amount))} con ${esc(via)}.</b> ${o.link ? 'La prenotazione risulta pagata.' : 'I posti sono bloccati per te.'}${d.ricevuta ? ` Ricevuta n. ${esc(d.ricevuta)}.` : ''}</div>`;
       try { o.onPaid && o.onPaid({ importo: Number(d.importo || amount), ricevuta: d.ricevuta || '', fonte: d.fonte || source }); } catch (e) { console.error(e); }
     };
     const fail = d => {
@@ -169,7 +169,7 @@
         box.hidden = false;
       } catch (e) { console.warn('Google Pay', e); }
     })();
-    return { ok: true, scadeAlle: cfg.scadeAlle, importo: amount };
+    return { ok: true, scadeAlle: cfg.scadeAlle, importo: amount, descrizione: cfg.descrizione || '', codice: cfg.codice || '' };
   }
 
   /* regole senza prenotazione: pagamento online attivo? obbligatorio? minuti per pagare */

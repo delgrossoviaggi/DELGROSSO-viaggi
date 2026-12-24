@@ -60,7 +60,7 @@ const LABEL = { viaggi: 'Viaggio', noleggi: 'Noleggio', scadenze: 'Scadenza', at
 export function render(params, ctx) {
   if (V.hash !== location.hash) { V.hash = location.hash; V.done = !!(params && params.tutto); if (V.done) V.p = 'tutte'; else if (V.p === 'tutte' && !(params && params.p)) V.p = 'prossimi'; }
   load(ctx);
-  const head = `<a class="back-menu" href="#/menu">${ic('back')} Menu</a>
+  const head = `<a class="back-menu" href="#/menu">${ic('back')} Altro</a>
     <header class="page-head"><div><h1>${V.done ? 'Agenda completa' : 'Agenda'}</h1><p>Viaggi, noleggi, scadenze e attività${V.done ? ', anche quelle già fatte' : ''}</p></div>
     <div class="ag-new"><button class="btn primary" data-act="agNew" data-v="attivita">${ic('plus')} Nuova attività</button><button class="btn ghost" data-act="agNew" data-v="scadenze">${ic('plus')} Nuova scadenza</button></div></header>`;
   if (V.err) return `<div class="page agenda">${head}${empty('Agenda non disponibile', V.err)}<button class="btn ghost" data-act="agReload">${ic('refresh')} Riprova</button></div>`;

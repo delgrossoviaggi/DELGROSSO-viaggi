@@ -1,5 +1,10 @@
-/* SCHEDA VIAGGIO: passeggeri per fermata, piantina, fermate e informazioni.
-   Un viaggio con più bus si guarda bus per bus, con il riepilogo di tutti in alto. */
+/* SCHEDA GITA, in cinque schede:
+   Riepilogo (numeri, cosa c'è da sistemare su questa gita, tutte le azioni, fermate e dati),
+   Passeggeri (fermata per fermata, incassi), Posti (piantina e spostamenti),
+   Partenza (prima: promemoria e solleciti; andata: imbarco; rientro: appello; link per l'autista e liste),
+   Conti (spese, quote da passare, chiusura).
+   Un viaggio con più bus si guarda bus per bus, con il riepilogo di tutti in alto.
+   I vecchi indirizzi (?tab=info, piantina, imbarco, messaggi) portano alla scheda giusta. */
 import { fleetOf, S, tripById, busGroup, groupStats, tripStats, tripName, stopsOf, ownPrice, isOnline, isSoldOut, isClosed, hasBus, busName, busNo,
   bookingsOf, nameOf, seatsOf, payState, residuo, accontoScaduto, layoutFor, seatId, seatUsable, seatOwner } from '../data.js';
 import { esc, eur, num, fold, dateLong, hhmm, plural, waNumber, telHref, whenIt, phoneDigits } from '../util.js';
@@ -11,7 +16,9 @@ import { titleCase, dateShort, today } from '../util.js';
 import { patch, post, del, get, auth, fn } from '../api.js';
 import { openReceipt, openConfirmation } from '../pdf.js';
 import { fillSheet, fillActions } from '../riempi.js';
-import { waitBanner, waitSheet, addWait, askRemove, removeWait, markContacted } from '../attesa.js';
+import { waitBanner, waitSheet, addWait, askRemove, removeWait, markContacted, waitFor } from '../attesa.js';
+import { needsBus, paceWords, onlineOf, onlinePaid } from '../data.js';
+import { payLinkSheet, payLinkActions } from '../pagalink.js';
 import { contiTab, loadConti, spesaSheet, pickCat, pickMet, saveSpesa, quoteSheet, quoteDo, finePdf, chiusuraSheet, chiusuraOk } from '../gita.js';
 import { listaBusPdf, contiBusPdf } from '../buspdf.js';
 import { posterSheet, posterShare, posterDown } from '../locandina.js';
@@ -28,7 +35,9 @@ import { toast, closeSheet } from '../ui.js';
 import { noteInfo, alertText, foglioPdf, fuoriText, splitOf, boardingOf, mainStop } from '../foglio.js';
 import { seatPickSheet, pkActions, tipOf } from '../spostagruppi.js';
 
-const V = { id: '', q: '', f: 'tutti', tab: 'passeggeri', min: 10, leg: 'andata', names: true };
+const V = { id: '', q: '', f: 'tutti', tab: 'riepilogo', min: 10, leg: 'andata', names: true };
+const TAB_OF = { info: 'riepilogo', gita: 'riepilogo', piantina: 'posti', imbarco: 'partenza', messaggi: 'partenza' };
+const tabOf = k => TAB_OF[k] || k;
 const FILTERS = [['tutti', 'Tutti'], ['dapagare', 'Devono pagare'], ['acconto', 'Con acconto'], ['pagati', 'Pagati'], ['scaduti', 'Acconto scaduto'], ['doppie', 'Stesso numero']];
 let DUP = new Set();   /* prenotazioni con lo stesso numero di un'altra sulla stessa gita */
 
@@ -37,7 +46,7 @@ function header(t, group) {
   return `<header class="trip-hero">
     ${swoosh()}
     <div class="trip-hero-in">
-      <a class="back" href="#/viaggi">${ic('back')} Viaggi</a>
+      <a class="back" href="#/viaggi">${ic('back')} Gite</a>
       <div class="trip-hero-top">
         <div>
           <p class="trip-when">${esc(dateLong(t.data_partenza))}</p>
@@ -49,10 +58,10 @@ function header(t, group) {
       ${routeLine(t)}
     </div>
   </header>
-  <section class="trip-scene">
+  ${V.tab === 'riepilogo' ? `<section class="trip-scene">
     ${scene({ dest: t.destinazione || tripName(t), time, pax: tripStats(t).pax, cap: tripStats(t).cap, cls: 'big' })}
     ${busCard(t)}
-  </section>
+  </section>` : ''}
   ${busTabs(group, t, V.tab)}
   <div class="facts">
     <div><small>Passeggeri${group.length > 1 ? ' (tutti i bus)' : ''}</small><b>${gs.pax}<i>/${gs.cap}</i></b></div>
@@ -109,7 +118,7 @@ function passengers(t) {
     const wa = needsReminder(b) ? waHref(b.telefono, reminderText(b)) : '';
     return `<div class="pax-line${wa ? ' has-wa' : ''}"><button class="pax" data-act="booking" data-id="${b.id}">
       <span class="pax-seats" aria-label="Posti ${esc(seats.join(', '))}">${seats.length ? esc(seats.slice(0, 4).join(' ')) + (seats.length > 4 ? ` <i>+${seats.length - 4}</i>` : '') : num(b.posti)}</span>
-      <span class="pax-who"><b>${esc(nameOf(b))}</b><small>${plural(num(b.posti), 'persona', 'persone')}</small>${where(r)}${b.note ? `<small class="pax-note">${esc(String(b.note).slice(0, 70))}</small>` : ''}${DUP.has(b.id) ? '<small class="dup-chip">Stesso numero di un’altra prenotazione</small>' : ''}</span>
+      <span class="pax-who"><b>${esc(nameOf(b))}</b><small>${plural(num(b.posti), 'persona', 'persone')}</small>${where(r)}${(() => { const o = onlineOf(b); return o ? `<small class="ol-tag ${o.k}">${ic('globe')} ${esc(o.t)}</small>` : ''; })()}${b.note ? `<small class="pax-note">${esc(String(b.note).slice(0, 70))}</small>` : ''}${DUP.has(b.id) ? '<small class="dup-chip">Stesso numero di un’altra prenotazione</small>' : ''}</span>
       <span class="pax-pay"><span class="chip ${ps.k}">${esc(late ? 'Acconto scaduto' : ps.t)}</span>${residuo(b) > 0 && !b.riserva_aziendale ? `<small>${eur(residuo(b))}</small>` : ''}</span>
     </button>${wa ? `<a class="pax-wa" href="${esc(wa)}" target="_blank" rel="noopener" data-log="sollecito" data-id="${b.id}" aria-label="Scrivi a ${esc(nameOf(b))} su WhatsApp per ${num(b.pagato) > 0 ? 'il saldo' : 'l’acconto'}">${ic('chat')}<span>${num(b.pagato) > 0 ? 'Saldo' : 'Acconto'}</span></a>` : ''}</div>`; };
   const counts = Object.fromEntries(FILTERS.map(([k]) => { const f = V.f; V.f = k; const q = V.q; V.q = ''; const n = all.filter(matches).length; V.f = f; V.q = q; return [k, n]; }));
@@ -138,19 +147,49 @@ function seatMap(t) {
   }).join('')}</div>`).join('')}</div>`;
 }
 
-function info(t) {
-  const stops = stopsOf(t);
-  return `<section class="card map-card"><div><h3>Percorso del giorno</h3><p class="muted">Le fermate nell'ordine e l'arrivo, aperti in Google Maps.</p></div><a class="btn ghost" href="${esc(routeUrl(busGroup(t)[0] || t))}" target="_blank" rel="noopener">${ic('pin')} Percorso in Google Maps</a></section>
-  ${manageCard(t)}<section class="card poster-card"><div><h3>Locandina per WhatsApp</h3><p class="muted">Un'immagine della gita con data, prezzo, fermate e la foto del bus, pronta per lo stato o per i gruppi.</p></div><button class="btn primary" data-act="poster">${ic('globe')} Crea la locandina</button></section>
-  <section class="card"><h3>Fermate e orari</h3>${stops.length ? routeLine(t).replace('class="route"', 'class="route vertical"') : '<p class="muted">Nessuna fermata inserita.</p>'}</section>
+/* ---------- RIEPILOGO: i numeri, cosa c'è da sistemare su questa gita e tutte le azioni ---------- */
+/* i problemi di questa gita (tutti i bus), ognuno con il pulsante che porta dove si sistema */
+function problems(t, group) {
+  const t0 = today(), out = [], bs = group.flatMap(x => bookingsOf(x.id)).filter(b => !b.riserva_aziendale);
+  const late = bs.filter(b => accontoScaduto(b));
+  if (late.length) out.push({ k: 'warn', ic: 'clock', t: plural(late.length, 'prenotazione non pagata', 'prenotazioni non pagate') + ' oltre il termine', s: 'Chiama il cliente o libera i posti.', act: 'goTab', v: 'passeggeri', f: 'scaduti', l: 'Vedi chi' });
+  const dups = doublesOf(group);
+  if (dups.length) out.push({ k: 'warn', ic: 'people', t: dups.length === 1 ? 'Una prenotazione doppia?' : dups.length + ' prenotazioni doppie?', s: 'Stesso numero di telefono su questa gita.', act: 'goTab', v: 'passeggeri', f: 'doppie', l: 'Controlla' });
+  if (!hasBus(t)) out.push({ k: 'warn', ic: 'bus', t: 'Bus da assegnare', s: 'Senza bus la piantina non è quella giusta.', act: 'gvEdit', l: 'Assegna il bus' });
+  const hot = needsBus(group);
+  if (hot && !isClosed(t)) out.push({ k: 'hot', ic: 'bus', t: 'Conviene aprire il bus ' + hot.next, s: paceWords(hot).charAt(0).toUpperCase() + paceWords(hot).slice(1) + '.', act: 'gvBis', l: 'Apri il bus ' + hot.next });
+  const gs = groupStats(group), min = num(t.minimo_partecipanti);
+  if (min > 0 && gs.pax < min && t.data_partenza >= t0) out.push({ k: 'warn', ic: 'people', t: gs.pax + ' iscritti su un minimo di ' + min, s: 'Mancano ' + plural(min - gs.pax, 'persona', 'persone') + ': sotto il minimo la gita si annulla e si rimborsa tutto.', act: 'riempi', id: t.id, l: 'Riempi i posti' });
+  const w = waitFor(group);
+  if (w.length && gs.free > 0) out.push({ k: 'warn', ic: 'alert', t: plural(w.length, 'persona in lista d’attesa', 'persone in lista d’attesa'), s: 'Ci sono ' + plural(gs.free, 'posto libero', 'posti liberi') + ': il messaggio per il primo in lista è pronto.', act: 'goTab', v: 'passeggeri', l: 'Lista d’attesa' });
+  if (t.data_partenza === addDaysISO(t0, 1)) { const left = bs.filter(b => !sentFor('promemoria', b.id)).length; if (left) out.push({ k: 'now', ic: 'chat', t: 'Domani si parte: ' + plural(left, 'promemoria da mandare', 'promemoria da mandare'), s: 'Fermata, orario e posti già scritti per ognuno.', act: 'goTab', v: 'partenza', leg: 'prima', l: 'Manda i promemoria' }); }
+  const debt = bs.filter(b => residuo(b) > 0).length;
+  if (debt && t.data_partenza >= t0 && t.data_partenza <= addDaysISO(t0, 7)) out.push({ k: '', ic: 'money', t: eur(gs.res) + ' ancora da incassare', s: plural(debt, 'cliente deve', 'clienti devono') + ' ancora pagare: si parte entro una settimana.', act: 'goTab', v: 'passeggeri', f: 'dapagare', l: 'Vedi chi' });
+  return out;
+}
+const addDaysISO = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+function riepilogo(t, group) {
+  const stops = stopsOf(t), gs = groupStats(group), st = tripStats(t), ps = problems(t, group), min = num(t.minimo_partecipanti);
+  const fill = gs.cap ? Math.round(gs.pax / gs.cap * 100) : 0;
+  const pr = ps.length ? `<section class="card rp-probs"><h3>Da sistemare su questa gita <span class="sec-n">${ps.length}</span></h3><ul class="rp-list">${ps.map(x => `<li class="rp ${x.k}"><span class="rp-ic">${ic(x.ic)}</span><span class="rp-t"><b>${esc(x.t)}</b><small>${esc(x.s)}</small></span><button class="btn ${x.k ? 'primary' : 'ghost'} small" data-act="${x.act}" ${x.v ? `data-v="${x.v}"` : ''} ${x.f ? `data-f="${x.f}"` : ''} ${x.leg ? `data-leg="${x.leg}"` : ''} ${x.id ? `data-id="${x.id}"` : ''}>${esc(x.l)}</button></li>`).join('')}</ul></section>`
+    : `<div class="all-ok">${ic('check')}<div><b>Tutto in ordine su questa gita</b><span>Nessun pagamento scaduto, nessun doppione, bus assegnato.</span></div></div>`;
+  const nums = `<section class="card rp-nums"><div class="rp-grid">
+      <div><small>Venduti</small><b>${gs.pax}<i>/${gs.cap}</i></b><span class="meter"><i style="--w:${fill}%"></i></span></div>
+      <div><small>Liberi</small><b>${gs.free}</b>${min ? `<span>minimo ${min}${gs.pax >= min ? ', raggiunto' : ''}</span>` : ''}</div>
+      <div><small>Incassato</small><b>${eur(gs.paid)}</b>${onlinePaid(group) > 0 ? `<span>di cui online ${eur(onlinePaid(group))}</span>` : ''}</div>
+      <div><small>Da incassare</small><b class="${gs.res > 0 ? 'due' : ''}">${eur(gs.res)}</b></div>
+    </div>${group.length > 1 ? `<p class="muted small">Numeri di tutti i ${group.length} bus. Questo bus: ${st.pax}/${st.cap} posti.</p>` : ''}</section>`;
+  const quick = !isClosed(t) ? `<div class="rp-quick">${st.free > 0 ? `<button class="btn primary" data-act="nuova">${ic('plus')} Nuova prenotazione</button><button class="btn ghost" data-act="daMsg">${ic('chat')} Da un messaggio</button>` : ''}<button class="btn ghost" data-act="poster">${ic('globe')} Locandina per WhatsApp</button></div>` : '';
+  return `${pr}${nums}${quick}${manageCard(t)}
+  <section class="card"><h3>Fermate e orari</h3>${stops.length ? routeLine(t).replace('class="route"', 'class="route vertical"') : '<p class="muted">Nessuna fermata inserita: aggiungile in «Modifica viaggio e fermate».</p>'}</section>
   <section class="card"><h3>Dati del viaggio</h3><dl class="kv">
-    <dt>Prezzo</dt><dd>${t.prezzo ? eur(t.prezzo) + ' a persona' : '—'}${stopsOf(t).filter(s => ownPrice(t, s) != null).map(s => `<br><small>da ${esc(s.nome)}: ${eur(s.prezzo)}</small>`).join('')}</dd>
+    <dt>Prezzo</dt><dd>${t.prezzo ? eur(t.prezzo) + ' a persona' : '—'}${stops.filter(x => ownPrice(t, x) != null).map(x => `<br><small>da ${esc(x.nome)}: ${eur(x.prezzo)}</small>`).join('')}</dd>
     <dt>Posti</dt><dd>${num(t.posti_totali)}</dd>
     <dt>Autobus</dt><dd>${hasBus(t) ? esc(busName(t)) : 'da assegnare'}</dd>
     <dt>Sul sito</dt><dd>${isOnline(t) ? 'sì' : 'no'}${isSoldOut(t) ? ', sold out' : ''}</dd>
-    ${t.minimo_partecipanti ? `<dt>Minimo partecipanti</dt><dd>${num(t.minimo_partecipanti)}</dd>` : ''}
+    ${min ? `<dt>Minimo partecipanti</dt><dd>${min}</dd>` : ''}
   </dl></section>
-  ${t.descrizione ? `<section class="card"><h3>Descrizione sul sito</h3><div class="desc">${esc(t.descrizione).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>')}</div></section>` : ''}`;
+  ${t.descrizione ? `<details class="card desc-card"><summary><h3>Descrizione sul sito</h3>${ic('next', 'mchev')}</summary><div class="desc">${esc(t.descrizione).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>')}</div></details>` : ''}`;
 }
 
 let CTX = null;
@@ -167,18 +206,19 @@ export function render(params, ctx) {
   if (!t) return `<div class="page">${empty('Viaggio non trovato', 'Forse è stato eliminato o annullato.')}<p><a class="btn ghost" href="#/viaggi">${ic('back')} Torna ai viaggi</a></p></div>`;
   if (V.id !== t.id) { V.id = t.id; V.q = ''; V.f = 'tutti'; V.leg = defaultLeg(t); }
   /* i parametri dell'indirizzo (es. dal tabellone) valgono solo quando l'indirizzo cambia */
-  if (V.hash !== location.hash) { V.hash = location.hash; if (params.tab) V.tab = params.tab; if (params.f) V.f = params.f; if (params.b) { V.tab = 'passeggeri'; setTimeout(() => bookingSheet(params.b), 0); } if (params.riempi) setTimeout(() => fillSheet(t.id), 0); }
+  if (V.hash !== location.hash) { V.hash = location.hash; if (params.tab) { V.tab = tabOf(params.tab); if (params.tab === 'messaggi') V.leg = 'prima'; if (params.tab === 'imbarco' && V.leg === 'prima') V.leg = 'andata'; } if (params.f) V.f = params.f; if (params.b) { V.tab = 'passeggeri'; setTimeout(() => bookingSheet(params.b), 0); } if (params.riempi) setTimeout(() => fillSheet(t.id), 0); }
   const group = busGroup(t), st = tripStats(t);
   const onb = st.bs.filter(onBoard).reduce((a, b) => a + num(b.posti), 0), prom = st.bs.filter(b => !b.riserva_aziendale), promOk = prom.filter(b => sentFor('promemoria', b.id)).length;
-  const tabs = [['passeggeri', 'Passeggeri', st.bs.length], ['imbarco', 'Imbarco', onb + '/' + st.pax], ['messaggi', 'Messaggi', promOk + '/' + prom.length], ['piantina', 'Piantina', st.free ? (st.free === 1 ? '1 libero' : st.free + ' liberi') : 'pieno'], ['conti', 'Conti', ''], ['info', 'Fermate e info', stopsOf(t).length + ' fermate']];
+  const probs = problems(t, group).length;
+  const tabs = [['riepilogo', 'Riepilogo', probs ? '!' + probs : ''], ['passeggeri', 'Passeggeri', st.bs.length], ['posti', 'Posti', st.free ? (st.free === 1 ? '1 libero' : st.free + ' liberi') : 'pieno'], ['partenza', 'Partenza', V.leg === 'rientro' && S.backReady ? pp(st.bs.filter(backOf)) + '/' + st.pax : V.leg === 'prima' ? promOk + '/' + prom.length : onb + '/' + st.pax], ['conti', 'Conti', '']];
   return `<div class="page viaggio">
     ${header(t, group)}
     ${t.archiviato_at ? `<p class="note arch-note">${ic('alert')} Gita archiviata: puoi ancora vedere conti e PDF, segnare assenti e sistemare le prenotazioni.</p>` : ''}
-    <nav class="tabs" role="tablist">${tabs.map(([k, l, n]) => `<button role="tab" aria-selected="${V.tab === k}" class="${V.tab === k ? 'on' : ''}" data-act="tab" data-v="${k}">${l}${n !== '' ? ` <small>${n}</small>` : ''}</button>`).join('')}</nav>
-    <div class="tab-body">${V.tab === 'piantina' ? seatMap(t) : V.tab === 'info' ? info(t) : V.tab === 'imbarco' ? imbarco(t) : V.tab === 'messaggi' ? messaggi(t) : V.tab === 'conti' ? contiTab(t, CTX) : passengers(t)}</div>
+    <nav class="tabs tabs5" role="tablist">${tabs.map(([k, l, n]) => `<button role="tab" aria-selected="${V.tab === k}" class="${V.tab === k ? 'on' : ''}" data-act="tab" data-v="${k}">${l}${n !== '' ? ` <small class="${String(n).startsWith('!') ? 'tab-warn' : ''}">${String(n).replace(/^!/, '')}</small>` : ''}</button>`).join('')}</nav>
+    <div class="tab-body">${V.tab === 'posti' ? seatMap(t) : V.tab === 'riepilogo' ? riepilogo(t, group) : V.tab === 'partenza' ? partenza(t) : V.tab === 'conti' ? contiTab(t, CTX) : passengers(t)}</div>
   </div>`;
 }
-export const title = 'Viaggio';
+export const title = 'Gita';
 
 /* ---------- IMBARCO: fermata per fermata, spunta chi sale, «siamo in arrivo» ---------- */
 const MINUTI = [5, 10, 15, 20];
@@ -190,15 +230,24 @@ function sentLine(tipo, b) {
 /* sul pullman al ritorno si fa l'appello: dal pomeriggio del giorno della gita si apre già sul rientro */
 function defaultLeg(t) {
   const d = t.data_partenza, t0 = today(), h = Number(new Date().toLocaleTimeString('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit' }));
-  return d < t0 || (d === t0 && h >= 13) ? 'rientro' : 'andata';
+  return d < t0 || (d === t0 && h >= 13) ? 'rientro' : d === t0 ? 'andata' : 'prima';
 }
-const legSwitch = (on, tot, back) => `<div class="seg leg" role="group" aria-label="Andata o rientro">
-  <button class="${V.leg === 'andata' ? 'on' : ''}" aria-pressed="${V.leg === 'andata'}" data-act="leg" data-v="andata">Andata <small>${on}/${tot}</small></button>
-  <button class="${V.leg === 'rientro' ? 'on' : ''}" aria-pressed="${V.leg === 'rientro'}" data-act="leg" data-v="rientro">Rientro <small>${back === null ? '' : back + '/' + tot}</small></button></div>`;
+/* PARTENZA: tre momenti della gita in una scheda. Prima (promemoria, solleciti, gruppo WhatsApp), Andata (imbarco), Rientro (appello) */
+function partenza(t) {
+  const all = bookingsOf(t.id).filter(b => !b.riserva_aziendale), tot = pp(all), on = pp(all.filter(onBoard)), back = S.backReady ? pp(all.filter(backOf)) : null;
+  const prom = all.filter(b => sentFor('promemoria', b.id)).length;
+  const seg = `<div class="seg leg leg3" role="group" aria-label="Momento della gita">
+    <button class="${V.leg === 'prima' ? 'on' : ''}" aria-pressed="${V.leg === 'prima'}" data-act="leg" data-v="prima">Prima <small>${prom}/${all.length}</small></button>
+    <button class="${V.leg === 'andata' ? 'on' : ''}" aria-pressed="${V.leg === 'andata'}" data-act="leg" data-v="andata">Andata <small>${on}/${tot}</small></button>
+    <button class="${V.leg === 'rientro' ? 'on' : ''}" aria-pressed="${V.leg === 'rientro'}" data-act="leg" data-v="rientro">Rientro <small>${back === null ? '' : back + '/' + tot}</small></button></div>`;
+  const docs = `<details class="pt-docs"><summary>${ic('doc')} <span><b>Liste, PDF e link per l'autista</b><small>Lista per fermata, piantina con i nomi, conti del bus, CSV, percorso</small></span>${ic('next', 'mchev')}</summary>
+    <div class="driver-acts"><button class="btn primary" data-act="autista">${ic('phone')} Link per l'autista</button><button class="btn ghost" data-act="listaSemplice">${ic('doc')} Lista per fermata (semplice)</button><button class="btn ghost" data-act="listaPdf">${ic('doc')} Lista in PDF</button><button class="btn ghost" data-act="foglio">${ic('seat')} Piantina e fermate PDF</button><button class="btn ghost" data-act="contiBus" data-id="${t.id}">${ic('doc')} Conti del bus in PDF</button><button class="btn ghost" data-act="imbCsv">${ic('down')} CSV per fermata</button><a class="btn ghost" href="${esc(routeUrl(busGroup(t)[0] || t))}" target="_blank" rel="noopener">${ic('pin')} Percorso in Google Maps</a></div></details>`;
+  return `${seg}${docs}${V.leg === 'prima' ? messaggi(t) : V.leg === 'rientro' ? rientro(t, all) : imbarco(t)}`;
+}
 const pp = list => list.reduce((a, b) => a + num(b.posti), 0);
 function rientro(t, all) {
   const tot = pp(all), back = pp(all.filter(backOf));
-  if (!S.backReady) return legSwitch(pp(all.filter(onBoard)), tot, null) + empty('Appello al rientro quasi pronto', 'Si attiva appena confermi l’aggiornamento del database.');
+  if (!S.backReady) return empty('Appello al rientro quasi pronto', 'Si attiva appena confermi l’aggiornamento del database.');
   const seat1 = b => num(seatsOf(b)[0]) || 999, bySeat = (a, b) => seat1(a) - seat1(b) || nameOf(a).localeCompare(nameOf(b), 'it');
   const missing = all.filter(b => !backOf(b)).sort(bySeat), done = all.filter(backOf).sort(bySeat);
   const row = b => { const x = backOf(b), seats = seatsOf(b);
@@ -206,8 +255,7 @@ function rientro(t, all) {
       <span class="tick" aria-hidden="true">${x ? ic('check') : ''}</span>
       <span class="br-who"><b>${esc(nameOf(b))}</b><small>${seats.length ? 'posti ' + esc(seats.join(' ')) : plural(num(b.posti), 'persona', 'persone')}</small>${x ? `<small class="ok">risalito alle ${esc(whenIt(x.risalito_at).replace(/^oggi alle /, ''))}</small>` : ''}</span>
     </button>${!x && b.telefono ? `<a class="call" href="${esc(telHref(b.telefono))}" aria-label="Chiama ${esc(nameOf(b))}">${ic('phone')}</a>` : ''}</div>`; };
-  return `${legSwitch(pp(all.filter(onBoard)), tot, back)}
-    <div class="board-sum${back >= tot && tot ? ' all' : ''}"><div><b>${back}</b><span>/${tot} risaliti</span></div><span class="meter"><i style="--w:${tot ? Math.round(back / tot * 100) : 0}%"></i></span></div>
+  return `<div class="board-sum${back >= tot && tot ? ' all' : ''}"><div><b>${back}</b><span>/${tot} risaliti</span></div><span class="meter"><i style="--w:${tot ? Math.round(back / tot * 100) : 0}%"></i></span></div>
     ${missing.length ? `<section class="board-stop"><header><span class="stop-no miss">${ic('alert')}</span><div><h3>Mancano ${plural(pp(missing), 'persona', 'persone')}</h3><small>In ordine di posto: tocca il nome quando risale</small></div></header>${missing.map(row).join('')}</section>`
       : tot ? `<div class="all-back">${ic('check')}<div><b>Ci sono tutti</b><span>Si può ripartire.</span></div></div>` : ''}
     ${done.length ? `<section class="board-stop done"><header><span class="stop-no ok-no">${ic('check')}</span><div><h3>Risaliti</h3><small>${plural(pp(done), 'persona', 'persone')}</small></div></header>${done.map(row).join('')}</section>` : ''}`;
@@ -246,7 +294,7 @@ function imbarco(t) {
       <span class="br-who"><b>${esc(nameOf(b))}</b><small>${plural(num(b.posti), 'persona', 'persone')}${seats.length ? ', posti ' + esc(seats.join(' ')) : ''}${sp.tutti ? `: salgono tutti qui (dalla nota), prenotato a ${esc(b.fermata_partenza || '?')}` : sp.away.length ? `: qui ne salgono ${sp.qui}, ${esc(sp.away.map(y => (y.n || 'altri') + ' a ' + (stops[y.i] ? stops[y.i].nome : '?')).join(', '))}` : ''}</small>${ok && b.checked_in_at ? `<small class="ok">salito ${esc(whenIt(b.checked_in_at))}</small>` : ''}${(() => { const x = noteInfo(b, t); return x ? `<small class="br-note ${x.level}">${ic(x.level === 'alert' ? 'alert' : 'pin')} ${esc(x.note.length > 140 ? x.note.slice(0, 140) + '…' : x.note)}</small>` : ''; })()}</span>
       ${residuo(b) > 0 ? `<span class="chip none">deve ${eur(residuo(b))}</span>` : ''}
     </button>`; };
-  return `<div class="driver-acts"><button class="btn primary" data-act="autista">${ic('phone')} Link per l'autista</button><button class="btn ghost" data-act="listaSemplice">${ic('doc')} Lista per fermata (semplice)</button><button class="btn ghost" data-act="contiBus" data-id="${t.id}">${ic('doc')} Conti del bus in PDF</button><button class="btn ghost" data-act="listaPdf">${ic('doc')} Lista in PDF</button><button class="btn ghost" data-act="foglio">${ic('seat')} Piantina e fermate PDF</button><button class="btn ghost" data-act="imbCsv">${ic('down')} CSV per fermata</button></div>${(() => { const al = all.map(b => ({ b, x: noteInfo(b, t) })).filter(y => y.x && y.x.level === 'alert'); return al.length ? `<section class="banner warn-b note-alerts">${ic('alert')}<div><b>${al.length === 1 ? 'Una nota parla di fermate' : al.length + ' note parlano di fermate'}: controlla</b><ul>${al.map(y => `<li><b>${esc(alertText(y.b, t, y.x))}</b><span>«${esc(y.x.note.length > 160 ? y.x.note.slice(0, 160) + '…' : y.x.note)}»</span>${y.x.fuori && waNumber(y.b.telefono) ? `<a class="btn wa small" href="${esc(waHref(y.b.telefono, fuoriText(y.b, t)))}" target="_blank" rel="noopener">${ic('chat')} Scrivigli: sale alla fermata prevista</a>` : ''}</li>`).join('')}</ul></div></section>` : ''; })()}${legSwitch(on, tot, S.backReady ? pp(all.filter(backOf)) : null)}<div class="board-sum"><div><b>${on}</b><span>/${tot} saliti</span></div><span class="meter"><i style="--w:${tot ? Math.round(on / tot * 100) : 0}%"></i></span></div>
+  return `${(() => { const al = all.map(b => ({ b, x: noteInfo(b, t) })).filter(y => y.x && y.x.level === 'alert'); return al.length ? `<section class="banner warn-b note-alerts">${ic('alert')}<div><b>${al.length === 1 ? 'Una nota parla di fermate' : al.length + ' note parlano di fermate'}: controlla</b><ul>${al.map(y => `<li><b>${esc(alertText(y.b, t, y.x))}</b><span>«${esc(y.x.note.length > 160 ? y.x.note.slice(0, 160) + '…' : y.x.note)}»</span>${y.x.fuori && waNumber(y.b.telefono) ? `<a class="btn wa small" href="${esc(waHref(y.b.telefono, fuoriText(y.b, t)))}" target="_blank" rel="noopener">${ic('chat')} Scrivigli: sale alla fermata prevista</a>` : ''}</li>`).join('')}</ul></div></section>` : ''; })()}<div class="board-sum"><div><b>${on}</b><span>/${tot} saliti</span></div><span class="meter"><i style="--w:${tot ? Math.round(on / tot * 100) : 0}%"></i></span></div>
     ${groups.map(g => { const fn = g.i >= 0 ? fromNotes(g.i) : [], nOf = b => (SP.get(b.id).away.find(y => y.i === g.i) || {}).n || 0;
       const n = g.bs.reduce((a, b) => a + qui(b), 0) + fn.reduce((a, b) => a + nOf(b), 0), k = g.bs.filter(onBoard).reduce((a, b) => a + qui(b), 0) + fn.filter(onBoard).reduce((a, b) => a + nOf(b), 0);
       return `<section class="board-stop">
@@ -349,6 +397,7 @@ function bookingSheet(id) {
     ${t ? `<p class="bk-trip"><b>${esc(tripName(t))}</b><span>${esc(dateLong(t.data_partenza))}</span>${busGroup(t).length > 1 ? `<span>bus ${busNo(t)}</span>` : ''}</p>` : ''}
     <div class="bk-money"><div><span>Totale</span><b>${eur(b.totale)}</b></div><div><span>Pagato</span><b>${eur(b.pagato)}</b></div><div><span>Resta</span><b class="${residuo(b) > 0 ? 'due' : ''}">${eur(residuo(b))}</b></div></div>
     <p><span class="chip ${ps.k}">${esc(late ? 'Acconto scaduto da ' + late + ' giorni' : ps.t)}</span></p>
+    ${(() => { const o = onlineOf(b); return o ? `<p class="ol-line ${o.k}">${ic('globe')}<span><b>${esc(o.t.charAt(0).toUpperCase() + o.t.slice(1))}.</b> ${esc(o.s)}</span></p>` : ''; })()}
     <dl class="kv">
       <dt>Persone</dt><dd>${num(b.posti)}</dd>
       <dt>Posti</dt><dd>${esc(seatsOf(b).join(', ') || '—')}</dd>
@@ -366,7 +415,8 @@ function bookingSheet(id) {
     ${t && !isClosed(t) && layoutFor(t).length ? `<button class="btn ghost wide-btn" data-act="cambiaPosti" data-id="${b.id}">${ic('seat')} Cambia posti</button>` : ''}
     ${needsReminder(b) && waHref(b.telefono, '') ? `<a class="btn wa" href="${esc(waHref(b.telefono, reminderText(b)))}" target="_blank" rel="noopener" data-log="sollecito" data-id="${b.id}">${ic('chat')} Ricorda ${num(b.pagato) > 0 ? 'il saldo' : 'l’acconto'} su WhatsApp</a>
     <details class="wa-preview"><summary>Vedi il messaggio</summary><p>${esc(reminderText(b)).replace(/\n/g, '<br>')}</p></details>` : ''}
-    ${residuo(b) > 0 && !b.riserva_aziendale ? `<button class="btn primary wide-btn" data-act="incassa" data-id="${b.id}">${ic('money')} Registra un pagamento (deve ${eur(residuo(b))})</button>` : ''}
+    ${residuo(b) > 0 && !b.riserva_aziendale ? `<button class="btn primary wide-btn" data-act="incassa" data-id="${b.id}">${ic('money')} Registra un pagamento (deve ${eur(residuo(b))})</button>
+    ${t && t.data_partenza >= today() && !/annull|cancel/i.test(String(b.stato || '')) ? `<button class="btn ghost wide-btn pay-online-btn" data-act="payLink" data-id="${b.id}">${ic('globe')} Link per pagare online: carta, PayPal, Apple Pay, Google Pay</button>` : ''}` : ''}
     <section class="bk-pays"><h3>Pagamenti e ricevute</h3><div id="bkPays"><p class="muted">Carico i pagamenti</p></div></section>
     <div class="row2 tight"><button class="btn ghost" data-act="biglietto" data-id="${b.id}">${ic('seat')} Biglietto</button><button class="btn ghost" data-act="conferma" data-id="${b.id}">${ic('doc')} Conferma in PDF</button></div>
     ${t && !isClosed(t) && !b.riserva_aziendale ? manageButtons(b) : ''}
@@ -428,6 +478,7 @@ export const actions = {
   checkin(el, ctx) { return toggleCheckin(el.dataset.id, ctx); },
   rientro(el, ctx) { return toggleBack(el.dataset.id, ctx); },
   leg(el, ctx) { V.leg = el.dataset.v; ctx.render(); },
+  goTab(el, ctx) { V.tab = tabOf(el.dataset.v); if (el.dataset.f) V.f = el.dataset.f; if (el.dataset.leg) V.leg = el.dataset.leg; if (V.tab === 'conti') loadConti(tripById(V.id), ctx, true); ctx.go('#/viaggio/' + V.id + '?tab=' + V.tab, { replace: true }); window.scrollTo(0, 0); },
   attesa() { waitSheet(tripById(V.id)); },
   attesaSalva(el, ctx) { addWait(tripById(V.id)).then(() => ctx.render()); },
   attesaTogli(el) { return askRemove(el.dataset.id); },
@@ -454,10 +505,11 @@ export const actions = {
   conferma(el) { return openConfirmation(el.dataset.id); },
   arrivo(el) { arrivoSheet(tripById(V.id), Number(el.dataset.v)); },
   minuti(el) { V.min = Number(el.dataset.v); arrivoSheet(tripById(V.id), Number(el.dataset.stop)); },
-  tab(el, ctx) { V.tab = el.dataset.v; if (V.tab === 'conti') loadConti(tripById(V.id), ctx, true); ctx.go('#/viaggio/' + V.id + '?tab=' + V.tab, { replace: true }); },
+  tab(el, ctx) { V.tab = tabOf(el.dataset.v); if (V.tab === 'conti') loadConti(tripById(V.id), ctx, true); ctx.go('#/viaggio/' + V.id + '?tab=' + V.tab, { replace: true }); },
   filter(el, ctx) { V.f = el.dataset.v; ctx.render(); },
   dupOk(el, ctx) { doubleOk(el.dataset.k); if (V.f === 'doppie') V.f = 'tutti'; ctx.render(); },
-  booking(el) { return bookingSheet(el.dataset.id); }
+  booking(el) { return bookingSheet(el.dataset.id); },
+  ...payLinkActions
 };
 export const inputs = {
   q(el, ctx) { V.q = el.value; ctx.render({ keepFocus: el }); }

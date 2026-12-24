@@ -58,7 +58,7 @@ export function render(params, ctx) {
   const log = (D.log || []), shown = log.slice(0, 80 + V.more);
   let day = '';
   return `<div class="page sentinella">
-    <a class="back-menu" href="#/menu">${ic('back')} Menu</a>
+    <a class="back-menu" href="#/menu">${ic('back')} Altro</a>
     <header class="page-head"><div><h1>Sentinella</h1><p>${bad ? plural(bad, 'controllo da guardare', 'controlli da guardare') : 'Dati in ordine'}: soldi, posti, accesso e chi ha fatto cosa</p></div>
       <button class="btn ghost" data-act="seReload">${ic('refresh')} Ricontrolla</button></header>
     <section class="card"><h3>Controlli sui dati</h3><ul class="chk-list">${cs.map(([t, xs, f, href]) => `<li class="${xs.length ? 'bad' : 'ok'}"><details ${xs.length && xs.length < 6 ? 'open' : ''}><summary><span class="chip ${xs.length ? 'none' : 'ok'}">${xs.length || ic('check')}</span><b>${esc(t)}</b></summary>${xs.length ? `<ul>${xs.slice(0, 40).map(x => `<li><a href="${href(x)}">${esc(f(x))}</a></li>`).join('')}</ul>` : ''}</details></li>`).join('')}</ul>

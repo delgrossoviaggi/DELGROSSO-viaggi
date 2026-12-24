@@ -33,11 +33,11 @@ export const title = 'Volantino del mese';
 export function render() {
   const { months, all, list } = current();
   setTimeout(paint, 0);
-  if (!V.ym) return `<div class="page volantino"><a class="back-menu" href="#/menu">${ic('back')} Menu</a>
+  if (!V.ym) return `<div class="page volantino"><a class="back-menu" href="#/menu">${ic('back')} Altro</a>
     <header class="page-head"><div><h1>Volantino del mese</h1><p>Nessuna gita in vendita da oggi in poi: metti online una gita e torna qui.</p></div></header></div>`;
   const f = FORMATS[V.fmt], many = list.length > TOO_MANY[V.fmt];
   return `<div class="page volantino">
-    <a class="back-menu" href="#/menu">${ic('back')} Menu</a>
+    <a class="back-menu" href="#/menu">${ic('back')} Altro</a>
     <header class="page-head"><div><h1>Volantino del mese</h1><p>Tutte le gite del mese in un’immagine, per i gruppi e lo stato di WhatsApp</p></div></header>
     <div class="vl-grid">
       <section class="card vl-ctl"><h3>Mese</h3><div class="chips">${months.map(m => `<button class="chip pick ${m === V.ym ? 'on' : ''}" aria-pressed="${m === V.ym}" data-act="vlMese" data-v="${m}">${esc(monthName(m).replace(/^./, c => c.toUpperCase()))} ${m.slice(0, 4)}</button>`).join('')}</div>

@@ -29,7 +29,7 @@ export function render(params, ctx) {
   if (params && params.tab && V.hash !== location.hash) { V.hash = location.hash; if (['anomalie', 'checklist'].includes(params.tab)) V.tab = params.tab; }
   if (!D.an && !D.error) load(ctx);
   const openN = (D.an || []).filter(isOpen).length;
-  const head = `<a class="back-menu" href="#/menu">${ic('back')} Menu</a>
+  const head = `<a class="back-menu" href="#/menu">${ic('back')} Altro</a>
     <header class="page-head"><div><h1>Guasti e controlli dei bus</h1><p>${D.an ? (openN ? plural(openN, 'problema aperto', 'problemi aperti') : 'Nessun problema aperto') : 'Problemi segnalati e controlli prima di partire'}</p></div>
       <div class="head-acts"><a class="btn ghost" href="#/altro?tab=bus">${ic('bus')} Scadenze dei bus</a><button class="btn primary" data-act="${V.tab === 'checklist' ? 'ckNew' : 'anNew'}">${ic('plus')} ${V.tab === 'checklist' ? 'Nuovo controllo' : 'Segnala un problema'}</button></div></header>
     <nav class="tabs" role="tablist">${[['anomalie', 'Problemi', openN], ['checklist', 'Controlli prima di partire', (D.ck || []).length]].map(([k, l, n]) => `<button role="tab" aria-selected="${V.tab === k}" class="${V.tab === k ? 'on' : ''}" data-act="mzTab" data-v="${k}">${l} <small>${n}</small></button>`).join('')}</nav>`;

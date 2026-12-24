@@ -30,8 +30,8 @@ const fname = f => f ? titleCase(f.ragione_sociale) : '';
 export const title = 'Fornitori e costi';
 export function render(params, ctx) {
   if (params && params.tab && V.hash !== location.hash) { V.hash = location.hash; if (['costi', 'fornitori', 'margini'].includes(params.tab)) V.tab = params.tab; }
-  if (!D.forn && !D.error) { load(ctx); return `<div class="page"><a class="back-menu" href="#/menu">${ic('back')} Menu</a><header class="page-head"><h1>Fornitori e costi</h1></header><div class="boot inline"><p>Carico fornitori e costi</p></div></div>`; }
-  if (D.error) return `<div class="page"><a class="back-menu" href="#/menu">${ic('back')} Menu</a><header class="page-head"><h1>Fornitori e costi</h1></header>${empty('Non riesco a caricare', D.error)}<button class="btn ghost" data-act="foReload">${ic('refresh')} Riprova</button></div>`;
+  if (!D.forn && !D.error) { load(ctx); return `<div class="page"><a class="back-menu" href="#/soldi?tab=conti">${ic('back')} Soldi</a><header class="page-head"><h1>Fornitori e costi</h1></header><div class="boot inline"><p>Carico fornitori e costi</p></div></div>`; }
+  if (D.error) return `<div class="page"><a class="back-menu" href="#/soldi?tab=conti">${ic('back')} Soldi</a><header class="page-head"><h1>Fornitori e costi</h1></header>${empty('Non riesco a caricare', D.error)}<button class="btn ghost" data-act="foReload">${ic('refresh')} Riprova</button></div>`;
   const prev = D.costi.filter(c => c.stato === 'Previsto'), paid = D.costi.filter(c => c.stato === 'Pagato');
   const tabs = [['costi', 'Costi dei viaggi', D.costi.length], ['fornitori', 'Fornitori', D.forn.length], ['margini', 'Quanto resta', '']];
   let body = '';
@@ -61,7 +61,7 @@ export function render(params, ctx) {
       : empty('Ancora nessun costo segnato', 'Segna quanto costa ogni viaggio: ristorante, guida, ingressi, autista. Quando paghi, tocca «Pagato» e il costo entra nelle spese.')}`;
   }
   return `<div class="page fornitori">
-    <a class="back-menu" href="#/menu">${ic('back')} Menu</a>
+    <a class="back-menu" href="#/soldi?tab=conti">${ic('back')} Soldi</a>
     <header class="page-head"><div><h1>Fornitori e costi</h1><p>${plural(D.forn.length, 'fornitore', 'fornitori')}, ${plural(D.costi.length, 'costo segnato', 'costi segnati')}</p></div>
       <div class="head-acts"><button class="btn ghost" data-act="foNew">${ic('plus')} Fornitore</button><button class="btn primary" data-act="coNew">${ic('plus')} Costo di un viaggio</button></div></header>
     <nav class="tabs" role="tablist">${tabs.map(([k, l, n]) => `<button role="tab" aria-selected="${V.tab === k}" class="${V.tab === k ? 'on' : ''}" data-act="foTab" data-v="${k}">${l}${n !== '' ? ` <small>${n}</small>` : ''}</button>`).join('')}</nav>

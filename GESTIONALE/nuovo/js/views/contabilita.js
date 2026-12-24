@@ -55,7 +55,7 @@ export function render(params, ctx) {
   if (params && params.chi && V.hash !== location.hash) { V.hash = location.hash; if (['nicola', 'raffaele'].includes(params.chi)) { V.who = params.chi; V.trip = ''; V.q = ''; V.more = 0; } }
   if (!V.who) V.who = meWho();
   const title = V.who === 'nicola' ? 'Nicola' : 'Raffaele';
-  const head = `<a class="back-menu" href="#/menu">${ic('back')} Menu</a>
+  const head = `<a class="back-menu" href="#/soldi?tab=conti">${ic('back')} Soldi</a>
     <header class="page-head"><div><h1>Contabilità ${title}</h1><p>I movimenti registrati da ${title}, anno per anno, con PDF e CSV</p></div>
     <div class="seg" role="group" aria-label="Operatore"><button class="${V.who === 'nicola' ? 'on' : ''}" aria-pressed="${V.who === 'nicola'}" data-act="ctWho" data-v="nicola">Nicola</button><button class="${V.who === 'raffaele' ? 'on' : ''}" aria-pressed="${V.who === 'raffaele'}" data-act="ctWho" data-v="raffaele">Raffaele</button></div></header>`;
   if (V.err) return `<div class="page conta">${head}${empty('Contabilità non disponibile', V.err)}<button class="btn ghost" data-act="ctReload">${ic('refresh')} Riprova</button></div>`;

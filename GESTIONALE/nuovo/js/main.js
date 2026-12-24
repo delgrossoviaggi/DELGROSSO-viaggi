@@ -1,4 +1,5 @@
-/* Avvio del nuovo gestionale DELGROSSO: accesso, menu, indirizzi delle pagine, aggiornamento dati. */
+/* Avvio del gestionale DELGROSSO (versione 2027): accesso, barra in basso, tasto «+», indirizzi delle pagine, aggiornamento dati.
+   Cinque sezioni (Oggi, Gite, Clienti, Soldi, Altro) e il tasto «+» per le cose di ogni giorno da qualunque pagina. */
 import { restore, authorize, login, logout, auth, toWeb, sessionUser } from './api.js';
 import { S, loadAll, myName, openCopy } from './data.js';
 import { dropCopy } from './copia.js';
@@ -37,6 +38,8 @@ import * as sentinella from './views/sentinella.js';
 import * as amministrazione from './views/amministrazione.js';
 import * as sposta from './views/sposta.js';
 import { openSearch } from './cerca.js';
+import { globalActions, quickSheet } from './rapide.js';
+import { todoCount } from './views/oggi.js';
 
 const ROUTES = { oggi, viaggi, viaggio, clienti, soldi, altro, menu, prenotazioni, pagamenti, contabilita, whatsapp, notifiche, agenda, operativo, documenti, controllo, backup, impostazioni: sistema, centropro: sistema, piantine, assistente, volantino, weekend, radar, partenze, fornitori, crm, mezzi, sentinella, amministrazione, sposta };
 /* aspetto: si prova dal menu dell'operatore, resta salvato su questo telefono o computer */
@@ -49,7 +52,7 @@ function setTema(k) {
   const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = k === 'chiara' ? '#ffffff' : '#0B1B3F';
 }
 setTema(new URLSearchParams(location.search).get('tema') || (() => { try { return localStorage.getItem('dg-nuovo-tema'); } catch { return null; } })() || 'viva');
-const NAV = [['oggi', 'Oggi', 'today'], ['viaggi', 'Viaggi', 'bus'], ['clienti', 'Clienti', 'people'], ['soldi', 'Soldi', 'money'], ['menu', 'Menu', 'grid']];
+const NAV = [['oggi', 'Oggi', 'today'], ['viaggi', 'Gite', 'bus'], ['clienti', 'Clienti', 'people'], ['soldi', 'Soldi', 'money'], ['menu', 'Altro', 'grid']];
 const app = document.getElementById('app');
 let state = 'boot', loginError = '', busy = false;
 
@@ -64,7 +67,7 @@ function parseHash() {
   return { route, params };
 }
 /* le pagine aperte dal Menu tengono acceso «Menu» */
-const navKey = r => (r === 'viaggio' ? 'viaggi' : ['altro', 'prenotazioni', 'pagamenti', 'contabilita', 'whatsapp', 'notifiche', 'agenda', 'operativo', 'documenti', 'controllo', 'backup', 'impostazioni', 'centropro', 'piantine', 'assistente', 'volantino', 'weekend', 'radar', 'partenze', 'fornitori', 'crm', 'mezzi', 'sentinella', 'amministrazione', 'sposta'].includes(r) ? 'menu' : r);
+const navKey = r => r === 'viaggio' || r === 'sposta' || r === 'prenotazioni' ? 'viaggi' : ['crm', 'radar'].includes(r) ? 'clienti' : ['pagamenti', 'contabilita', 'fornitori'].includes(r) ? 'soldi' : ROUTES[r] && !['oggi', 'viaggi', 'clienti', 'soldi'].includes(r) ? 'menu' : r;
 
 const ctx = {
   route: 'oggi', params: {},
@@ -100,7 +103,8 @@ function notices() {
 
 function shell(inner) {
   const cur = navKey(ctx.route);
-  const link = ([k, l, i]) => `<a href="#/${k}" class="${cur === k ? 'on' : ''}" ${cur === k ? 'aria-current="page"' : ''}>${ic(i)}<span>${l}</span></a>`;
+  let n = 0; try { n = S.loadedAt ? todoCount() : 0; } catch { n = 0; }
+  const link = ([k, l, i]) => `<a href="#/${k}" class="${cur === k ? 'on' : ''}" ${cur === k ? 'aria-current="page"' : ''}>${ic(i)}<span>${l}</span>${k === 'oggi' && n ? `<i class="nav-badge" aria-label="${n} cose da fare">${n > 9 ? '9+' : n}</i>` : ''}</a>`;
   return `<div class="shell">
     <header class="appbar">
       <div class="appbar-in">
@@ -120,6 +124,7 @@ function shell(inner) {
     </header>
     <main id="main" tabindex="-1">${notices()}${inner}</main>
     <nav class="tabbar" aria-label="Menu">${NAV.map(link).join('')}</nav>
+    <button class="fab" data-act="fab" aria-label="Cosa devi fare? Prenota, incassa, spesa, contanti, gita nuova" title="Cosa devi fare? (tasto N)">${ic('plus')}<span>Nuovo</span></button>
   </div>`;
 }
 
@@ -151,7 +156,7 @@ function route() {
    prima andava perso e si vedevano i dati di prima */
 let running = null, again = false;
 /* aggiornamento automatico: se non è cambiato niente la pagina non si ridisegna (niente scatti) */
-const stamp = () => { try { return JSON.stringify([S.trips, S.bookings, S.seats, S.stops, S.cash, S.sent, S.wait, S.back, S.paysToday, S.closesToday, S.fleet, S.scad, S.tripLayouts, S.error, S.partial, S.offline]); } catch { return ''; } };
+const stamp = () => { try { return JSON.stringify([S.trips, S.bookings, S.seats, S.stops, S.cash, S.sent, S.wait, S.back, S.paysToday, S.closesToday, S.fleet, S.scad, S.tripLayouts, S.pp, S.error, S.partial, S.offline]); } catch { return ''; } };
 async function refresh(manual, quiet) {
   if (running) { again = true; return running; }
   running = (async () => {
@@ -194,6 +199,7 @@ document.addEventListener('submit', async e => {
 /* toccando un avviso con il gestionale già aperto: si va alla prenotazione */
 if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { const u = e.data && e.data.dgGo; if (u && typeof u === 'string' && u.startsWith(location.origin)) location.href = u; });
 /* un'operazione alla volta: il doppio tocco mentre si sta registrando non la fa partire due volte, e un errore si vede sempre */
+const GLOBAL = globalActions((what, c) => { if (what === 'gita') { c.go('#/viaggi'); setTimeout(() => viaggi.actions.nuovoViaggio(null, c), 60); } });
 const doing = new Set();
 async function act1(a, act, fn, e) {
   const k = act + '|' + (a.dataset.id || '') + '|' + (a.dataset.v || '');
@@ -214,7 +220,7 @@ document.addEventListener('click', e => {
   if (act === 'tema') { setTema(a.dataset.v); draw(); toast('Aspetto: ' + a.textContent.trim()); return; }
   if (act === 'logout') { logout(); state = 'login'; loginError = ''; draw(); return; }
   if (act === 'toWeb') { toWeb(); return; }
-  const fn = ROUTES[ctx.route].actions && ROUTES[ctx.route].actions[act];
+  const fn = (ROUTES[ctx.route].actions && ROUTES[ctx.route].actions[act]) || GLOBAL[act];
   if (fn) { e.preventDefault(); act1(a, act, fn, e); }
 });
 document.addEventListener('input', e => {
@@ -226,7 +232,12 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape') { closeSheet(); return; }
   /* «/» o Ctrl+K: cerca, se non si sta già scrivendo */
   const typing = e.target.closest && e.target.closest('input, textarea, select, [contenteditable]');
-  if (state === 'ready' && ((e.key === '/' && !typing) || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k'))) { e.preventDefault(); openSearch(); }
+  if (state === 'ready' && ((e.key === '/' && !typing) || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k'))) { e.preventDefault(); openSearch(); return; }
+  /* sul computer: «n» apre il tasto «+», i numeri da 1 a 5 le sezioni */
+  if (state === 'ready' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && !document.getElementById('sheet')) {
+    if (e.key === 'n' || e.key === 'N') { e.preventDefault(); quickSheet(); return; }
+    const k = Number(e.key); if (k >= 1 && k <= NAV.length) { e.preventDefault(); ctx.go('#/' + NAV[k - 1][0]); }
+  }
 });
 window.addEventListener('hashchange', () => { if (state === 'ready') route(); });
 document.addEventListener('visibilitychange', () => auto(60000));

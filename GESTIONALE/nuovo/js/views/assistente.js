@@ -39,7 +39,7 @@ export function render(params, ctx) {
   loadSide(ctx); health(ctx);
   const ok = A.plan && A.plan.actions && A.plan.actions.every(a => LABEL[a.type]);
   return `<div class="page assistente">
-    <a class="back-menu" href="#/menu">${ic('back')} Menu</a>
+    <a class="back-menu" href="#/menu">${ic('back')} Altro</a>
     <header class="page-head"><div><h1>Assistente AI</h1><p>Scrivi o incolla un messaggio: legge i dati veri e prepara le operazioni, che partono solo quando confermi</p></div></header>
     <p class="muted small">Stato: ${esc(A.health || '—')}</p>
     <section class="card ai-chat">

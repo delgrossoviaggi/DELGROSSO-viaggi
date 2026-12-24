@@ -21,7 +21,7 @@ const ICON = { bk: 'seat', qt: 'doc', warn: 'alert', info: 'clock' };
 export function render(params, ctx) {
   if (params && params.f && V0 !== location.hash) { V0 = location.hash; if (['tutte', 'nuove'].includes(params.f)) N.f = params.f; }
   loadNotifiche(ctx);
-  const head = `<a class="back-menu" href="#/menu">${ic('back')} Menu</a>
+  const head = `<a class="back-menu" href="#/menu">${ic('back')} Altro</a>
     <header class="page-head"><div><h1>Notifiche</h1><p>Nuove prenotazioni, preventivi ricevuti e avvisi del gestionale</p></div>
     ${N.list && unread() ? `<button class="btn ghost" data-act="nAll">${ic('check')} Segna tutte come lette</button>` : ''}</header>`;
   if (N.err) return `<div class="page notif">${head}${empty('Notifiche non disponibili', N.err)}<button class="btn ghost" data-act="nReload">${ic('refresh')} Riprova</button></div>`;

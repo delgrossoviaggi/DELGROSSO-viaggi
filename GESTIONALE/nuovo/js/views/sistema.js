@@ -37,7 +37,7 @@ function impostazioni(ctx) {
   const me = auth.me || {};
   ensureChecked(ctx);
   return `<div class="page sistema">
-    <a class="back-menu" href="#/menu">${ic('back')} Menu</a>
+    <a class="back-menu" href="#/menu">${ic('back')} Altro</a>
     <header class="page-head"><div><h1>Impostazioni</h1><p>Accesso, collegamento ai dati, aspetto e telefono</p></div></header>
     <div class="set-grid">
       <section class="card"><h3>Chi è entrato</h3><dl class="kv"><dt>Operatore</dt><dd>${esc(titleCase(me.nome || me.username || ''))}</dd><dt>Nome di accesso</dt><dd>${esc(me.username || '')}</dd><dt>Ruolo</dt><dd>${esc(me.ruolo || 'operatore')}</dd><dt>Operatori attivi</dt><dd>${esc(auth.operators.map(o => titleCase(o.nome || o.username)).join(', '))}</dd></dl>
@@ -76,7 +76,7 @@ function centroPro(ctx) {
   }
   const fleet = S.fleet.map(f => { const xs = S.scad.filter(x => x.flotta_id === f.id).sort((a, b) => a.data.localeCompare(b.data)), n = xs[0]; return `<li><a href="#/altro?tab=bus"><span><b>${esc(fleetName(f))}</b><small>${f.posti ? f.posti + ' posti' : ''}${f.targa ? ', ' + esc(f.targa) : ''}</small></span>${n ? `<span class="chip ${scadState(n).k}">${esc(n.tipo)}: ${esc(scadState(n).t)}</span>` : '<span class="chip">nessuna scadenza</span>'}${ic('next')}</a></li>`; }).join('');
   return `<div class="page centropro">
-    <a class="back-menu" href="#/menu">${ic('back')} Menu</a>
+    <a class="back-menu" href="#/menu">${ic('back')} Altro</a>
     <header class="page-head"><div><h1>Centro Pro</h1><p>L’attività in una pagina: partenze, incassi, redditività, clienti e bus</p></div></header>
     <section class="ct-stats">${kpi('Partenze in programma', String(fut.length))}${kpi('Posti venduti', st.pax + '/' + st.cap, st.cap ? Math.round(st.pax / st.cap * 100) + '% pieni' : '')}${kpi('Da incassare', eur(st.res), 'sulle partenze in programma')}${kpi('Incassato questo mese', incMese)}${kpi('Prenotazioni attive', String(S.bookings.length))}${kpi('Operatore', esc(myName() || '—'))}</section>
     <div class="pro-grid">

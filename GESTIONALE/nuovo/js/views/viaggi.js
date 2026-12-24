@@ -63,7 +63,7 @@ export function render(params, ctx) {
     body += rideRow(g);
   }
   return `<div class="page viaggi">
-    <header class="page-head"><div><h1>Viaggi</h1><p>${plural(tripGroups(S.trips.filter(t => t.data_partenza >= t0)).length, 'partenza in programma', 'partenze in programma')}</p></div><button class="btn primary" data-act="nuovoViaggio">${ic('plus')} Nuovo viaggio</button></header>
+    <header class="page-head"><div><h1>Gite</h1><p>${plural(tripGroups(S.trips.filter(t => t.data_partenza >= t0)).length, 'partenza in programma', 'partenze in programma')}</p></div><button class="btn primary" data-act="nuovoViaggio">${ic('plus')} Nuova gita</button></header>
     <div class="toolbar">
       <div class="seg" role="group" aria-label="Quali viaggi"><button class="${V.when === 'next' ? 'on' : ''}" aria-pressed="${V.when === 'next'}" data-act="when" data-v="next">In partenza</button><button class="${V.when === 'past' ? 'on' : ''}" aria-pressed="${V.when === 'past'}" data-act="when" data-v="past">Ultimi 10 giorni</button><button class="${V.when === 'classifica' ? 'on' : ''}" aria-pressed="${V.when === 'classifica'}" data-act="when" data-v="classifica">Classifica</button><button class="${V.when === 'nascosti' ? 'on' : ''}" aria-pressed="${V.when === 'nascosti'}" data-act="when" data-v="nascosti">Non sul sito</button><button class="${V.when === 'annullati' ? 'on' : ''}" aria-pressed="${V.when === 'annullati'}" data-act="when" data-v="annullati">Annullati</button><button class="${V.when === 'archiviate' ? 'on' : ''}" aria-pressed="${V.when === 'archiviate'}" data-act="when" data-v="archiviate">Archiviate</button></div>
       ${V.when === 'classifica' ? '' : `<label class="search">${ic('search')}<input type="search" data-input="q" value="${esc(V.q)}" placeholder="Cerca destinazione o data" aria-label="Cerca viaggio"></label>`}
@@ -72,7 +72,7 @@ export function render(params, ctx) {
     ${V.when === 'classifica' ? `<div class="classifica">${classificaTab(ctx)}</div>` : V.when === 'annullati' ? annullatiTab(ctx) : V.when === 'archiviate' ? archiviateTab(ctx) : `<div class="rides">${body || empty(q ? 'Nessun viaggio trovato.' : V.when === 'nascosti' ? 'Tutte le gite in programma sono sul sito.' : V.when === 'next' ? 'Nessuna partenza in programma.' : 'Nessun viaggio negli ultimi 10 giorni.', V.when === 'past' ? 'I viaggi passano in archivio quando le quote sono tutte passate a Raffaele.' : '')}</div>`}
   </div>`;
 }
-export const title = 'Viaggi';
+export const title = 'Gite';
 export const actions = {
   ...tripActions(() => null),
   nuovoViaggio() { tripForm(''); },

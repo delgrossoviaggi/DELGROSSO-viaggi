@@ -14,7 +14,7 @@ const SETS = {
 const busy = new Set();
 export function render() {
   return `<div class="page backup">
-    <a class="back-menu" href="#/menu">${ic('back')} Menu</a>
+    <a class="back-menu" href="#/menu">${ic('back')} Altro</a>
     <header class="page-head"><div><h1>Backup e esportazione</h1><p>File per Excel e copia di sicurezza dei dati</p></div></header>
     <section class="card"><h3>File CSV per Excel o il commercialista</h3><p class="muted">Ogni file contiene tutto l’archivio, separato da punto e virgola come vuole Excel in italiano.</p>
       <div class="bk-grid">${Object.entries(SETS).map(([k, [l]]) => `<button class="btn ghost" data-act="bCsv" data-k="${k}" ${busy.has(k) ? 'disabled' : ''}>${ic('down')} ${esc(l)} CSV</button>`).join('')}</div>

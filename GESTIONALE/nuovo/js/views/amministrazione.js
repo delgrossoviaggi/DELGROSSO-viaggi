@@ -28,7 +28,7 @@ export function render(params, ctx) {
   if (!D.ops) { load(ctx); }
   const ops = D.ops || auth.all || [];
   return `<div class="page amministrazione">
-    <a class="back-menu" href="#/menu">${ic('back')} Menu</a>
+    <a class="back-menu" href="#/menu">${ic('back')} Altro</a>
     <header class="page-head"><div><h1>Amministrazione</h1><p>Chi entra nel gestionale e cosa può fare</p></div></header>
     <section class="card"><h3>Operatori</h3>${ops.length ? `<ul class="ad-ops">${ops.map(o => `<li class="${o.attivo === false ? 'off' : ''}"><span class="avatar">${esc(String(o.nome || o.username || '?').slice(0, 1).toUpperCase())}</span><span><b>${esc(titleCase(o.nome || o.username))}${auth.me && auth.me.user_id === o.user_id ? ' <small class="muted">(sei tu)</small>' : ''}</b><small>${esc(o.username || '')}${o.username ? ', ' : ''}${esc(RUOLI[o.ruolo] || o.ruolo || '')}${o.attivo === false ? ', non attivo' : ''}</small><small class="muted">${o.ultimo_accesso_at ? 'ultimo accesso ' + esc(whenIt(o.ultimo_accesso_at)) : ''}</small></span></li>`).join('')}</ul>` : empty('Nessun operatore')}
       <p class="muted small">Password e ruoli restano quelli di adesso: da qui non si cambiano.</p></section>

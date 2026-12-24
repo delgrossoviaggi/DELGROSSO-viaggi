@@ -89,7 +89,7 @@ export function render(params, ctx) {
   load(ctx);
   const fleet = S.fleet.filter(f => num(f.posti) > 0);
   if (!E.bus && fleet.length) E.bus = fleet[0].id;
-  const b = busOf(E.bus), head = `<a class="back-menu" href="#/menu">${ic('back')} Menu</a>
+  const b = busOf(E.bus), head = `<a class="back-menu" href="#/menu">${ic('back')} Altro</a>
     <header class="page-head"><div><h1>Crea / Modifica piantine</h1><p>Disegna la disposizione dei posti, salvala e pubblicala per il bus o per un viaggio</p></div></header>`;
   if (E.err) return `<div class="page piantine">${head}${empty('Piantine non disponibili', E.err)}<button class="btn ghost" data-act="pReload">${ic('refresh')} Riprova</button></div>`;
   if (!E.lib) return `<div class="page piantine">${head}<div class="boot inline"><p>Carico le piantine</p></div></div>`;

@@ -445,3 +445,10 @@ body[data-page="home"] .nav a{color:#fff}
 .pay-timer{margin:0;font-size:1rem;color:#FFE2B5}
 .pay-timer b{font-variant-numeric:tabular-nums;color:var(--sodio)}
 .btn[hidden],.pay-online[hidden]{display:none!important}
+/* PAGA CON IL LINK (paga.html) */
+.pay-wrap{max-width:560px}
+.pay-sum{margin:0 0 14px}
+.pay-sum .pay-trip{font-weight:700;font-size:1.1rem;margin:0 0 4px}
+.pay-sum .pay-due{margin:0 0 2px;font-size:1.05rem}.pay-sum .pay-due b{font-size:1.4rem}
+.pay-sum .pay-done{margin:0;font-weight:600}
+#pay>.muted{margin-top:14px}

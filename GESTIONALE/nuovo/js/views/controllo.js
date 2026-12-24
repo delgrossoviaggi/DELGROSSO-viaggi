@@ -27,7 +27,7 @@ export function render() {
   ];
   const tot = rs.reduce((a, r) => ({ pax: a.pax + r.st.pax, cap: a.cap + r.st.cap, tot: a.tot + r.st.tot, paid: a.paid + r.st.paid, res: a.res + r.st.res }), { pax: 0, cap: 0, tot: 0, paid: 0, res: 0 });
   return `<div class="page controllo">
-    <a class="back-menu" href="#/menu">${ic('back')} Menu</a>
+    <a class="back-menu" href="#/menu">${ic('back')} Altro</a>
     <header class="page-head"><div><h1>Controllo</h1><p>Riepilogo delle gite e controlli sui dati</p></div><button class="btn ghost" data-act="cCsv">${ic('down')} CSV</button></header>
     <section class="card"><h3>Controlli sulle partenze in programma</h3><ul class="chk-list">${checks.map(([t, xs, f]) => `<li class="${xs.length ? 'bad' : 'ok'}"><details><summary><span class="chip ${xs.length ? 'none' : 'ok'}">${xs.length || ic('check')}</span><b>${esc(t)}</b></summary>${xs.length ? `<ul>${xs.slice(0, 40).map(x => `<li>${esc(f(x))}</li>`).join('')}</ul>` : '<p class="muted small">Tutto a posto.</p>'}</details></li>`).join('')}</ul></section>
     <section class="card"><header class="row-head"><h3>Riepilogo viaggi</h3><div class="seg small" role="group" aria-label="Quali"><button class="${V.when === 'next' ? 'on' : ''}" aria-pressed="${V.when === 'next'}" data-act="cW" data-v="next">In programma</button><button class="${V.when === 'past' ? 'on' : ''}" aria-pressed="${V.when === 'past'}" data-act="cW" data-v="past">Ultimi fatti</button></div></header>

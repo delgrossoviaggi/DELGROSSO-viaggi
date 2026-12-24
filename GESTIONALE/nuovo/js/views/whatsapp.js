@@ -72,7 +72,7 @@ export function render(params, ctx) {
   const nInv = r.items.filter(invited).length;
   const busStat = t => { const its = r.items.filter(x => x.trips.includes(t)); return its.filter(invited).length + '/' + its.length; };
   return `<div class="page wa-page">
-    <a class="back-menu" href="#/menu">${ic('back')} Menu</a>
+    <a class="back-menu" href="#/menu">${ic('back')} Altro</a>
     <header class="page-head"><div><h1>WhatsApp</h1><p>Numero ufficiale +39 320 881 5899: richieste, conferme, acconti, saldi e gruppi</p></div>
       <a class="btn primary wa-open" href="https://wa.me/${OFFICIAL}" target="_blank" rel="noopener">${ic('chat')} Apri WhatsApp ufficiale</a></header>
     <p class="note">Nessun messaggio parte da solo: il gestionale apre WhatsApp con il testo pronto e tu premi invia. Una richiesta arrivata su WhatsApp non blocca posti finché non la registri come prenotazione.</p>

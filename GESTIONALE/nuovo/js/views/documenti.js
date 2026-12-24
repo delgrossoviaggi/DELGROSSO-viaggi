@@ -25,7 +25,7 @@ export function render(params, ctx) {
   const q = fold(V.q.trim()), list = (V.list || []).filter(d => !q || fold([d.titolo, d.categoria, d.descrizione, d.note].join(' ')).includes(q));
   const tName = id => { const t = S.trips.find(x => x.id === id); return t ? tripName(t) + ' ' + dateShort(t.data_partenza) : ''; };
   return `<div class="page documenti">
-    <a class="back-menu" href="#/menu">${ic('back')} Menu</a>
+    <a class="back-menu" href="#/menu">${ic('back')} Altro</a>
     <header class="page-head"><div><h1>Documenti</h1><p>Ricevute, conferme, preventivi, liste e archivio dei documenti</p></div><button class="btn primary" data-act="dNew">${ic('plus')} Carica un documento</button></header>
     <div class="doc-links">${LINKS.map(([i, t, d, h, b]) => `<a class="doc-link" href="${h}"><span class="mi-ic">${ic(i)}</span><span><b>${esc(t)}</b><small>${esc(d)}</small></span>${ic('next', 'mi-go')}</a>`).join('')}</div>
     <section class="card"><h3>Archivio documenti</h3>

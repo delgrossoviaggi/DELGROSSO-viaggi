@@ -31,7 +31,7 @@ export function render() {
   const todo = groups.flatMap(({ g, s }) => [...s.noSeat.map(b => ({ b, g, why: 'posti da assegnare' })), ...s.noTel.map(b => ({ b, g, why: 'manca il telefono' })), ...s.real.filter(b => !String(b.fermata_partenza || '').trim()).map(b => ({ b, g, why: 'manca la fermata' }))]);
   const word = { red: 'Da sistemare subito', amber: 'Da sistemare', green: 'Tutto a posto' };
   return `<div class="page partenze">
-    <a class="back-menu" href="#/menu">${ic('back')} Menu</a>
+    <a class="back-menu" href="#/menu">${ic('back')} Altro</a>
     <header class="page-head"><div><h1>Centro partenze</h1><p>Partire senza sorprese: le partenze dei prossimi ${V.giorni} giorni</p></div>
       <div class="head-acts"><div class="seg small" role="group" aria-label="Quanti giorni">${[3, 7, 14].map(n => `<button class="${V.giorni === n ? 'on' : ''}" aria-pressed="${V.giorni === n}" data-act="cpGiorni" data-v="${n}">${n} giorni</button>`).join('')}</div>
       <button class="btn ghost" data-act="cpPrint">${ic('doc')} Stampa il briefing</button></div></header>

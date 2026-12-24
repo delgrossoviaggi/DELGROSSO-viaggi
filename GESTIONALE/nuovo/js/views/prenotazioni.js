@@ -43,7 +43,7 @@ export function render(params) {
   const { all, list } = rows(), shown = list.slice(0, PAGE + V.more);
   const pax = all.reduce((a, x) => a + num(x.b.posti), 0), sc = V.f === 'scaduti' ? list.reduce((a, x) => a + num(x.b.posti), 0) : 0;
   return `<div class="page prenotazioni">
-    <a class="back-menu" href="#/menu">${ic('back')} Menu</a>
+    <a class="back-menu" href="#/viaggi">${ic('back')} Gite</a>
     <header class="page-head"><div><h1>Prenotazioni</h1><p>${plural(all.length, 'prenotazione', 'prenotazioni')} delle partenze in programma, ${plural(pax, 'posto', 'posti')}</p></div>
       <button class="btn primary" data-act="pNew">${ic('plus')} Nuova prenotazione</button></header>
     <div class="toolbar"><label class="search">${ic('search')}<input type="search" data-input="pq" value="${esc(V.q)}" placeholder="Nome, telefono o viaggio" aria-label="Cerca una prenotazione"></label></div>

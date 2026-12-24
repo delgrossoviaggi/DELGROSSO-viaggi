@@ -25,7 +25,7 @@ export function render(params, ctx) {
   for (const x of rows) { if (!byTrip.has(x.trip_id)) byTrip.set(x.trip_id, { t: { trip_id: x.trip_id, trip_title: x.trip_title, data_partenza: x.data_partenza }, rows: [] }); byTrip.get(x.trip_id).rows.push(x); }
   const groups = [...byTrip.values()].filter(g => g.rows.length).sort((a, b) => String(b.t.data_partenza).localeCompare(String(a.t.data_partenza)));
   return `<div class="page radar">
-    <a class="back-menu" href="#/menu">${ic('back')} Menu</a>
+    <a class="back-menu" href="#/clienti">${ic('back')} Clienti</a>
     <header class="page-head"><div><h1>Radar prenotati</h1><p>Cerca in tutte le prenotazioni, anche delle gite passate</p></div>
       ${rows.length ? `<div class="head-acts"><button class="btn ghost" data-act="rdPrint">${ic('doc')} Stampa</button><button class="btn ghost" data-act="rdCsv">${ic('down')} CSV</button></div>` : ''}</header>
     <div class="toolbar"><label class="search">${ic('search')}<input type="search" data-input="rq" value="${esc(V.q)}" placeholder="Nome, telefono, codice, fermata, gita o data (es. 20/12/2026)" aria-label="Cerca nelle prenotazioni" autofocus></label>

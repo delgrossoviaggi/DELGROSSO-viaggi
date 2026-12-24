@@ -2,11 +2,11 @@
    Le regole sono le stesse del gestionale attuale: qui sono solo scritte in un posto solo. */
 import { get, getAll, rpc, auth } from './api.js';
 import { putCopy, getCopy } from './copia.js';
-import { num, r2, today, addDays, titleCase, daysBetween, dayOf } from './util.js';
+import { num, r2, today, addDays, titleCase, daysBetween, dayOf, eur } from './util.js';
 
 export const S = {
   trips: [], bookings: [], seats: [], stops: [], tripLayouts: [], busLayouts: [], extLayouts: [],
-  fleet: [], closures: [], cash: null, sent: [], wait: [], back: [], backReady: false, paysToday: [], closesToday: [], scad: [],
+  fleet: [], closures: [], cash: null, sent: [], wait: [], back: [], backReady: false, paysToday: [], closesToday: [], scad: [], pp: [],
   loadedAt: 0, loading: false, error: '', partial: [], offline: false, savedAt: 0
 };
 /* copia sul dispositivo dell'ultimo caricamento riuscito: se manca la linea si apre quella, in sola lettura */
@@ -31,7 +31,7 @@ export async function openArchived(id) {
 }
 
 const TRIP_COLS = 'id,id_viaggio,titolo,destinazione,luogo_partenza,descrizione,minimo_partecipanti,data_partenza,ora_partenza,prezzo,stato,pubblicato,posti_totali,autobus_id,bis_parent_id,bis_numero,archiviato_at,locandina,sold_out_manual';
-const BOOK_COLS = 'id,viaggio_id,cliente,cliente_nome,telefono,email,posti,totale,pagato,acconto,stato,posti_selezionati,fermata_partenza,giorni_acconto,created_at,note,checkin_effettuato,checked_in_at,checkin_stato,checkin_operatore,riserva_aziendale,cliente_id';
+const BOOK_COLS = 'id,viaggio_id,cliente,cliente_nome,telefono,email,posti,totale,pagato,acconto,stato,posti_selezionati,fermata_partenza,giorni_acconto,created_at,note,checkin_effettuato,checked_in_at,checkin_stato,checkin_operatore,riserva_aziendale,cliente_id,request_id';
 
 export async function loadAll() {
   S.loading = true; S.error = ''; S.partial = [];
@@ -45,7 +45,7 @@ export async function loadAll() {
     const list = [...(trips || []).filter(t => !/annullat/i.test(String(t.stato || ''))), ...(extra || [])]
       .sort((a, b) => String(a.data_partenza).localeCompare(String(b.data_partenza)) || num(a.bis_numero) - num(b.bis_numero) || String(a.titolo).localeCompare(String(b.titolo)));
     const ids = list.map(t => t.id), inList = 'in.(' + ids.join(',') + ')', none = Promise.resolve([]);
-    const [bookings, seats, stops, tl, bl, ext, fleet, closures, cash, sent, wait, back, pays, closes, docs, mans] = await Promise.all([
+    const [bookings, seats, stops, tl, bl, ext, fleet, closures, cash, sent, wait, back, pays, closes, docs, mans, pp] = await Promise.all([
       ids.length ? getAll('prenotazioni', { select: BOOK_COLS, viaggio_id: inList }) : none,
       ids.length ? getAll('prenotazione_posti', { select: 'viaggio_id,prenotazione_id,posto', viaggio_id: inList }) : none,
       ids.length ? get('viaggi_fermate', { select: 'viaggio_id,nome,orario,punto_incontro,ordine,attiva,sul_sito,prezzo', viaggio_id: inList })
@@ -63,11 +63,13 @@ export async function loadAll() {
       opt('incassi di oggi', get('pagamenti', { select: 'id,prenotazione_id,viaggio_id,cliente,importo,tipo,stato,metodo,metodo_pagamento,receipt_number,receipt_professional_path,created_at,data_pagamento,incassato_da,incassato_da_user_id', created_at: 'gte.' + addDays(today(), -1) + 'T00:00:00Z', order: 'created_at.desc', limit: '500' }), null),
       opt('chiusure di cassa', get('cassa_chiusure', { select: 'data_chiusura,operatore_user_id,operatore,saldo_teorico,contanti_contati,differenza,note,created_at', data_chiusura: 'eq.' + today() }), S.closesToday),
       opt('scadenze', get('documenti_gestionali', { select: 'id,categoria,titolo,flotta_id,scadenza,note,storage_path', flotta_id: 'not.is.null', scadenza: 'not.is.null', order: 'scadenza.asc', limit: '1000' }), null),
-      opt('scadenze', get('manutenzioni_flotta', { select: 'id,tipo,descrizione,flotta_id,prossima_data', prossima_data: 'not.is.null', order: 'prossima_data.asc', limit: '1000' }), null)
+      opt('scadenze', get('manutenzioni_flotta', { select: 'id,tipo,descrizione,flotta_id,prossima_data', prossima_data: 'not.is.null', order: 'prossima_data.asc', limit: '1000' }), null),
+      /* pagamenti online (PayPal) degli ultimi due mesi: stato di ogni prenotazione pagata dal sito o con il link */
+      opt('pagamenti online', get('paypal_ordini', { select: 'order_id,prenotazione_id,viaggio_id,stato,importo,fonte,errore,created_at,pagato_at,ambiente', created_at: 'gte.' + addDays(today(), -60) + 'T00:00:00Z', order: 'created_at.desc', limit: '3000' }), S.pp)
     ]);
     Object.assign(S, {
       trips: list, bookings: bookings || [], seats: seats || [], stops: stops || [], tripLayouts: tl || [], busLayouts: bl || [],
-      extLayouts: ext || [], fleet: (fleet || []).filter(f => f.attivo !== false), closures: closures || [], cash, sent: sent || [],
+      extLayouts: ext || [], fleet: (fleet || []).filter(f => f.attivo !== false), closures: closures || [], cash, sent: sent || [], pp: pp || [],
       wait: wait || [], back: back || [], backReady: back !== null,
       paysToday: pays === null ? S.paysToday.filter(p => dayOf(p.created_at) === today()) : pays.filter(p => dayOf(p.created_at) === today() && !/annullat|bozza/i.test(String(p.stato || ''))), closesToday: closes || [],
       scad: docs === null || mans === null ? S.scad : [...(docs || []).map(d => ({ id: d.id, kind: 'doc', tipo: d.categoria || 'Scadenza', flotta_id: d.flotta_id, data: d.scadenza, note: d.note || '', foto: d.storage_path || '' })), ...(mans || []).map(m => ({ id: m.id, kind: 'man', tipo: m.tipo || 'Manutenzione', flotta_id: m.flotta_id, data: m.prossima_data, note: m.descrizione || '' }))].sort((a, b) => String(a.data).localeCompare(String(b.data))),
@@ -299,3 +301,25 @@ export const RAFFAELE = { nome: 'Raffaele', tel: '320 573 0466' }, NICOLA = { no
 export function stopContacts(f) { const s = String(f || '').toLowerCase(), n = /nicandro/.test(s), r = /severo|foggia|apricena|lesina/.test(s); return n && !r ? [NICOLA] : r && !n ? [RAFFAELE] : [RAFFAELE, NICOLA]; }
 export const contactLine = f => stopContacts(f).map(c => c.nome + ' ' + c.tel).join(' o ');
 export const myName = () => (auth.me && (auth.me.nome || auth.me.username)) || '';
+
+/* PAGAMENTO ONLINE di una prenotazione, in parole semplici (dalla tabella paypal_ordini e dallo stato della prenotazione):
+   pagato online, da controllare (incassato su PayPal ma non registrato), in verifica, il cliente sta pagando, aspetta il pagamento. */
+export const ONLINE_VIA = { card: 'carta', applepay: 'Apple Pay', googlepay: 'Google Pay', paypal: 'conto PayPal' };
+export const ppOrdersOf = b => S.pp.filter(o => o.prenotazione_id === b.id && o.ambiente !== 'sandbox');
+export function onlineOf(b, minuti = 20) {
+  const os = ppOrdersOf(b), paid = os.filter(o => o.stato === 'PAGATO');
+  const bad = os.find(o => o.stato === 'ERRORE');
+  if (bad) return { k: 'bad', t: 'pagamento online da controllare', s: 'Incassato su PayPal ma non registrato: controlla in Soldi, Conti.' };
+  const wait = os.find(o => o.stato === 'IN_ATTESA');
+  if (wait) return { k: 'part', t: 'PayPal sta verificando il pagamento', s: 'Si registra da solo quando PayPal lo approva.' };
+  if (paid.length && residuo(b) <= 0) { const o = paid[0]; return { k: 'ok', t: 'pagato online', s: eur(paid.reduce((a, x) => a + num(x.importo), 0)) + ' con ' + (ONLINE_VIA[o.fonte] || 'PayPal') + '.', paid: true }; }
+  const live = os.find(o => (o.stato === 'CREATO' || o.stato === 'IN_CATTURA') && Date.now() - Date.parse(o.created_at) < 30 * 60000);
+  if (live && residuo(b) > 0) return { k: 'part', t: 'sta pagando online', s: 'Ha aperto il pagamento da poco.' };
+  if (/in attesa di pagamento online/i.test(String(b.stato || ''))) { const end = new Date(Date.parse(b.created_at) + minuti * 60000);
+    return { k: 'part', t: 'aspetta il pagamento online', s: end > new Date() ? 'Se non paga entro le ' + end.toLocaleTimeString('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit' }) + ' si annulla da sola.' : 'Tempo scaduto: si annulla da sola tra pochi minuti.', end }; }
+  if (paid.length) { const o = paid[0]; return { k: 'part', t: 'pagato in parte online', s: eur(paid.reduce((a, x) => a + num(x.importo), 0)) + ' con ' + (ONLINE_VIA[o.fonte] || 'PayPal') + '.', paid: true }; }
+  return null;
+}
+/* incassato online su un gruppo di bus, e i pagamenti online da controllare */
+export const onlinePaid = buses => { const ids = new Set(buses.map(t => t.id)); return S.pp.filter(o => ids.has(o.viaggio_id) && o.stato === 'PAGATO' && o.ambiente !== 'sandbox').reduce((a, o) => a + num(o.importo), 0); };
+export const ppProblems = () => S.pp.filter(o => o.ambiente !== 'sandbox' && (o.stato === 'ERRORE' || (o.stato === 'IN_CATTURA' && Date.now() - Date.parse(o.created_at) > 10 * 60000)));

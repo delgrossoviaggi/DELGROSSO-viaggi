@@ -41,7 +41,7 @@ function row(p) {
 }
 
 export function render(params, ctx) {
-  const head = `<a class="back-menu" href="#/menu">${ic('back')} Menu</a><header class="page-head"><div><h1>Pagamenti</h1><p>Acconti, saldi e rimborsi, con la ricevuta di ognuno</p></div>
+  const head = `<a class="back-menu" href="#/soldi?tab=conti">${ic('back')} Soldi</a><header class="page-head"><div><h1>Pagamenti</h1><p>Acconti, saldi e rimborsi, con la ricevuta di ognuno</p></div>
     <a class="btn primary" href="#/prenotazioni?f=dapagare">${ic('plus')} Registra acconto / saldo</a></header>`;
   if (ACC.error) return `<div class="page pagamenti">${head}${empty('Pagamenti non disponibili', ACC.error)}<button class="btn ghost" data-act="accReload">${ic('refresh')} Riprova</button></div>`;
   if (!ACC.data) { fresh = Date.now(); loadAcc(ctx); return `<div class="page pagamenti">${head}<div class="boot inline"><p>Carico i pagamenti</p></div></div>`; }

@@ -54,7 +54,7 @@ export function render() {
   const months = [];
   for (const s of show) { const k = s.days[0].slice(0, 7); let m = months.find(x => x.k === k); if (!m) months.push(m = { k, items: [] }); m.items.push(s); }
   return `<div class="page weekend">
-    <a class="back-menu" href="#/menu">${ic('back')} Menu</a>
+    <a class="back-menu" href="#/menu">${ic('back')} Altro</a>
     <header class="page-head"><div><h1>Weekend scoperti</h1><p>Nei prossimi ${V.mesi} mesi: ${plural(we.length, 'fine settimana', 'fine settimana')}, ${we.filter(s => !s.trips.length).length} ancora senza gita, più i festivi e i ponti.</p></div></header>
     <div class="toolbar wk-tools">
       <div class="seg small" role="group" aria-label="Quali"><button class="${V.solo ? 'on' : ''}" aria-pressed="${V.solo}" data-act="wkSolo" data-v="1">Senza gita <small>${empty.length}</small></button><button class="${!V.solo ? 'on' : ''}" aria-pressed="${!V.solo}" data-act="wkSolo" data-v="0">Tutti</button></div>

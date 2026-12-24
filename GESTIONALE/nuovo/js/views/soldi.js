@@ -1,4 +1,8 @@
-/* SOLDI: la cassa di oggi, chi ha incassato cosa, la chiusura della sera.
+/* SOLDI, in tre schede:
+   Cassa (i contanti che hai in mano, tua o di Raffaele, con spese, entrate, consegne e chiusura della sera),
+   Da passare (le quote delle gite tra Nicola e Raffaele e i compensi di Nicola),
+   Conti (pagamenti online, contabilità per anno, Excel per il commercialista, movimenti di ognuno, fornitori).
+   I vecchi indirizzi (?tab=oggi, anno, quote, compensi) portano alla scheda giusta.
    I conti sono quelli del gestionale attuale (dg_cash_preview_v2 e dg_close_cash_day_v2):
    contanti dall'ultima chiusura, più incassi in contanti, meno spese, rimborsi e consegne. */
 import { S, tripById, tripName, isCash, isRefund, signed } from '../data.js';
@@ -8,10 +12,12 @@ import { ic, empty, sheet, closeSheet, toast } from '../ui.js';
 import { openReceipt } from '../pdf.js';
 import { ACC, loadAcc, isAdmin, transferSheet, transferOk, spesaGenSheet, sgPick, spesaGenOk, entrataSheet, enPick, entrataOk, quoteTab, compTab, compNewSheet, compOk, compLinkSheet, compLinkOk, compPaySheet, compPayOk, annoTab, Y, pickYear, other, excelAnno } from '../conti.js';
 import { sharedActions } from '../prenota.js';
-import { PP, loadPP, ppCard, ppSync, ppConnect, ppSave, ppObbl } from '../paypal.js';
+import { PP, loadPP, ppCard, ppSync, ppConnect, ppSave, ppObbl, ppWallet } from '../paypal.js';
 
-const V = { counted: '', note: '', busy: false, tab: 'oggi', who: null, oc: null, ocLoading: false, ocErr: '' };
-const TABS = [['oggi', 'Oggi'], ['anno', 'Contabilità'], ['quote', 'Quote'], ['compensi', 'Compensi']];
+const V = { counted: '', note: '', busy: false, tab: 'cassa', who: null, oc: null, ocLoading: false, ocErr: '', sum: null, sumAt: 0 };
+const TABS = [['cassa', 'Cassa'], ['passare', 'Da passare'], ['conti', 'Conti']];
+const TAB_OF = { oggi: 'cassa', quote: 'passare', compensi: 'passare', anno: 'conti' };
+const tabOf = k => TAB_OF[k] || (TABS.some(t => t[0] === k) ? k : 'cassa');
 const opOf = id => auth.operators.find(o => o.user_id === id);
 const opName = (id, fallback) => { const o = opOf(id); return o ? titleCase(o.nome || o.username) : /paypal/i.test(fallback || '') ? 'PayPal (online)' : titleCase(fallback || 'Senza operatore'); };
 /* la cassa che si sta guardando: la mia (S.cash) oppure, per l'amministratore, quella dell'altro operatore (V.oc) */
@@ -25,10 +31,17 @@ async function loadOther(ctx) {
   catch (e) { V.oc = null; V.ocErr = /dg_cash_preview_for|function|schema cache/i.test(e.message) ? 'La cassa di ' + titleCase(o.nome || o.username) + ' sarà disponibile dopo l’aggiornamento del database.' : e.message; }
   V.ocLoading = false; if (ctx) ctx.render();
 }
+async function loadSum(ctx) {
+  const o = isAdmin() ? other() : null; if (!o || Date.now() - V.sumAt < 60000) return;
+  V.sumAt = Date.now();
+  try { V.sum = await rpc('dg_cash_preview_for', { p_user_id: o.user_id }); } catch { V.sum = null; }
+  if (ctx) ctx.render();
+}
 function whoSwitch() {
   const o = isAdmin() ? other() : null; if (!o) return '';
   const on = viewOp();
-  return `<div class="seg who" role="group" aria-label="Di chi è la cassa"><button class="${on ? '' : 'on'}" aria-pressed="${!on}" data-act="who" data-v="">La mia cassa</button><button class="${on ? 'on' : ''}" aria-pressed="${!!on}" data-act="who" data-v="${o.user_id}">Cassa di ${esc(titleCase(o.nome || o.username))}</button></div>`;
+  const mine = S.cash && S.cash.success ? eur(S.cash.saldo_teorico) : '', theirs = V.sum && V.sum.success ? eur(V.sum.saldo_teorico) : '';
+  return `<div class="seg who" role="group" aria-label="Di chi è la cassa"><button class="${on ? '' : 'on'}" aria-pressed="${!on}" data-act="who" data-v="">La mia cassa${mine ? `<small>${mine}</small>` : ''}</button><button class="${on ? 'on' : ''}" aria-pressed="${!!on}" data-act="who" data-v="${o.user_id}">Cassa di ${esc(titleCase(o.nome || o.username))}${theirs ? `<small>${theirs}</small>` : ''}</button></div>`;
 }
 
 function diffLine() {
@@ -94,21 +107,22 @@ function incassi() {
 }
 
 export function render(params, ctx) {
-  if (params && params.tab && TABS.some(t => t[0] === params.tab) && V.hash !== location.hash) { V.hash = location.hash; V.tab = params.tab; }
+  if (params && params.tab && V.hash !== location.hash) { V.hash = location.hash; V.tab = tabOf(params.tab); }
   const o = other();
   let body;
   const vo = viewOp();
   if (vo && !V.oc && !V.ocLoading && !V.ocErr) loadOther(ctx);
   const vn = vo ? esc(titleCase(vo.nome || vo.username)) : '';
-  if (V.tab === 'oggi' && !vo && !PP.rows) loadPP(ctx);
-  if (V.tab === 'oggi') body = `${whoSwitch()}${vo ? `<p class="for-note">${ic('swap')}<span>Stai guardando la cassa di <b>${vn}</b>: spese, entrate, consegne e chiusura le registri tu per conto suo, e resta scritto.</span></p>` : ''}<div class="soldi-grid">${cashHero()}${closing()}</div>
+  if (V.tab === 'conti' && !PP.rows) loadPP(ctx);
+  if (V.tab === 'cassa') loadSum(ctx);
+  if (V.tab === 'cassa') body = `${whoSwitch()}${vo ? `<p class="for-note">${ic('swap')}<span>Stai guardando la cassa di <b>${vn}</b>: spese, entrate, consegne e chiusura le registri tu per conto suo, e resta scritto.</span></p>` : ''}<div class="soldi-grid">${cashHero()}${closing()}</div>
     <div class="cash-acts">${vo
       ? `<button class="btn ghost" data-act="transferFrom">${ic('swap')} ${vn} consegna contanti a te</button><button class="btn ghost" data-act="spesaFor">${ic('plus')} Spesa pagata da ${vn}</button><button class="btn ghost" data-act="entrataFor">${ic('plus')} Entrata di ${vn}</button>`
       : `${o ? `<button class="btn ghost" data-act="transfer">${ic('swap')} Consegna contanti a ${esc(titleCase(o.nome || o.username))}</button>` : ''}<button class="btn ghost" data-act="spesaGen">${ic('plus')} Nuova spesa</button><button class="btn ghost" data-act="entrata">${ic('plus')} Nuova entrata</button>`}</div>
-    ${incassi()}${vo ? '' : ppCard()}`;
+    ${incassi()}`;
   else if (ACC.error) body = `${empty('Conti non disponibili', ACC.error)}<button class="btn ghost" data-act="accReload">${ic('refresh')} Riprova</button>`;
   else if (!ACC.data) { loadAcc(ctx); body = '<div class="boot inline"><p>Carico i conti</p></div>'; }
-  else body = V.tab === 'anno' ? annoTab() : V.tab === 'quote' ? quoteTab() : compTab();
+  else body = V.tab === 'conti' ? contiBody() : `<p class="tab-intro">Le quote delle gite che uno dei due deve passare all’altro, gita per gita, e i compensi di Nicola. I contanti in mano sono nella scheda «Cassa».</p>${quoteTab()}<h2 class="sec">Compensi di Nicola</h2>${compTab()}`;
   return `<div class="page soldi">
     <header class="page-head"><h1>Soldi</h1><p>${esc(cap(dateLong(today())))}</p></header>
     <nav class="tabs" role="tablist">${TABS.map(([k, l]) => `<button role="tab" aria-selected="${V.tab === k}" class="${V.tab === k ? 'on' : ''}" data-act="sTab" data-v="${k}">${l}</button>`).join('')}</nav>
@@ -116,6 +130,11 @@ export function render(params, ctx) {
   </div>`;
 }
 export const title = 'Soldi';
+/* CONTI: pagamenti online, i registri di ognuno e la contabilità dell'anno */
+function contiBody() {
+  const L = [['#/contabilita?chi=nicola', 'Contabilità Nicola', 'Movimenti, saldo, PDF e CSV'], ['#/contabilita?chi=raffaele', 'Contabilità Raffaele', 'Movimenti, saldo, PDF e CSV'], ['#/pagamenti', 'Tutti i pagamenti', 'Acconti, saldi e rimborsi con la ricevuta'], ['#/fornitori', 'Fornitori e costi', 'Costi di ogni gita, previsti e pagati']];
+  return `${ppCard()}<ul class="link-grid">${L.map(([h, l, w]) => `<li><a href="${h}"><b>${l}</b><small>${w}</small>${ic('next', 'go')}</a></li>`).join('')}</ul><h2 class="sec">Contabilità dell’anno</h2>${annoTab()}`;
+}
 
 export const inputs = {
   counted(el) { V.counted = el.value; const d = document.getElementById('diffLine'); if (d) d.innerHTML = diffLine(); },
@@ -123,19 +142,20 @@ export const inputs = {
 };
 export const actions = {
   ...sharedActions,
-  sTab(el, ctx) { V.tab = el.dataset.v; if (V.tab !== 'oggi') loadAcc(null, true).then(() => ctx.render()); ctx.go('#/soldi?tab=' + V.tab, { replace: true }); },
+  sTab(el, ctx) { V.tab = tabOf(el.dataset.v); if (V.tab !== 'cassa') loadAcc(null, true).then(() => ctx.render()); ctx.go('#/soldi?tab=' + V.tab, { replace: true }); },
   accReload(el, ctx) { loadAcc(ctx, true); },
   ppSync(el, ctx) { return ppSync(el, ctx); },
   ppConnect() { return ppConnect(); },
   ppSave(el, ctx) { return ppSave(el, ctx); },
   ppObbl(el, ctx) { return ppObbl(el, ctx); },
-  who(el, ctx) { V.who = el.dataset.v || null; V.oc = null; V.ocErr = ''; V.counted = ''; V.note = ''; ctx.render(); },
+  ppWallet(el) { return ppWallet(el); },
+  who(el, ctx) { V.who = el.dataset.v || null; V.oc = null; V.sumAt = 0; V.ocErr = ''; V.counted = ''; V.note = ''; ctx.render(); },
   transferFrom() { const vo = viewOp(); if (vo) transferSheet(vo.user_id); },
   spesaFor() { const vo = viewOp(); if (vo) spesaGenSheet(vo.user_id); },
   entrataFor() { const vo = viewOp(); if (vo) entrataSheet(vo.user_id); },
-  transfer() { transferSheet(); }, trOk(el, ctx) { V.oc = null; return transferOk(el, ctx); },
-  entrata() { entrataSheet(); }, enCat(el) { return enPick(el, 'cat'); }, enMet(el) { return enPick(el, 'met'); }, enOk(el, ctx) { V.oc = null; return entrataOk(el, ctx); },
-  spesaGen() { spesaGenSheet(); }, sgCat(el) { return sgPick(el, 'cat'); }, sgMet(el) { return sgPick(el, 'met'); }, sgOk(el, ctx) { V.oc = null; return spesaGenOk(el, ctx); },
+  transfer() { transferSheet(); }, trOk(el, ctx) { V.oc = null; V.sumAt = 0; return transferOk(el, ctx); },
+  entrata() { entrataSheet(); }, enCat(el) { return enPick(el, 'cat'); }, enMet(el) { return enPick(el, 'met'); }, enOk(el, ctx) { V.oc = null; V.sumAt = 0; return entrataOk(el, ctx); },
+  spesaGen() { spesaGenSheet(); }, sgCat(el) { return sgPick(el, 'cat'); }, sgMet(el) { return sgPick(el, 'met'); }, sgOk(el, ctx) { V.oc = null; V.sumAt = 0; return spesaGenOk(el, ctx); },
   compNew() { compNewSheet(); }, compOk(el, ctx) { return compOk(el, ctx); }, compLink(el) { return compLinkSheet(el.dataset.id); }, compLinkOk(el, ctx) { return compLinkOk(el, ctx); }, compPay(el) { return compPaySheet(el.dataset.id); }, compPayOk(el, ctx) { return compPayOk(el, ctx); },
   qAnno(el, ctx) { pickYear(el.dataset.v); ctx.render(); },
   annoY(el, ctx) { Y.year = el.dataset.v; ctx.render(); }, annoM(el, ctx) { Y.mode = el.dataset.v; ctx.render(); },
@@ -157,7 +177,7 @@ export const actions = {
       const vo = viewOp();
       if (vo) await rpc('dg_close_cash_day_for', { p_user_id: vo.user_id, p_counted: r2(num(V.counted)), p_note: V.note.trim() || null });
       else await rpc('dg_close_cash_day_v2', { p_counted: r2(num(V.counted)), p_note: V.note.trim() || null, p_date: today() });
-      V.oc = null;
+      V.oc = null; V.sumAt = 0;
       closeSheet(); toast('Cassa di oggi chiusa'); V.counted = ''; V.note = '';
       await ctx.refresh();
     } catch (e) { toast(e.message, true); el.disabled = false; el.textContent = 'Sì, chiudi la cassa'; }

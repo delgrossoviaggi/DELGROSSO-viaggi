@@ -178,6 +178,32 @@ async function webhook(p: R) {
   return { ok: true };
 }
 
+/* APPLE PAY E GOOGLE PAY SUL SITO: registra il dominio del sito per Apple Pay sul conto PayPal Business
+   (senza dominio registrato Apple Pay risponde «non disponibile») e legge come è finito l'ultimo pagamento rimasto a metà.
+   Il dominio è fisso: nessun dato arriva dal browser; se è già registrato non fa niente. Solo operatori. */
+const WALLET_DOMAINS = ["www.delgrossoviaggi.it"];
+let walletAt = 0;
+async function wallet() {
+  if (Date.now() - walletAt < 20000) return { success: false, error: "Riprova tra qualche secondo." };
+  walletAt = Date.now();
+  const g = await pp("GET", "/v1/customer/wallet-domains?provider_type=APPLE_PAY&page_size=50");
+  const list = (g.data?.wallet_domains || g.data?.domains || []).map((x: R) => T(x?.domain?.name || x?.name).toLowerCase()).filter(Boolean);
+  const out: R = { success: true, elenco: g.ok ? "ok" : `${g.status} ${issueOf(g.data) || T(g.data?.message).slice(0, 160)}`, registrati: list, nuovi: [] };
+  for (const d of WALLET_DOMAINS) {
+    if (list.includes(d)) continue;
+    const r = await pp("POST", "/v1/customer/wallet-domains", { provider_type: "APPLE_PAY", domain: { name: d } });
+    out.nuovi.push({ dominio: d, esito: r.ok ? "registrato" : `${r.status} ${issueOf(r.data) || T(r.data?.message).slice(0, 200)}`, dettaglio: r.ok ? undefined : JSON.stringify(r.data?.details || r.data).slice(0, 300) });
+  }
+  /* l'ultimo ordine rimasto «CREATO» sul sito: che metodo aveva scelto il cliente e cosa ha risposto PayPal */
+  const open = await rpc("dg_paypal_open_orders", {}).catch(() => []);
+  const last = (Array.isArray(open) ? open : []).sort((a: R, b: R) => String(b.created_at).localeCompare(String(a.created_at)))[0];
+  if (last && ORDER.test(T(last.order_id))) {
+    const o = await pp("GET", `/v2/checkout/orders/${last.order_id}`);
+    out.ultimo = { stato: T(o.data?.status) || `${o.status}`, metodo: Object.keys(o.data?.payment_source || {}).join(",") || "nessuno" };
+  }
+  return out;
+}
+
 export async function handle(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: H });
   if (req.method !== "POST") return J({ success: false, error: "Metodo non consentito" }, 405);
@@ -194,6 +220,8 @@ export async function handle(req: Request): Promise<Response> {
       if (UUID.test(b) && t) {
         const d = await rpc("dg_paypal_prepare", { p_booking: b, p_token: t });
         out.payable = !!d?.ok; out.importo = d?.ok ? Number(d.importo) : 0; if (!d?.ok) { out.motivo = d?.motivo; out.message = msg(d?.motivo); }
+        // per la pagina «paga con il link»: gita, data e posti, e il codice della prenotazione (solo con il codice segreto giusto)
+        if (d?.ok) { out.descrizione = T(d.descrizione); out.codice = T(d.codice); }
         if (d?.scade_alle) out.scadeAlle = d.scade_alle;
       }
       return J(out);
@@ -226,6 +254,11 @@ export async function handle(req: Request): Promise<Response> {
       const b = T(p.bookingId), t = T(p.token), id = T(p.orderId);
       if (!UUID.test(b) || !t || !ORDER.test(id)) return J({ success: false, error: "Dati del pagamento mancanti." }, 400);
       return J(await finalize(id, b, t, T(p.source)));
+    }
+    if (action === "wallet") {
+      // Solo operatori, dal gestionale (Soldi, Conti, «Attiva Apple Pay sul sito»).
+      if (!await operatore(req)) return J({ success: false, error: "Riservato agli operatori." }, 403);
+      return J(await wallet());
     }
     if (action === "sync") {
       if (!await operatore(req)) return J({ success: false, error: "Riservato agli operatori." }, 403);

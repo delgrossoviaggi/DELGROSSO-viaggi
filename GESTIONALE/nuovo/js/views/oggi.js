@@ -1,4 +1,5 @@
-/* OGGI: la prossima partenza come un biglietto, le corse in programma, le cose da fare. */
+/* OGGI: prima le cose da fare adesso (in ordine di urgenza, ognuna con il pulsante per farla), poi la prossima partenza,
+   le corse in programma e le ultime prenotazioni. Il numero sull'icona «Oggi» in basso conta le cose urgenti. */
 import { S, tripGroups, groupStats, tripName, isOnline, isSoldOut, hasBus, accontoScaduto, tripById, nameOf, myName, residuo, busNo, needsBus, paceWords, allDoubles, doubleOk, accontoInScadenza, isClosed, sentFor } from '../data.js';
 import { esc, eur, num, today, addDays, dateShort, plural, cap, whenIt } from '../util.js';
 import { ic, empty } from '../ui.js';
@@ -11,6 +12,7 @@ import { waitName } from '../data.js';
 import { dueSoon, scadState, fleetName } from './altro.js';
 import { messageSheet } from '../messaggio.js';
 import { get } from '../api.js';
+import { ppProblems } from '../data.js';
 import { sharedActions } from '../prenota.js';
 import { svincolaActions } from '../svincola.js';
 import { toFill, fillActions } from '../riempi.js';
@@ -25,7 +27,7 @@ function speseCheck(groups, ctx) {
   get('economia_movimenti', { select: 'viaggio_id', viaggio_id: 'in.(' + ids.join(',') + ')', tipo: 'ilike.uscit*', limit: '1000' })
     .then(r => { SP.with = new Set((r || []).map(x => x.viaggio_id)); ctx.render(); }).catch(() => { SP.with = null; });
 }
-export function render(params, ctx) {
+function build(ctx) {
   const t0 = today(), hour = Number(new Date().toLocaleTimeString('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit' }));
   const hello = hour < 13 ? 'Buongiorno' : hour < 18 ? 'Buon pomeriggio' : 'Buonasera';
   const future = S.trips.filter(t => t.data_partenza >= t0);
@@ -63,7 +65,7 @@ export function render(params, ctx) {
     <ul>${week.map(({ g, st }) => { const n = g.buses.flatMap(t => S.bookings.filter(b => b.viaggio_id === t.id && residuo(b) > 0 && !b.riserva_aziendale && !/annull/i.test(b.stato || ''))).length; return item(`#/viaggio/${g.main.id}?tab=passeggeri&f=dapagare`, tripName(g.main) + ' ' + dateShort(g.main.data_partenza), [eur(st.res), plural(n, 'cliente', 'clienti')]); }).join('')}</ul></section>`);
   const waitHot = groups.map(g => ({ g, w: waitFor(g.buses), free: groupStats(g.buses).free })).filter(x => x.w.length && x.free > 0);
   const closeDue = hour >= 19 && S.cash && S.cash.success && !S.cash.today_closed && num(S.cash.saldo_teorico) > 0;
-  if (closeDue) todo.unshift(`<section class="todo">
+  if (closeDue) todo.unshift(`<section class="todo now">
     <header><span class="badge">${ic('money')}</span><div><h3>Chiudi la cassa di stasera</h3><p>Dovresti avere ${eur(S.cash.saldo_teorico)} in contanti: contali e scrivi la cifra.</p></div></header>
     <ul>${item('#/soldi', 'Chiusura della sera', ['Contanti, incassi di oggi e ricevute'])}</ul></section>`);
   if (waitHot.length) todo.push(`<section class="todo warn">
@@ -72,14 +74,14 @@ export function render(params, ctx) {
   /* domani si parte: promemoria ancora da mandare */
   const tomorrow = addDays(t0, 1);
   const prom = groups.filter(g => g.main.data_partenza === tomorrow).map(g => { const bs = g.buses.flatMap(t => S.bookings.filter(b => b.viaggio_id === t.id && !b.riserva_aziendale && !/annull/i.test(b.stato || ''))); return { g, tot: bs.length, todo: bs.filter(b => !S.sent.some(x => x.tipo === 'promemoria' && x.prenotazione_id === b.id)).length }; }).filter(x => x.todo > 0);
-  if (prom.length) todo.unshift(`<section class="todo">
+  if (prom.length) todo.unshift(`<section class="todo now">
     <header><span class="badge">${ic('chat')}</span><div><h3>Domani si parte: manda i promemoria</h3><p>Fermata, orario e posti a ogni passeggero, già scritti.</p></div></header>
-    <ul>${prom.map(({ g, tot, todo: n }) => item(`#/viaggio/${g.main.id}?tab=messaggi`, tripName(g.main), [n + ' su ' + tot + ' ancora da mandare'])).join('')}</ul></section>`);
+    <ul>${prom.map(({ g, tot, todo: n }) => item(`#/viaggio/${g.main.id}?tab=partenza`, tripName(g.main), [n + ' su ' + tot + ' ancora da mandare'])).join('')}</ul></section>`);
   /* gite che vanno forte: conviene aprire un altro bus prima che si riempia */
   const hot = groups.map(g => ({ g, n: needsBus(g.buses) })).filter(x => x.n);
   if (hot.length) todo.unshift(`<section class="todo hot">
     <header><span class="badge">${ic('bus')}</span><div><h3>Apri un altro bus</h3><p>Queste gite vanno forte: apri il bus in più prima di dire di no a qualcuno.</p></div></header>
-    <ul>${hot.map(({ g, n }) => item(`#/viaggio/${g.main.id}?tab=info`, tripName(g.main) + ' ' + dateShort(g.main.data_partenza) + ': apri il bus ' + n.next, [paceWords(n)])).join('')}</ul></section>`);
+    <ul>${hot.map(({ g, n }) => item(`#/viaggio/${g.main.id}?tab=gita`, tripName(g.main) + ' ' + dateShort(g.main.data_partenza) + ': apri il bus ' + n.next, [paceWords(n)])).join('')}</ul></section>`);
   /* gite con pochi iscritti rispetto al minimo */
   const low = groups.filter(g => g.main.data_partenza > t0 && g.main.data_partenza <= addDays(t0, 21) && num(g.main.minimo_partecipanti) > 0).map(g => ({ g, pax: groupStats(g.buses).pax, min: num(g.main.minimo_partecipanti) })).filter(x => x.pax < x.min);
   if (low.length) todo.push(`<section class="todo warn">
@@ -104,14 +106,31 @@ export function render(params, ctx) {
     <header><span class="badge">${ic('people')}</span><div><h3>${dup.length === 1 ? 'Una prenotazione doppia?' : dup.length + ' prenotazioni doppie?'}</h3><p>Stesso numero di telefono, stessa gita: se è un doppione annullane una, se ha solo aggiunto persone tocca «Va bene».</p></div></header>
     <ul>${dup.slice(0, 6).map(d => `<li class="with-ok"><a href="#/viaggio/${d.g.main.id}?tab=passeggeri&f=doppie"><b>${esc(tripName(d.g.main) + ' ' + dateShort(d.g.main.data_partenza))}</b><span class="li-sub">${d.list.map(b => `<span>${esc(nameOf(b))}, ${plural(num(b.posti), 'posto', 'posti')}, prenotata il ${esc(dm(b.created_at))}</span>`).join('')}</span>${ic('next', 'go')}</a><button class="li-ok" data-act="dupOk" data-k="${esc(d.key)}">${ic('check')}<span>Va bene</span></button></li>`).join('')}</ul>
     ${dup.length > 6 ? `<p class="more">e altre ${dup.length - 6}: le trovi in Menu, Controllo</p>` : ''}</section>`);
+  /* pagamenti online da controllare: incassati su PayPal ma non registrati, o rimasti a metà */
+  const ppBad = ppProblems();
+  if (ppBad.length) todo.unshift(`<section class="todo hot">
+    <header><span class="badge">${ic('globe')}</span><div><h3>${ppBad.length === 1 ? 'Un pagamento online da controllare' : ppBad.length + ' pagamenti online da controllare'}</h3><p>${eur(ppBad.reduce((a, o) => a + num(o.importo), 0))} su PayPal non risultano registrati sulla prenotazione: tocca «Controlla i pagamenti online».</p></div></header>
+    <ul>${item('#/soldi?tab=conti', 'Pagamenti online', ['Soldi, Conti: controlla e, se serve, rimborsa da PayPal'])}</ul></section>`);
   const scad = dueSoon();
   if (scad.length) todo.push(`<section class="todo warn">
     <header><span class="badge">${ic('bus')}</span><div><h3>Scadenze dei bus</h3><p>Assicurazioni, revisioni e bolli da rinnovare entro 30 giorni.</p></div></header>
     <ul>${scad.slice(0, 6).map(x => item('#/altro', x.tipo + ' ' + fleetName(S.fleet.find(f => f.id === x.flotta_id)), [scadState(x).t])).join('')}</ul></section>`);
   if (noBus.length) todo.push(`<section class="todo warn">
     <header><span class="badge">${ic('bus')}</span><div><h3>${plural(noBus.length, 'viaggio in vendita', 'viaggi in vendita')} senza autobus</h3><p>Assegna il bus per avere la piantina giusta.</p></div></header>
-    <ul>${noBus.map(t => item(`#/viaggio/${t.id}?tab=info`, tripName(t) + (busNo(t) > 1 ? ' bus ' + busNo(t) : ''), [dateShort(t.data_partenza)])).join('')}</ul></section>`);
+    <ul>${noBus.map(t => item(`#/viaggio/${t.id}?tab=gita`, tripName(t) + (busNo(t) > 1 ? ' bus ' + busNo(t) : ''), [dateShort(t.data_partenza)])).join('')}</ul></section>`);
 
+  /* pagamenti online di oggi (PayPal): arrivano sul conto, non nei contanti */
+  const online = (S.paysToday || []).filter(p => /paypal/i.test(String(p.metodo || p.metodo_pagamento || '') + ' ' + String(p.incassato_da || '')));
+  const waitingOnline = S.bookings.filter(b => /in attesa di pagamento online/i.test(String(b.stato || ''))).length;
+  return { todo, hello, cash, due, onSale, groups, online, waitingOnline };
+}
+/* quante cose urgenti ci sono (il numero sull'icona «Oggi»): acconti scaduti o in scadenza, promemoria, cassa, doppioni, bus */
+export function todoCount() { return build(null).todo.filter(h => /class="todo (warn|hot|now)/.test(h)).length; }
+
+export function render(params, ctx) {
+  const { todo, hello, cash, due, onSale, groups, online, waitingOnline } = build(ctx);
+  const urgent = todo.filter(h => /class="todo (warn|hot|now)/.test(h)), rest = todo.filter(h => !/class="todo (warn|hot|now)/.test(h));
+  const fact = (href, label, value, cls = '') => `<a class="hf ${cls}" href="${href}"><small>${label}</small><b>${value}</b></a>`;
   return `<div class="page oggi">
     <section class="hero sky-${skyNow()}">
       ${swoosh('draw')}
@@ -119,37 +138,41 @@ export function render(params, ctx) {
         <p class="hero-date">${esc(cap(new Date().toLocaleDateString('it-IT', { timeZone: 'Europe/Rome', weekday: 'long', day: 'numeric', month: 'long' })))}</p>
         <h1>${hello}${myName() ? ', ' + esc(myName()) : ''}</h1>
         <div class="hero-facts">
-          <div><small>Contanti nella tua cassa</small><b>${cash == null ? '—' : eur(cash)}</b></div>
-          <div><small>Da incassare sulle partenze</small><b>${eur(due)}</b></div>
-          <div><small>Posti in vendita sul sito</small><b>${onSale}</b></div>
+          ${fact('#/soldi?tab=cassa', 'Contanti nella tua cassa', cash == null ? '—' : eur(cash), cash != null && cash < 0 ? 'neg' : '')}
+          ${fact('#/prenotazioni?f=dapagare', 'Da incassare sulle partenze', eur(due))}
+          ${fact('#/soldi?tab=conti', 'Pagati online oggi', online.length ? eur(online.reduce((a, p) => a + num(p.importo), 0)) : '0 €')}
+          ${fact('#/viaggi', 'Posti in vendita sul sito', String(onSale))}
         </div>
-        <button class="btn hero-btn" data-act="daMsg">${ic('chat')} Prenota da un messaggio WhatsApp</button>
+        ${waitingOnline ? `<p class="hero-note">${ic('clock')} ${plural(waitingOnline, 'prenotazione dal sito aspetta', 'prenotazioni dal sito aspettano')} il pagamento online: se non pagano entro 20 minuti si annullano da sole.</p>` : ''}
       </div>
     </section>
     <div class="oggi-grid">
-      <div class="col-main">
+      <section class="col-todo" aria-labelledby="todoH">
+        <h2 class="sec first" id="todoH">Da fare adesso${urgent.length ? ` <span class="sec-n">${urgent.length}</span>` : ''}</h2>
+        ${urgent.join('') || `<div class="all-ok">${ic('check')}<div><b>Niente di urgente</b><span>Nessun acconto scaduto, nessun promemoria da mandare, tutti i viaggi hanno il bus.</span></div></div>`}
+        ${rest.length ? `<h2 class="sec">Quando hai un momento</h2>${rest.join('')}` : ''}
+      </section>
+      <div class="col-rides">
         ${groups[0] ? `<h2 class="sec first">Prossima partenza</h2>${nextTicket(groups[0])}` : ''}
         <div class="sec-row"><h2 class="sec">Partenze in programma</h2><div class="seg small" role="group" aria-label="Vista"><button class="${V.view === 'corse' ? 'on' : ''}" aria-pressed="${V.view === 'corse'}" data-act="vista" data-v="corse">Corse</button><button class="${V.view === 'tabellone' ? 'on' : ''}" aria-pressed="${V.view === 'tabellone'}" data-act="vista" data-v="tabellone">Tabellone</button></div></div>
         ${V.view === 'tabellone' ? flapBoard(groups.slice(0, 8)) : `<div class="rides">${groups.slice(1, 7).map(g => rideRow(g)).join('') || (groups[0] ? '' : empty('Nessuna partenza in programma.'))}</div>`}
-        <a class="sec-link more-link" href="#/viaggi">Tutti i viaggi ${ic('next')}</a>
+        <a class="sec-link more-link" href="#/viaggi">Tutte le gite ${ic('next')}</a>
         ${lastBookings()}
       </div>
-      <aside class="col-side">
-        <h2 class="sec first">Da fare</h2>
-        ${todo.join('') || empty('Tutto in ordine', 'Nessun acconto scaduto, nessun saldo urgente, tutti i viaggi hanno il bus.')}
-      </aside>
     </div>
   </div>`;
 }
 export const title = 'Oggi';
 
+/* stato del pagamento in una parola: chi prenota dal sito paga online, chi prenota da voi può dare un acconto */
+const payChip = b => residuo(b) <= 0 ? '<span class="chip ok">pagato</span>' : /in attesa di pagamento online/i.test(String(b.stato || '')) ? '<span class="chip part">aspetta il pagamento online</span>' : num(b.pagato) > 0 ? '<span class="chip part">acconto</span>' : '<span class="chip none">da pagare</span>';
 /* ultime prenotazioni arrivate (dal sito o dal gestionale), come «Ultime prenotazioni» della Scrivania web */
 function lastBookings() {
   const t0 = today(), xs = S.bookings.filter(b => !/annull|cancel|eliminat/i.test(String(b.stato || '')) && !b.riserva_aziendale && b.created_at).map(b => ({ b, t: tripById(b.viaggio_id) })).filter(x => x.t && x.t.data_partenza >= t0)
     .sort((a, b) => String(b.b.created_at).localeCompare(String(a.b.created_at))).slice(0, 6);
   if (!xs.length) return '';
   return `<div class="sec-row"><h2 class="sec">Ultime prenotazioni</h2><a class="link" href="#/prenotazioni?f=nuove">Tutte</a></div>
-    <ul class="last-bk">${xs.map(({ b, t }) => `<li><a href="#/viaggio/${t.id}?tab=passeggeri&b=${b.id}"><span class="lb-who"><b>${esc(nameOf(b))}</b><small>${esc(tripName(t))} ${esc(dateShort(t.data_partenza))}, ${plural(num(b.posti), 'posto', 'posti')}</small></span><span class="lb-when"><small>${esc(whenIt(b.created_at))}</small>${num(b.pagato) > 0 ? '<span class="chip ok">acconto</span>' : '<span class="chip none">senza acconto</span>'}</span></a></li>`).join('')}</ul>`;
+    <ul class="last-bk">${xs.map(({ b, t }) => `<li><a href="#/viaggio/${t.id}?tab=passeggeri&b=${b.id}"><span class="lb-who"><b>${esc(nameOf(b))}</b><small>${esc(tripName(t))} ${esc(dateShort(t.data_partenza))}, ${plural(num(b.posti), 'posto', 'posti')}</small></span><span class="lb-when"><small>${esc(whenIt(b.created_at))}</small>${payChip(b)}</span></a></li>`).join('')}</ul>`;
 }
 
 /* tabellone a palette, come nelle stazioni: le lettere girano una volta all'apertura */

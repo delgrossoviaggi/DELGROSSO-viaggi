@@ -30,7 +30,8 @@ function linkLine() {
     <button class="btn primary" data-act="ppConnect">${ic('plus')} Collega PayPal</button></div>` : '<p class="muted small">PayPal non è ancora collegato: lo collega l’amministratore.</p>';
   const ob = PP.cfg.obbligatorio !== false, mi = Number(PP.cfg.minuti) || 20;
   const rule = `<p class="small pp-rule">${ob ? `<b>Pagamento online obbligatorio</b> per chi prenota dal sito: i posti restano bloccati ${mi} minuti; se non paga, la prenotazione si annulla da sola.` : '<b>Pagamento online facoltativo</b>: chi prenota dal sito può anche pagare in contanti.'}${isAdmin() ? ` <button class="linkish" data-act="ppObbl" data-v="${ob ? '0' : '1'}">${ob ? 'Rendi facoltativo' : 'Rendi obbligatorio'}</button>` : ''}</p>`;
-  return rule + `<p class="muted small pp-ok">${ic('check')} PayPal collegato${PP.cfg.ambiente === 'sandbox' ? ' (prova)' : ''}${PP.cfg.updated_by ? ' da ' + esc(titleCase(PP.cfg.updated_by)) : ''}${PP.cfg.updated_at ? ' il ' + esc(dateShort(String(PP.cfg.updated_at).slice(0, 10))) : ''}.${isAdmin() ? ' <button class="linkish" data-act="ppConnect">Cambia chiavi</button>' : ''}</p>`;
+  return rule + `<p class="muted small pp-ok">${ic('check')} PayPal collegato${PP.cfg.ambiente === 'sandbox' ? ' (prova)' : ''}${PP.cfg.updated_by ? ' da ' + esc(titleCase(PP.cfg.updated_by)) : ''}${PP.cfg.updated_at ? ' il ' + esc(dateShort(String(PP.cfg.updated_at).slice(0, 10))) : ''}.${isAdmin() ? ' <button class="linkish" data-act="ppConnect">Cambia chiavi</button>' : ''}</p>
+    ${isAdmin() ? `<button class="btn ghost small" data-act="ppWallet">${ic('globe')} Attiva Apple Pay sul sito</button>` : ''}`;
 }
 
 export function ppCard() {
@@ -103,4 +104,21 @@ export async function ppObbl(el, ctx) {
   try { PP.cfg = await rpc('dg_paypal_set_obbligatorio', { p_on: on, p_minuti: null }); toast(on ? 'Pagamento online ora obbligatorio sul sito.' : 'Pagamento online ora facoltativo.'); }
   catch (e) { toast(e.message || 'Modifica non riuscita', true); }
   ctx.render();
+}
+
+/* «Attiva Apple Pay sul sito»: registra www.delgrossoviaggi.it per Apple Pay sul conto PayPal Business (lo fa il server con le chiavi salvate)
+   e dice come è finito l'ultimo pagamento online rimasto a metà. Se il sito è già registrato non cambia niente. */
+const METODO = { apple_pay: 'Apple Pay', google_pay: 'Google Pay', card: 'carta', paypal: 'conto PayPal', nessuno: 'nessuno' };
+export async function ppWallet(el) {
+  if (!isAdmin()) return toast('Solo l’amministratore può farlo.', true);
+  const label = el.innerHTML; el.disabled = true; el.textContent = 'Attivo…';
+  try {
+    const r = await fn('dg-paypal', { action: 'wallet' });
+    if (!r || !r.success) throw new Error((r && r.error) || 'Non riuscito: riprova tra poco.');
+    const nuovi = r.nuovi || [], ok = (r.registrati || []).includes('www.delgrossoviaggi.it') || nuovi.some(x => x.esito === 'registrato');
+    sheet(`${ok ? `<div class="closed-ok">${ic('check')}<div><b>Apple Pay attivo sul sito</b><small>www.delgrossoviaggi.it è registrato sul conto PayPal Business${nuovi.some(x => x.esito === 'registrato') ? ' (registrato adesso)' : ' (era già registrato)'}. Prova a pagare con Apple Pay da iPhone.</small></div></div>`
+      : `<p class="note warn-n"><b>PayPal non ha registrato il sito.</b> Risposta: ${esc(nuovi.map(x => x.esito + (x.dettaglio ? ' ' + x.dettaglio : '')).join('; ') || r.elenco || 'nessuna')}</p><p class="muted small">Si può fare anche da developer.paypal.com: Apps & Credentials, Live, app «Sito DELGROSSO», Apple Pay, aggiungi il dominio www.delgrossoviaggi.it.</p>`}
+      ${r.ultimo ? `<p class="muted small">Ultimo pagamento rimasto a metà: ${esc(String(r.ultimo.stato || '').toLowerCase())}, metodo scelto: ${esc(r.ultimo.metodo.split(',').map(m => METODO[m] || m).join(', '))}.</p>` : ''}`, { title: 'Apple Pay sul sito' });
+  } catch (e) { toast(e.message, true); }
+  el.disabled = false; el.innerHTML = label;
 }
