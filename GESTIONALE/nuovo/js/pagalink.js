@@ -28,7 +28,7 @@ export async function payLinkSheet(id) {
   catch (e) { return toast(e.message, true); }
   if (!token) return toast('Questa prenotazione non ha ancora il codice per il pagamento online: apri «Conferma in PDF» una volta e riprova.', true);
   const url = payUrl(id, token), text = payLinkText(b, url), wa = waNumber(b.telefono);
-  sheet(`<p>Il cliente apre il link, vede la gita e l'importo (${eur(residuo(b))}) e paga con carta, PayPal, Apple Pay o Google Pay. Il pagamento si registra da solo, con la ricevuta, e qui la prenotazione risulta pagata.</p>
+  sheet(`<p>Il cliente apre il link, vede la gita e l'importo (${eur(residuo(b))}) e paga con carta (anche prepagata) o PayPal. Il pagamento si registra da solo, con la ricevuta, e qui la prenotazione risulta pagata.</p>
     <details class="wa-preview" open><summary>Messaggio che mandi</summary><p>${esc(text).replace(/\n/g, '<br>')}</p></details>
     <label class="field">Link<input id="payLinkUrl" readonly value="${esc(url)}" onfocus="this.select()"></label>
     <div class="row2">${/^\d{11,15}$/.test(wa) ? `<a class="btn wa" href="https://wa.me/${wa}?text=${encodeURIComponent(text)}" target="_blank" rel="noopener">${ic('chat')} Apri WhatsApp di ${esc(firstName(b))}</a>` : `<a class="btn wa" href="https://wa.me/?text=${encodeURIComponent(text)}" target="_blank" rel="noopener">${ic('chat')} Scegli su WhatsApp</a>`}<button class="btn ghost" data-act="payLinkCopy">Copia il link</button></div>

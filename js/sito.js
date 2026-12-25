@@ -229,7 +229,7 @@ function wireWait(t){
 function tripPayNote(t){
   window.__dgTrip=t;
   const r=window.__dgPay;
-  if(r&&r.obbligatorio)return `<b>Si paga solo online, non in contanti.</b> Quando prenoti paghi subito l’intero importo con carta (anche prepagata), PayPal, Apple Pay o Google Pay. Il posto è confermato solo a pagamento avvenuto: se non paghi entro ${r.minuti} minuti, la prenotazione si annulla. ${typeof dgTestoMinimo==='function'?dgTestoMinimo():''}`;
+  if(r&&r.obbligatorio)return `<b>Si paga solo online, non in contanti.</b> Quando prenoti paghi subito l’intero importo con carta (anche prepagata) o PayPal. Il posto è confermato solo a pagamento avvenuto: se non paghi entro ${r.minuti} minuti, la prenotazione si annulla. ${typeof dgTestoMinimo==='function'?dgTestoMinimo():''}`;
   return typeof dgPagamentoIntero==='function'&&dgPagamentoIntero(t)?'<b>Il posto si blocca solo con il pagamento.</b> Si paga subito l’intero importo in contanti, senza acconto: nella conferma trovi il numero da chiamare. Finché non paghi, il posto non è garantito e può essere dato ad altri.':'Per bloccare i posti serve un acconto entro 2 giorni dalla prenotazione: nella conferma trovi il numero da chiamare. Trascorsi 2 giorni senza acconto, i posti vengono svincolati.';
 }
 if(typeof dgRegolePagamento==='function')dgRegolePagamento().then(r=>{

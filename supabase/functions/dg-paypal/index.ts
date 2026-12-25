@@ -51,6 +51,14 @@ const MSG: R = {
   RIFIUTATO: "Il pagamento non è andato a buon fine. Prova con un altro metodo.",
   REGISTRAZIONE: "Il pagamento è arrivato ma non siamo riusciti a registrarlo: ti contattiamo noi, non pagare di nuovo.",
 };
+// Rifiuti di PayPal (codice «issue») spiegati al cliente. PAYEE_* = problema sul conto PayPal di DELGROSSO.
+const rifiuto = (issue: string) => issue.startsWith("PAYEE_")
+  ? "Il pagamento online ha un problema tecnico: scrivici su WhatsApp al 320 881 5899, ti aiutiamo noi."
+  : issue === "ORDER_NOT_APPROVED" ? "Pagamento non completato. Riprova."
+  : "PayPal ha rifiutato il pagamento: il posto non è ancora confermato. Prova con un’altra carta o con PayPal, oppure scrivici su WhatsApp al 320 881 5899.";
+const METODI = ["paypal", "card", "applepay", "googlepay"];
+const metodoDi = (v: unknown) => METODI.includes(T(v)) ? T(v) : "?";
+const pulito = (v: unknown, n: number) => T(v).replace(/[^\p{L}\p{N} _.,:;()/'-]/gu, " ").slice(0, n);
 const msg = (m: string) => MSG[m] || "Pagamento non riuscito. Riprova o usa un altro metodo.";
 
 /* ---------- database (solo il servizio può usare queste funzioni) ---------- */
@@ -114,7 +122,7 @@ async function finalize(orderId: string, bookingId: string | null, token: string
   if (!cap.ok) {
     const issue = issueOf(cap.data);
     if (issue === "INSTRUMENT_DECLINED" || issue === "PAYER_ACTION_REQUIRED") {
-      await rpc("dg_paypal_fail", { p_order_id: orderId, p_stato: "CREATO", p_errore: issue });
+      await rpc("dg_paypal_fail", { p_order_id: orderId, p_stato: "CREATO", p_errore: `${issue} / metodo ${metodoDi(fonte)} / debug ${T(cap.data?.debug_id) || "-"}` });
       return { success: false, retry: true, error: "Il pagamento è stato rifiutato. Prova con un altro metodo o un’altra carta." };
     }
     // Esito incerto o già incassato: si chiede a PayPal com'è davvero l'ordine.
@@ -122,8 +130,9 @@ async function finalize(orderId: string, bookingId: string | null, token: string
     if (g.ok && T(g.data.status) === "COMPLETED") cap = g;
     else {
       const st = T(g.data?.status);
-      await rpc("dg_paypal_fail", { p_order_id: orderId, p_stato: st === "VOIDED" ? "RIFIUTATO" : "CREATO", p_errore: `${issue || "capture " + cap.status}${st ? " / ordine " + st : ""}` });
-      return { success: false, error: issue === "ORDER_NOT_APPROVED" ? "Pagamento non completato. Riprova." : msg("RIFIUTATO") };
+      await rpc("dg_paypal_fail", { p_order_id: orderId, p_stato: st === "VOIDED" ? "RIFIUTATO" : "CREATO", p_errore: `${issue || "capture " + cap.status}${st ? " / ordine " + st : ""} / metodo ${metodoDi(fonte)} / debug ${T(cap.data?.debug_id) || "-"}` });
+      console.error("capture rifiutata", orderId, issue || cap.status, metodoDi(fonte), T(cap.data?.debug_id));
+      return { success: false, error: rifiuto(issue) };
     }
   }
   return await record(orderId, cap.data, fonte);
@@ -248,7 +257,17 @@ export async function handle(req: Request): Promise<Response> {
       }, `dgord-${b}-${crypto.randomUUID()}`);
       if (!o.ok || !ORDER.test(T(o.data.id))) { console.error("create", o.status, JSON.stringify(o.data).slice(0, 400)); return J({ success: false, error: "PayPal non risponde. Riprova tra poco." }, 502); }
       await rpc("dg_paypal_order_new", { p_order_id: o.data.id, p_booking: b, p_importo: Number(amount), p_ambiente: PP_ENV });
+      console.info("ordine creato", o.data.id, metodoDi(p.source));
       return J({ success: true, orderId: o.data.id, importo: Number(amount) });
+    }
+    if (action === "report") {
+      // Errore visto dal cliente nella finestra di PayPal (qui altrimenti non arriva): si scrive solo nei log, senza dati personali.
+      const b = T(p.bookingId), t = T(p.token);
+      if (!UUID.test(b) || !t) return J({ success: false }, 400);
+      const d = await rpc("dg_paypal_prepare", { p_booking: b, p_token: t });
+      if (d?.motivo === "PRENOTAZIONE_NON_TROVATA") return J({ success: false }, 404);
+      console.warn("errore nel browser", metodoDi(p.source), ORDER.test(T(p.orderId)) ? T(p.orderId) : "-", pulito(p.dettaglio, 200));
+      return J({ success: true });
     }
     if (action === "capture") {
       const b = T(p.bookingId), t = T(p.token), id = T(p.orderId);
