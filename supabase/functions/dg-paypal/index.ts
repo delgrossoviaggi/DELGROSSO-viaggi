@@ -113,11 +113,27 @@ async function record(orderId: string, order: R, fallbackFonte = "") {
   return { success: false, attesa: d?.motivo === "IN_ATTESA", error: msg(d?.motivo) };
 }
 
+/* Carta scritta sul sito: esito della verifica della banca (3D Secure). Si incassa solo nei casi in cui PayPal consiglia di procedere:
+   titolare verificato, oppure carta o banca che non prevedono la verifica. Nessun dato = verifica non richiesta. */
+export function verificaBanca(order: R): boolean {
+  const a = order?.payment_source?.card?.authentication_result;
+  if (!a) return true;
+  const shift = T(a.liability_shift).toUpperCase(), enr = T(a.three_d_secure?.enrollment_status).toUpperCase(), aut = T(a.three_d_secure?.authentication_status).toUpperCase();
+  if (enr === "Y") return (aut === "Y" || aut === "A") && (shift === "POSSIBLE" || shift === "YES");
+  return ["N", "U", "B"].includes(enr) && shift === "NO";
+}
+
 /* Incassa un ordine approvato dal cliente. bookingId/token null = chiamata interna (webhook o controllo dal gestionale). */
 async function finalize(orderId: string, bookingId: string | null, token: string | null, fonte = "") {
   const cl = await rpc("dg_paypal_claim", { p_order_id: orderId, p_booking: bookingId, p_token: token });
   if (!cl?.ok) return { success: false, error: msg(cl?.motivo), motivo: cl?.motivo };
   if (cl.gia) return { success: true, gia: true, importo: Number(cl.importo), ricevuta: cl.ricevuta || "" };
+  const prima = await pp("GET", `/v2/checkout/orders/${orderId}`);
+  if (prima.ok && !verificaBanca(prima.data)) {
+    await rpc("dg_paypal_fail", { p_order_id: orderId, p_stato: "CREATO", p_errore: `VERIFICA_BANCA_NON_RIUSCITA / metodo ${metodoDi(fonte)}` });
+    console.error("verifica della banca non riuscita", orderId);
+    return { success: false, retry: true, error: "La tua banca non ha confermato il pagamento: non è stato incassato nulla. Riprova e approva la richiesta della banca, oppure usa un’altra carta." };
+  }
   let cap = await pp("POST", `/v2/checkout/orders/${orderId}/capture`, {}, `dgcap-${orderId}-${crypto.randomUUID()}`);
   if (!cap.ok) {
     const issue = issueOf(cap.data);
@@ -253,7 +269,10 @@ export async function handle(req: Request): Promise<Response> {
       const o = await pp("POST", "/v2/checkout/orders", {
         intent: "CAPTURE",
         purchase_units: [{ reference_id: b, custom_id: b, description: T(d.descrizione).slice(0, 120) || "Viaggio DELGROSSO", amount: { currency_code: "EUR", value: amount } }],
-        application_context: { brand_name: "DELGROSSO VIAGGI", locale: "it-IT", shipping_preference: "NO_SHIPPING", user_action: "PAY_NOW" },
+        // carta scritta sul sito: la banca verifica il titolare quando la legge lo richiede (PSD2)
+        ...(p.carta === true
+          ? { payment_source: { card: { attributes: { verification: { method: "SCA_WHEN_REQUIRED" } }, experience_context: { shipping_preference: "NO_SHIPPING", return_url: "https://www.delgrossoviaggi.it/prenota.html", cancel_url: "https://www.delgrossoviaggi.it/prenota.html" } } } }
+          : { application_context: { brand_name: "DELGROSSO VIAGGI", locale: "it-IT", shipping_preference: "NO_SHIPPING", user_action: "PAY_NOW" } }),
       }, `dgord-${b}-${crypto.randomUUID()}`);
       if (!o.ok || !ORDER.test(T(o.data.id))) { console.error("create", o.status, JSON.stringify(o.data).slice(0, 400)); return J({ success: false, error: "PayPal non risponde. Riprova tra poco." }, 502); }
       await rpc("dg_paypal_order_new", { p_order_id: o.data.id, p_booking: b, p_importo: Number(amount), p_ambiente: PP_ENV });

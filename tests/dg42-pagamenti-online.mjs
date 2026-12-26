@@ -48,16 +48,16 @@ const rpcs = {
   dg_paypal_open_orders: () => [],
   dg_paypal_credentials: () => ({ client_id: '', secret: '', obbligatorio: true, minuti: 20 }),
 };
-const pp = new Map(); let declineNext = false, refuseNext = '', n = 0;
+const pp = new Map(); let declineNext = false, refuseNext = '', auth3ds = null, ultimoOrdine = null, n = 0;
 globalThis.fetch = async (url, init = {}) => {
   url = String(url); const body = init.body && String(init.body).startsWith('{') ? JSON.parse(init.body) : {};
   const R = (d, s = 200) => new Response(JSON.stringify(d), { status: s });
   if (url.startsWith('https://sb.test/rest/v1/rpc/')) { assert.equal(init.headers.Authorization, 'Bearer svc'); return R(rpcs[url.split('/').pop()](body)); }
   if (url.endsWith('/v1/oauth2/token')) return R({ access_token: 'AT', expires_in: 3600 });
   assert.ok(url.startsWith('https://api-m.sandbox.paypal.com/'), 'Ambiente sandbox: ' + url);
-  if (url.endsWith('/v2/checkout/orders')) { const id = 'ORD' + String(++n).padStart(10, '0'); pp.set(id, { status: 'APPROVED', amount: body.purchase_units[0].amount }); return R({ id }, 201); }
+  if (url.endsWith('/v2/checkout/orders')) { ultimoOrdine = body; const id = 'ORD' + String(++n).padStart(10, '0'); pp.set(id, { status: 'APPROVED', amount: body.purchase_units[0].amount }); return R({ id }, 201); }
   const m = url.match(/orders\/([A-Z0-9]+)(\/capture)?$/), o = pp.get(m[1]);
-  const full = () => ({ id: m[1], status: o.status, payment_source: { card: {} }, purchase_units: [{ payments: { captures: o.status === 'COMPLETED' ? [{ id: 'CAP', status: 'COMPLETED', amount: o.amount }] : [] } }] });
+  const full = () => ({ id: m[1], status: o.status, payment_source: { card: auth3ds ? { authentication_result: auth3ds } : {} }, purchase_units: [{ payments: { captures: o.status === 'COMPLETED' ? [{ id: 'CAP', status: 'COMPLETED', amount: o.amount }] : [] } }] });
   if (m[2]) { if (refuseNext) { const issue = refuseNext; refuseNext = ''; o.status = 'CREATED'; return R({ debug_id: 'dbg123', details: [{ issue }] }, 422); } if (declineNext) { declineNext = false; return R({ details: [{ issue: 'INSTRUMENT_DECLINED' }] }, 422); } o.status = 'COMPLETED'; return R(full(), 201); }
   return R(full());
 };
@@ -97,7 +97,8 @@ assert.equal(s, 403, 'controllo riservato agli operatori');
 assert.equal(s, 400, 'ordine non valido');
 // Sito: Apple Pay, carta (primo pulsante PayPal) e PayPal; un wallet rifiutato si nasconde e la carta porta a termine il pagamento.
 {
-  const prova = async (apOk, sdkErrori) => {
+  const prova = async (apOk, sdkErrori, modulo) => {
+    const campi = [], cfs = { valido: true, guasto: false };
     db.booking.due = 20; db.pays.length = 0;
     const caricati = [], bottoni = {}, nodi = {}, inviati = [], ord = [], disegnati = []; let sessione, clic, stato, confermati = 0;
     const nodo = () => ({ hidden: true, on: {}, attr: {}, addEventListener(k, f) { this.on[k] = f; }, setAttribute(k, v) { this.attr[k] = v; }, textContent: '', className: '', appendChild() {}, firstChild: { addEventListener: (_, f) => { clic = f; } }, set innerHTML(v) { this.h = v; }, get innerHTML() { return this.h; } });
@@ -105,6 +106,7 @@ assert.equal(s, 400, 'ordine non valido');
     class AP { constructor() { sessione = this; } static canMakePayments() { return true; } begin() {} abort() {} completePayment(x) { stato = x; } completeMerchantValidation() {} completePaymentMethodSelection() {} }
     AP.STATUS_SUCCESS = 0; AP.STATUS_FAILURE = 1;
     const win = { ApplePaySession: AP, paypal: { FUNDING: { PAYPAL: 'paypal', CARD: 'card' }, Buttons: c => { ord.push(c.fundingSource); bottoni[c.fundingSource] = c; return { isEligible: () => true, render: async () => { disegnati.push(c.fundingSource); } }; },
+      CardFields: modulo && (c => { const f = () => ({ render: async q => { campi.push(q); } }); return { isEligible: () => true, NumberField: f, ExpiryField: f, CVVField: f, NameField: f, getState: async () => ({ isFormValid: cfs.valido }), submit: async () => { if (cfs.guasto) throw new Error('rete'); const id = await c.createOrder(); await c.onApprove({ orderID: id }); } }; }),
       Applepay: () => ({ config: async () => ({ isEligible: apOk, countryCode: 'IT', merchantCapabilities: [], supportedNetworks: [] }), confirmOrder: async () => { confermati++; } }), Googlepay: () => ({ config: async () => ({ isEligible: false }) }) } };
     const ctx = vm.createContext({ window: win, setTimeout: f => f(), console: { ...console, error() {}, warn() {} }, Intl, ApplePaySession: AP,
       document: { createElement: () => ({ setAttribute() {} }), head: { appendChild: x => { caricati.push(x.src); const ko = sdkErrori-- > 0; queueMicrotask(() => ko ? x.onerror() : x.onload()); } } },
@@ -113,7 +115,7 @@ assert.equal(s, 400, 'ordine non valido');
     const st = { pagato: null };
     const m = await win.DGPagaOnline.mount(el, { bookingId: B, token: 'tok', obbligatorio: true, onPaid: x => { st.pagato = x; } });
     await new Promise(r => setTimeout(r, 20));
-    return { disegnati, m, st, caricati, bottoni, nodi, inviati, ord, el, get sessione() { return sessione; }, clic: () => clic(), stato: () => stato, confermati: () => confermati };
+    return { campi, cf: cfs, disegnati, m, st, caricati, bottoni, nodi, inviati, ord, el, get sessione() { return sessione; }, clic: () => clic(), stato: () => stato, confermati: () => confermati };
   };
   let p = await prova(true, 1);
   assert.ok(p.m.ok && p.caricati[0] === p.caricati[1] && p.caricati[0].includes('components=buttons,applepay,googlepay'), 'secondo tentativo se PayPal non si carica');
@@ -133,6 +135,27 @@ assert.equal(s, 400, 'ordine non valido');
   p = await prova(true, 0);
   p.clic(); await p.sessione.onpaymentauthorized({ payment: { token: {}, billingContact: {} } });
   assert.ok(p.stato() === 0 && p.confermati() === 1 && p.st.pagato && db.pays.length === 1 && p.inviati.some(x => x.action === 'capture' && x.source === 'applepay'), 'Apple Pay riuscito e registrato');
+  // Carta scritta sulla pagina: 4 campi, verifica della banca chiesta a PayPal, un solo pagamento anche con due tocchi.
+  p = await prova(false, 0, true);
+  assert.ok(p.caricati[0].includes('card-fields') && p.nodi['#dgModulo'].hidden === false && /Numero della carta/.test(p.nodi['#dgModulo'].innerHTML) && !p.ord.includes('card'), 'modulo sulla pagina, niente finestra PayPal');
+  assert.deepEqual(p.campi.sort(), ['#dgCvv', '#dgNome', '#dgNumero', '#dgScadenza'], 'quattro campi');
+  const vai = p.nodi['#dgCardVai'].on.click;
+  p.cf.valido = false; await vai();
+  assert.ok(/Controlla i dati/.test(p.nodi['#dgPayMsg'].textContent) && !p.inviati.some(x => x.action === 'create'), 'dati incompleti: nessun ordine');
+  p.cf.valido = true;
+  auth3ds = { liability_shift: 'NO', three_d_secure: { enrollment_status: 'Y', authentication_status: 'N' } };
+  await vai();
+  assert.ok(/banca non ha confermato/.test(p.nodi['#dgPayMsg'].textContent) && !db.pays.length && !p.st.pagato && p.nodi['#dgCardVai'].disabled === false, 'banca non conferma: niente incasso, si può riprovare');
+  assert.equal(ultimoOrdine.payment_source.card.attributes.verification.method, 'SCA_WHEN_REQUIRED', 'verifica della banca');
+  assert.ok(!ultimoOrdine.application_context, 'ordine carta senza finestra PayPal');
+  auth3ds = { liability_shift: 'POSSIBLE', three_d_secure: { enrollment_status: 'Y', authentication_status: 'Y' } };
+  const prima = p.inviati.filter(x => x.action === 'create').length;
+  await Promise.all([vai(), vai()]);
+  assert.ok(p.st.pagato && db.pays.length === 1 && p.inviati.filter(x => x.action === 'create').length === prima + 1, 'due tocchi, un solo pagamento');
+  auth3ds = null;
+  p = await prova(false, 0, true); p.cf.guasto = true;
+  await p.nodi['#dgCardVai'].on.click();
+  assert.ok(/non riuscito/.test(p.nodi['#dgPayMsg'].textContent) && p.nodi['#dgCard'].hidden === false && p.ord.includes('card') && !db.pays.length, 'guasto del modulo: compare la strada di riserva');
   p = await prova(false, 0);
   assert.notEqual(p.nodi['#dgApple']?.hidden, false, 'Apple Pay nascosto se il conto non è abilitato');
   p.bottoni.card.onError(new Error('finestra chiusa'));
