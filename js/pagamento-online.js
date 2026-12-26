@@ -1,4 +1,4 @@
-/* DELGROSSO Viaggi — pagamento online della prenotazione (PayPal e carta anche prepagata; Apple Pay e Google Pay pronti ma spenti).
+/* DELGROSSO Viaggi — pagamento online della prenotazione (carta anche prepagata, Apple Pay, Google Pay e conto PayPal).
    Tutti i soldi arrivano sul conto PayPal Business. L'importo lo decide il gestionale (quello che manca da pagare).
    Se il pagamento online non è attivo, o PayPal non si carica, il riquadro resta nascosto e vale il pagamento in contanti. */
 (function () {
@@ -6,9 +6,9 @@
   const API = 'https://chkuayhbmitdmzmmvona.supabase.co/functions/v1/dg-paypal';
   const eur = n => new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' }).format(Number(n) || 0);
   const esc = s => String(s ?? '').replace(/[&<>'"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[c]));
-  /* Apple Pay e Google Pay: spenti dal 25/12/2026 (PayPal ha rifiutato l'incasso e il conto non risulta abilitato).
-     Si rimettono con «true» solo dopo che PayPal li ha abilitati e un pagamento di prova è riuscito. */
-  const WALLET = false;
+  /* Apple Pay e Google Pay: compaiono solo se PayPal li dichiara attivi per il conto e il telefono li supporta.
+     Se PayPal ne rifiuta uno, il pulsante si nasconde e restano carta e PayPal. «false» li spegne tutti e due. */
+  const WALLET = true;
   const NOMI = { paypal: 'PayPal', card: 'carta', applepay: 'Apple Pay', googlepay: 'Google Pay' };
 
   async function call(action, body) {
@@ -45,9 +45,9 @@
     if (!paypal || !paypal.Buttons) return { ...no, message: 'Il pagamento online non si è caricato: riprova.' };
 
     el.innerHTML = `<h3>${o.obbligatorio ? 'Paga ' + esc(eur(amount)) + ' per confermare' : o.intero ? 'Paga ora online ' + esc(eur(amount)) : 'Vuoi pagare subito tutto online? ' + esc(eur(amount))}</h3>
-      <p class="muted small">${o.intero || o.obbligatorio ? '' : 'Così non devi versare l’acconto in contanti. '}Con carta di credito, debito o prepagata, oppure con PayPal. Il pagamento è gestito da PayPal: noi non vediamo i dati della carta.</p>
+      <p class="muted small">${o.intero || o.obbligatorio ? '' : 'Così non devi versare l’acconto in contanti. '}Con carta di credito, debito o prepagata, Apple Pay, Google Pay o conto PayPal. Il pagamento è gestito da PayPal: noi non vediamo i dati della carta.</p>
       <div class="pay-wallets"><div id="dgApple" hidden></div><div id="dgGoogle" hidden></div></div>
-      <div id="dgPayPal"></div><div id="dgCard"></div>
+      <div id="dgCard"></div><div id="dgPayPal"></div>
       <p class="pay-msg" id="dgPayMsg" role="status" hidden></p>`;
     el.hidden = false;
     const msgBox = el.querySelector('#dgPayMsg');
@@ -79,7 +79,9 @@
       else say((d && d.error) || KO, true);
     };
 
-    /* PayPal e carta: pulsanti ufficiali PayPal */
+    /* Apple Pay / Google Pay rifiutati: si nasconde il pulsante, il cliente continua con carta o PayPal */
+    const senza = (sel, nome) => { const b = el.querySelector(sel); if (b) b.hidden = true; say(nome + ' non è riuscito: nessun posto confermato. Paga con la carta o con PayPal qui sotto.', true); };
+    /* Carta (per prima: commissione più bassa) e PayPal: pulsanti ufficiali PayPal, stesso prezzo per il cliente */
     const button = (fundingSource, sel, source) => {
       try {
         const b = paypal.Buttons({
@@ -98,8 +100,8 @@
         b.render(el.querySelector(sel)).catch(e => console.warn('PayPal render', e));
       } catch (e) { console.warn('PayPal', e); }
     };
-    button(paypal.FUNDING.PAYPAL, '#dgPayPal', 'paypal');
     button(paypal.FUNDING.CARD, '#dgCard', 'card');
+    button(paypal.FUNDING.PAYPAL, '#dgPayPal', 'paypal');
 
     /* Apple Pay: solo su iPhone, iPad e Mac con Safari */
     (async () => {
@@ -115,7 +117,7 @@
           if (finished) return;
           const total = { label: 'DELGROSSO VIAGGI', type: 'final', amount: amount.toFixed(2) };
           const s = new ApplePaySession(4, { countryCode: c.countryCode, merchantCapabilities: c.merchantCapabilities, supportedNetworks: c.supportedNetworks, currencyCode: 'EUR', requiredBillingContactFields: ['name', 'postalAddress'], total });
-          s.onvalidatemerchant = e => ap.validateMerchant({ validationUrl: e.validationURL, displayName: 'DELGROSSO VIAGGI' }).then(v => s.completeMerchantValidation(v.merchantSession)).catch(err => { console.warn('Apple Pay', err); s.abort(); say('Apple Pay non disponibile ora. Usa la carta o PayPal.', true); });
+          s.onvalidatemerchant = e => ap.validateMerchant({ validationUrl: e.validationURL, displayName: 'DELGROSSO VIAGGI' }).then(v => s.completeMerchantValidation(v.merchantSession)).catch(err => { console.warn('Apple Pay', err); segnala('applepay', err); s.abort(); say('Apple Pay non disponibile ora. Usa la carta o PayPal.', true); });
           s.onpaymentmethodselected = () => s.completePaymentMethodSelection({ newTotal: total });
           s.onpaymentauthorized = async e => {
             try {
@@ -123,8 +125,8 @@
               await ap.confirmOrder({ orderId: id, token: e.payment.token, billingContact: e.payment.billingContact });
               const d = await capture(id, 'applepay');
               s.completePayment(d.success ? ApplePaySession.STATUS_SUCCESS : ApplePaySession.STATUS_FAILURE);
-              if (d.success) paid(d, 'applepay'); else fail(d);
-            } catch (err) { console.warn('Apple Pay', err); s.completePayment(ApplePaySession.STATUS_FAILURE); say(err.message || 'Pagamento con Apple Pay non riuscito.', true); }
+              if (d.success) paid(d, 'applepay'); else if (d.attesa) fail(d); else senza('#dgApple', 'Apple Pay');
+            } catch (err) { console.warn('Apple Pay', err); segnala('applepay', err); s.completePayment(ApplePaySession.STATUS_FAILURE); senza('#dgApple', 'Apple Pay'); }
           };
           s.oncancel = () => say('Pagamento annullato. Puoi riprovare quando vuoi.');
           s.begin();
@@ -151,10 +153,10 @@
                 if (r && r.status === 'PAYER_ACTION_REQUIRED') await gp.initiatePayerAction({ orderId: id });
                 const d = await capture(id, 'googlepay');
                 if (d.success) { paid(d, 'googlepay'); return { transactionState: 'SUCCESS' }; }
-                fail(d);
+                if (d.attesa) fail(d); else senza('#dgGoogle', 'Google Pay');
                 return { transactionState: 'ERROR', error: { intent: 'PAYMENT_AUTHORIZATION', message: d.error || 'Pagamento non riuscito', reason: 'PAYMENT_DATA_INVALID' } };
               } catch (err) {
-                console.warn('Google Pay', err); say(err.message || 'Pagamento con Google Pay non riuscito.', true);
+                console.warn('Google Pay', err); segnala('googlepay', err); senza('#dgGoogle', 'Google Pay');
                 return { transactionState: 'ERROR', error: { intent: 'PAYMENT_AUTHORIZATION', message: 'Pagamento non riuscito', reason: 'PAYMENT_DATA_INVALID' } };
               }
             },
