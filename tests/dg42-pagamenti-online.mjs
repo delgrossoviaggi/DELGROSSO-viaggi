@@ -99,12 +99,12 @@ assert.equal(s, 400, 'ordine non valido');
 {
   const prova = async (apOk, sdkErrori) => {
     db.booking.due = 20; db.pays.length = 0;
-    const caricati = [], bottoni = {}, nodi = {}, inviati = [], ord = []; let sessione, clic, stato, confermati = 0;
-    const nodo = () => ({ hidden: true, textContent: '', className: '', appendChild() {}, firstChild: { addEventListener: (_, f) => { clic = f; } }, set innerHTML(v) { this.h = v; }, get innerHTML() { return this.h; } });
+    const caricati = [], bottoni = {}, nodi = {}, inviati = [], ord = [], disegnati = []; let sessione, clic, stato, confermati = 0;
+    const nodo = () => ({ hidden: true, on: {}, attr: {}, addEventListener(k, f) { this.on[k] = f; }, setAttribute(k, v) { this.attr[k] = v; }, textContent: '', className: '', appendChild() {}, firstChild: { addEventListener: (_, f) => { clic = f; } }, set innerHTML(v) { this.h = v; }, get innerHTML() { return this.h; } });
     const el = { ...nodo(), innerHTML: '', querySelector: q => (nodi[q] ||= nodo()) };
     class AP { constructor() { sessione = this; } static canMakePayments() { return true; } begin() {} abort() {} completePayment(x) { stato = x; } completeMerchantValidation() {} completePaymentMethodSelection() {} }
     AP.STATUS_SUCCESS = 0; AP.STATUS_FAILURE = 1;
-    const win = { ApplePaySession: AP, paypal: { FUNDING: { PAYPAL: 'paypal', CARD: 'card' }, Buttons: c => { ord.push(c.fundingSource); bottoni[c.fundingSource] = c; return { isEligible: () => true, render: async () => {} }; },
+    const win = { ApplePaySession: AP, paypal: { FUNDING: { PAYPAL: 'paypal', CARD: 'card' }, Buttons: c => { ord.push(c.fundingSource); bottoni[c.fundingSource] = c; return { isEligible: () => true, render: async () => { disegnati.push(c.fundingSource); } }; },
       Applepay: () => ({ config: async () => ({ isEligible: apOk, countryCode: 'IT', merchantCapabilities: [], supportedNetworks: [] }), confirmOrder: async () => { confermati++; } }), Googlepay: () => ({ config: async () => ({ isEligible: false }) }) } };
     const ctx = vm.createContext({ window: win, setTimeout: f => f(), console: { ...console, error() {}, warn() {} }, Intl, ApplePaySession: AP,
       document: { createElement: () => ({ setAttribute() {} }), head: { appendChild: x => { caricati.push(x.src); const ko = sdkErrori-- > 0; queueMicrotask(() => ko ? x.onerror() : x.onload()); } } },
@@ -113,13 +113,18 @@ assert.equal(s, 400, 'ordine non valido');
     const st = { pagato: null };
     const m = await win.DGPagaOnline.mount(el, { bookingId: B, token: 'tok', obbligatorio: true, onPaid: x => { st.pagato = x; } });
     await new Promise(r => setTimeout(r, 20));
-    return { m, st, caricati, bottoni, nodi, inviati, ord, el, get sessione() { return sessione; }, clic: () => clic(), stato: () => stato, confermati: () => confermati };
+    return { disegnati, m, st, caricati, bottoni, nodi, inviati, ord, el, get sessione() { return sessione; }, clic: () => clic(), stato: () => stato, confermati: () => confermati };
   };
   let p = await prova(true, 1);
   assert.ok(p.m.ok && p.caricati[0] === p.caricati[1] && p.caricati[0].includes('components=buttons,applepay,googlepay'), 'secondo tentativo se PayPal non si carica');
   assert.deepEqual(p.ord, ['card', 'paypal'], 'carta prima di PayPal');
   assert.ok(p.el.innerHTML.indexOf('id="dgApple"') < p.el.innerHTML.indexOf('id="dgCard"') && p.el.innerHTML.indexOf('id="dgCard"') < p.el.innerHTML.indexOf('id="dgPayPal"'), 'ordine dei pulsanti');
   assert.equal(p.nodi['#dgApple'].hidden, false, 'Apple Pay visibile se PayPal lo dichiara attivo');
+  assert.ok(/Come pagare con la carta/.test(p.el.innerHTML) && p.nodi['#dgCard'].hidden === false && !p.disegnati.includes('card'), 'la carta parte dalla guida');
+  p.nodi['#dgCardOpen'].on.click();
+  assert.ok(p.nodi['#dgCardGuida'].hidden === false && p.nodi['#dgCardOpen'].attr['aria-expanded'] === 'true' && p.disegnati.filter(x => x === 'card').length === 1, 'al tocco: guida e pulsante PayPal');
+  p.nodi['#dgCardOpen'].on.click(); p.nodi['#dgCardOpen'].on.click();
+  assert.equal(p.disegnati.filter(x => x === 'card').length, 1, 'pulsante disegnato una volta sola');
   refuseNext = 'TRANSACTION_REFUSED';
   p.clic(); await p.sessione.onpaymentauthorized({ payment: { token: {}, billingContact: {} } });
   assert.ok(p.stato() === 1 && p.nodi['#dgApple'].hidden && /Paga con la carta/.test(p.nodi['#dgPayMsg'].textContent) && !p.st.pagato && !db.pays.length, 'Apple Pay rifiutato: si nasconde, niente pagamento');

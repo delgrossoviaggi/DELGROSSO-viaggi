@@ -9,6 +9,24 @@
   /* Apple Pay e Google Pay: compaiono solo se PayPal li dichiara attivi per il conto e il telefono li supporta.
      Se PayPal ne rifiuta uno, il pulsante si nasconde e restano carta e PayPal. «false» li spegne tutti e due. */
   const WALLET = true;
+  /* Guida per chi paga con la carta. La finestra di PayPal copre la pagina: la guida si legge prima, poi si tocca il pulsante PayPal.
+     Le voci tra «» sono quelle del modulo PayPal in italiano (controllate il 26/12/2026). */
+  const GUIDA_CARTA = `<button type="button" class="pay-card-open" id="dgCardOpen" aria-expanded="false" aria-controls="dgCardGuida"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19M6 15h4"/></svg>Paga con la carta</button>
+    <div class="pay-guide" id="dgCardGuida" hidden>
+      <h4>Come pagare con la carta</h4>
+      <p class="muted small">Non serve avere un conto PayPal. Tieni la carta a portata di mano.</p>
+      <ol>
+        <li>Tocca il pulsante nero <b>«Carta di debito o credito»</b> qui sotto: si apre la pagina sicura di PayPal.</li>
+        <li>Controlla che il paese sia <b>Italia</b>, poi scrivi email e numero di telefono.</li>
+        <li>Scegli il tipo di carta e scrivi <b>numero, scadenza e CVV</b> (di solito le 3 cifre sul retro).</li>
+        <li>Scrivi nome, cognome e indirizzo dell’intestatario della carta.</li>
+        <li>Non vuoi un conto PayPal? <b>Spegni</b> la voce «Salva dati e crea un conto PayPal».</li>
+        <li>Tocca il pulsante in fondo per pagare. Se la tua banca lo chiede, approva dall’app o con il codice.</li>
+      </ol>
+      <p class="pay-guide-ok">Poi torna qui: quando vedi <b>«Pagamento ricevuto»</b> il posto è confermato.</p>
+      <div id="dgCardBtn"></div>
+      <p class="muted small">Se la pagina di PayPal non si apre, tocca «Continua» nella schermata scura.</p>
+    </div>`;
   const NOMI = { paypal: 'PayPal', card: 'carta', applepay: 'Apple Pay', googlepay: 'Google Pay' };
 
   async function call(action, body) {
@@ -48,7 +66,7 @@
     el.innerHTML = `<h3>${o.obbligatorio ? 'Paga ' + esc(eur(amount)) + ' per confermare' : o.intero ? 'Paga ora online ' + esc(eur(amount)) : 'Vuoi pagare subito tutto online? ' + esc(eur(amount))}</h3>
       <p class="muted small">${o.intero || o.obbligatorio ? '' : 'Così non devi versare l’acconto in contanti. '}Con carta di credito, debito o prepagata, Apple Pay, Google Pay o conto PayPal. Il pagamento è gestito da PayPal: noi non vediamo i dati della carta.</p>
       <div class="pay-wallets"><div id="dgApple" hidden></div><div id="dgGoogle" hidden></div></div>
-      <div id="dgCard"></div><div id="dgPayPal"></div>
+      <div id="dgCard" hidden>${GUIDA_CARTA}</div><div id="dgPayPal"></div>
       <p class="pay-msg" id="dgPayMsg" role="status" hidden></p>`;
     el.hidden = false;
     const msgBox = el.querySelector('#dgPayMsg');
@@ -83,7 +101,7 @@
     /* Apple Pay / Google Pay rifiutati: si nasconde il pulsante, il cliente continua con carta o PayPal */
     const senza = (sel, nome) => { const b = el.querySelector(sel); if (b) b.hidden = true; say(nome + ' non è riuscito: nessun posto confermato. Paga con la carta o con PayPal qui sotto.', true); };
     /* Carta (per prima: commissione più bassa) e PayPal: pulsanti ufficiali PayPal, stesso prezzo per il cliente */
-    const button = (fundingSource, sel, source) => {
+    const button = (fundingSource, sel, source, quando) => {
       try {
         const b = paypal.Buttons({
           fundingSource,
@@ -98,10 +116,21 @@
           onError: e => { console.error('PayPal', e); if (finished) return; segnala(source, e); if (!msgBox.textContent) say(KO, true); },
         });
         if (b.isEligible && !b.isEligible()) return;
-        b.render(el.querySelector(sel)).catch(e => console.warn('PayPal render', e));
+        const mostra = () => b.render(el.querySelector(sel)).catch(e => console.warn('PayPal render', e));
+        if (quando) quando(mostra); else mostra();
       } catch (e) { console.warn('PayPal', e); }
     };
-    button(paypal.FUNDING.CARD, '#dgCard', 'card');
+    button(paypal.FUNDING.CARD, '#dgCardBtn', 'card', mostra => {
+      /* il pulsante PayPal si disegna alla prima apertura: dentro un riquadro nascosto avrebbe misure sbagliate */
+      const apri = el.querySelector('#dgCardOpen'), guida = el.querySelector('#dgCardGuida'); let fatto = false;
+      el.querySelector('#dgCard').hidden = false;
+      apri.addEventListener('click', () => {
+        guida.hidden = !guida.hidden; apri.setAttribute('aria-expanded', String(!guida.hidden));
+        if (guida.hidden) return;
+        if (!fatto) { fatto = true; mostra(); }
+        if (apri.scrollIntoView) apri.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    });
     button(paypal.FUNDING.PAYPAL, '#dgPayPal', 'paypal');
 
     /* Apple Pay: solo su iPhone, iPad e Mac con Safari */
