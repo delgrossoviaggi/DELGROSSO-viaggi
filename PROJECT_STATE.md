@@ -15,8 +15,9 @@
 - I rami vecchi di inizio dicembre sono molto indietro rispetto a `main`: non unirli senza confronto.
 
 **PayPal (25-26/12)**
-- Pagamento con conto PayPal dal sito provato con successo il 25/12 (20 €, registrato fuori dalle casse). Apple Pay e Google Pay spenti (`WALLET` in `js/pagamento-online.js`): il 24/12 PayPal ha rifiutato l'incasso.
-- Da fare: prova reale con la carta (senza conto PayPal, commissione attesa 1,20% + 0,35 €). Se riesce, carta come primo pulsante e PayPal sotto (scambiare i due `button(...)` e i due contenitori in `js/pagamento-online.js`).
+- Conto PayPal dal sito provato con successo il 25/12. Il 26/12 il controllo dell'SDK sul dominio dà attivi per il conto: carta, pagamenti avanzati con carta, Apple Pay e Google Pay.
+- Dal 26/12 sul sito: Apple Pay / Google Pay (se il telefono li supporta), poi carta, poi PayPal. Un wallet rifiutato si nasconde e il cliente continua con la carta. Interruttore: `WALLET` in `js/pagamento-online.js`.
+- Da fare: prova reale di carta, Apple Pay e Google Pay con carte di altre persone (chi incassa non può pagare se stesso: possibile causa del rifiuto del 24/12).
 - Nessun sovrapprezzo legato al pagamento online (art. 62 Codice del consumo): il prezzo è uguale per tutti.
 
 **Prezzi e locandine (26/12)**
