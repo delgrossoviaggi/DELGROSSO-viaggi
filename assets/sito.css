@@ -237,6 +237,17 @@ p{margin:0}
 .pay-online .pay-card-open{scroll-margin-top:130px;display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:48px;margin:0 0 10px;padding:0 16px;border:0;border-radius:6px;background:#2C2E2F;color:#fff;font:700 1.05rem/1.2 var(--f-ui);cursor:pointer}
 .pay-online .pay-card-open:hover{background:#1D1F20}
 .pay-online .pay-card-open:focus-visible{outline:3px solid #7A6CFF;outline-offset:2px}
+.pay-online .pay-form{margin:0 0 14px}
+.pay-online .pay-form h4{margin:0 0 8px;font-size:1.08rem;color:#141826}
+.pay-online .pay-form label{display:block;margin:6px 0 0;font-weight:600;font-size:.95rem;color:#141826}
+.pay-online .pay-form label .small{font-weight:400;color:#4A5168}
+.pay-online .pf{min-height:62px;margin:0 -6px}
+.pay-online .pf-due{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.pay-online .pay-card-go{width:100%;min-height:54px;margin:8px 0 8px;border:0;border-radius:10px;background:#FFB547;color:#1A1200;font:800 1.12rem/1.2 var(--f-ui);cursor:pointer}
+.pay-online .pay-card-go:hover{background:#FFC468}
+.pay-online .pay-card-go:focus-visible{outline:3px solid #7A6CFF;outline-offset:2px}
+.pay-online .pay-card-go[disabled]{background:#E3E6F0;color:#4A5168;cursor:progress}
+.pay-online .pay-oppure{margin:4px 0 10px;text-align:center;font-size:.92rem;color:#4A5168}
 .pay-online .pay-guide{margin:0 0 14px;padding:16px;border-radius:14px;background:#fff;box-shadow:inset 0 0 0 1px #D5DAEA}
 .pay-online .pay-guide h4{margin:0 0 2px;font-size:1.08rem;color:#141826}
 .pay-online .pay-guide .muted{margin:0 0 10px}

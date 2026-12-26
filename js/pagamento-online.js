@@ -9,7 +9,14 @@
   /* Apple Pay e Google Pay: compaiono solo se PayPal li dichiara attivi per il conto e il telefono li supporta.
      Se PayPal ne rifiuta uno, il pulsante si nasconde e restano carta e PayPal. «false» li spegne tutti e due. */
   const WALLET = true;
-  /* Guida per chi paga con la carta. La finestra di PayPal copre la pagina: la guida si legge prima, poi si tocca il pulsante PayPal.
+  /* Carta scritta direttamente sulla pagina: i quattro campi sono riquadri di PayPal, il sito non vede i dati. */
+  const MODULO_CARTA = eur => `<div class="pay-form"><h4>Paga con la carta</h4>
+      <label>Numero della carta</label><div class="pf" id="dgNumero"></div>
+      <div class="pf-due"><div><label>Scadenza</label><div class="pf" id="dgScadenza"></div></div><div><label>CVV <span class="small">(sul retro)</span></label><div class="pf" id="dgCvv"></div></div></div>
+      <label>Nome e cognome sulla carta</label><div class="pf" id="dgNome"></div>
+      <button type="button" class="pay-card-go" id="dgCardVai">Paga ${eur}</button>
+      <p class="muted small">Anche prepagata. Se la banca lo chiede, approva il pagamento dalla sua app.</p></div>`;
+  /* Riserva, se il modulo sulla pagina non è disponibile. Guida per chi paga con la carta. La finestra di PayPal copre la pagina: la guida si legge prima, poi si tocca il pulsante PayPal.
      Le voci tra «» sono quelle del modulo PayPal in italiano (controllate il 26/12/2026). */
   const GUIDA_CARTA = `<button type="button" class="pay-card-open" id="dgCardOpen" aria-expanded="false" aria-controls="dgCardGuida"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19M6 15h4"/></svg>Paga con la carta</button>
     <div class="pay-guide" id="dgCardGuida" hidden>
@@ -56,7 +63,7 @@
     if (!cfg || !cfg.enabled || !cfg.clientId || !cfg.payable || !(cfg.importo > 0)) return no;
     const amount = Number(cfg.importo);
     const sdk = c => `https://www.paypal.com/sdk/js?client-id=${encodeURIComponent(cfg.clientId)}&currency=EUR&intent=capture&components=${c}&enable-funding=card&locale=it_IT`;
-    const tutti = sdk(WALLET ? 'buttons,applepay,googlepay' : 'buttons'), pt = { 'data-page-type': 'checkout' };
+    const tutti = sdk(WALLET ? 'buttons,applepay,googlepay,card-fields' : 'buttons,card-fields'), pt = { 'data-page-type': 'checkout' };
     try { await load(tutti, pt).catch(() => new Promise(r => setTimeout(r, 700)).then(() => load(tutti, pt))); /* secondo tentativo: a volte PayPal non risponde al primo */ }
     catch { /* conto non abilitato ad Apple Pay / Google Pay: restano PayPal e carta */
       try { await load(sdk('buttons'), { 'data-page-type': 'checkout' }); } catch { return { ...no, message: 'Il pagamento online non si è caricato: controlla la connessione e riprova.' }; } }
@@ -64,18 +71,18 @@
     if (!paypal || !paypal.Buttons) return { ...no, message: 'Il pagamento online non si è caricato: riprova.' };
 
     el.innerHTML = `<h3>${o.obbligatorio ? 'Paga ' + esc(eur(amount)) + ' per confermare' : o.intero ? 'Paga ora online ' + esc(eur(amount)) : 'Vuoi pagare subito tutto online? ' + esc(eur(amount))}</h3>
-      <p class="muted small">${o.intero || o.obbligatorio ? '' : 'Così non devi versare l’acconto in contanti. '}Con carta di credito, debito o prepagata, Apple Pay, Google Pay o conto PayPal. Il pagamento è gestito da PayPal: noi non vediamo i dati della carta.</p>
+      <p class="muted small">${o.intero || o.obbligatorio ? '' : 'Così non devi versare l’acconto in contanti. '}Pagamento sicuro gestito da PayPal: noi non vediamo i dati della carta. Non serve un conto PayPal.</p>
       <div class="pay-wallets"><div id="dgApple" hidden></div><div id="dgGoogle" hidden></div></div>
-      <div id="dgCard" hidden>${GUIDA_CARTA}</div><div id="dgPayPal"></div>
+      <div id="dgModulo" hidden></div><div id="dgCard" hidden>${GUIDA_CARTA}</div><p class="pay-oppure">oppure con il tuo conto PayPal</p><div id="dgPayPal"></div>
       <p class="pay-msg" id="dgPayMsg" role="status" hidden></p>`;
     el.hidden = false;
     const msgBox = el.querySelector('#dgPayMsg');
     const say = (t, bad) => { msgBox.textContent = t; msgBox.className = 'pay-msg' + (bad ? ' err' : ''); msgBox.hidden = !t; };
     let finished = false, ultimo = '';
     const KO = o.obbligatorio ? 'Pagamento non riuscito. Riprova o usa un altro metodo.' : 'Pagamento non riuscito. Riprova o paga in contanti.';
-    const createOrder = async source => {
+    const createOrder = async (source, carta) => {
       say('');
-      const d = await call('create', { bookingId: o.bookingId, token: o.token, source });
+      const d = await call('create', { bookingId: o.bookingId, token: o.token, source, carta: carta === true });
       if (!d.success || !d.orderId) throw new Error(d.error || 'Pagamento non avviato.');
       ultimo = d.orderId;
       return d.orderId;
@@ -120,7 +127,8 @@
         if (quando) quando(mostra); else mostra();
       } catch (e) { console.warn('PayPal', e); }
     };
-    button(paypal.FUNDING.CARD, '#dgCardBtn', 'card', mostra => {
+    let guidaPronta = false;
+    const guidaCarta = () => { if (guidaPronta) return; guidaPronta = true; button(paypal.FUNDING.CARD, '#dgCardBtn', 'card', mostra => {
       /* il pulsante PayPal si disegna alla prima apertura: dentro un riquadro nascosto avrebbe misure sbagliate */
       const apri = el.querySelector('#dgCardOpen'), guida = el.querySelector('#dgCardGuida'); let fatto = false;
       el.querySelector('#dgCard').hidden = false;
@@ -130,7 +138,42 @@
         if (!fatto) { fatto = true; mostra(); }
         if (apri.scrollIntoView) apri.scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
-    });
+    }); };
+    /* Modulo carta sulla pagina */
+    const moduloCarta = () => {
+      if (!paypal.CardFields) return false;
+      let vai, occupato = false, detto = false, incasso = false;
+      /* mentre si registra l'incasso il pulsante resta bloccato: un secondo tocco non deve creare un secondo pagamento */
+      const libero = () => { if (incasso) return; occupato = false; if (vai) { vai.disabled = false; vai.textContent = 'Paga ' + eur(amount); } };
+      const guasto = e => { if (finished || detto) return; detto = true; segnala('card', e); say('Pagamento con la carta non riuscito: il posto non è ancora confermato. Controlla i dati e riprova, oppure usa il pulsante «Paga con la carta» qui sotto.', true); guidaCarta(); };
+      const cf = paypal.CardFields({
+        style: { input: { 'font-size': '16px', 'font-family': 'system-ui, sans-serif', color: '#141826' }, '.invalid': { color: '#A3231B' } },
+        createOrder: () => createOrder('card', true).catch(e => { detto = true; say(e.message, true); throw e; }),
+        onApprove: async data => { incasso = true; const d = await capture(data.orderID, 'card').catch(e => ({ success: false, incerto: true, error: e.message })); if (d.success) return paid(d, 'card'); detto = true; fail(d); if (d.attesa || d.incerto) return; incasso = false; libero(); },
+        onCancel: () => { detto = true; say('Verifica della banca chiusa: non è stato pagato nulla. Puoi riprovare.', true); libero(); },
+        onError: e => { console.error('Carta', e); guasto(e); libero(); },
+      });
+      if (!cf.isEligible()) return false;
+      const box = el.querySelector('#dgModulo'); box.innerHTML = MODULO_CARTA(esc(eur(amount))); box.hidden = false;
+      Promise.all([cf.NumberField({ placeholder: '1234 5678 9012 3456' }).render('#dgNumero'), cf.ExpiryField({ placeholder: 'MM/AA' }).render('#dgScadenza'), cf.CVVField({ placeholder: '123' }).render('#dgCvv'), cf.NameField({ placeholder: 'Mario Rossi' }).render('#dgNome')])
+        .catch(e => { console.warn('Modulo carta', e); segnala('card', e); box.hidden = true; guidaCarta(); });
+      vai = el.querySelector('#dgCardVai');
+      vai.addEventListener('click', async () => {
+        if (occupato || finished) return;
+        occupato = true; detto = false; say('');
+        try {
+          const st = await cf.getState();
+          if (st && st.isFormValid === false) { say('Controlla i dati della carta: numero, scadenza, CVV e nome devono essere completi.', true); return; }
+          vai.disabled = true; vai.textContent = 'Pagamento in corso…';
+          await cf.submit({});
+        } catch (e) { guasto(e); }
+        finally { if (!finished) libero(); }
+      });
+      return true;
+    };
+    let conModulo = false;
+    try { conModulo = moduloCarta(); } catch (e) { console.warn('Modulo carta', e); }
+    if (!conModulo) guidaCarta();
     button(paypal.FUNDING.PAYPAL, '#dgPayPal', 'paypal');
 
     /* Apple Pay: solo su iPhone, iPad e Mac con Safari */
