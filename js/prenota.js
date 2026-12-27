@@ -377,6 +377,8 @@ document.addEventListener('input',e=>{if(e.target.closest('#dataForm')){const er
 document.addEventListener('submit',e=>{if(e.target.id==='dataForm'){e.preventDefault();if(checkData())viewConfirm()}});
 
 (async()=>{
+  /* pagamenti in manutenzione: niente prenotazioni, che senza pagamento si annullerebbero da sole. Si prenota su WhatsApp */
+  if(window.DGManutenzione&&DGManutenzione.attiva()){box.innerHTML=DGManutenzione.riquadro('Pagamenti online in manutenzione','Per il momento dal sito non si può prenotare e pagare. Scrivici su WhatsApp la gita e quanti posti ti servono: prenoti con noi.','Buongiorno, vorrei prenotare una gita. Gita: … Posti: …');return}
   if(window.DGPagaOnline&&DGPagaOnline.regole)DGPagaOnline.regole().then(r=>{S.pay=r;const sb=$('#sendBtn');if(sb&&!sb.disabled&&obbl())viewConfirm()}).catch(()=>{});
   try{
     const all=await getGestionaleTrips();

@@ -3,6 +3,24 @@
    Si cancella da solo quando la prenotazione è pagata, annullata o scaduta. */
 (function () {
   'use strict';
+  /* MANUTENZIONE DEI PAGAMENTI, per tutto il sito: «true» = non si prenota e non si paga, si scrive su WhatsApp. «false» = tutto attivo.
+     Prova durante la manutenzione: prenota.html?prova=pagamenti riapre tutto per 24 ore, solo su quel telefono. */
+  const MANUTENZIONE = true;
+  const NUMERI = [['393662127916', '366 212 7916'], ['393208815899', '320 881 5899']];
+  window.DGManutenzione = {
+    attiva() {
+      if (!MANUTENZIONE) return false;
+      try {
+        if (new URLSearchParams(location.search).get('prova') === 'pagamenti') localStorage.setItem('dg-prova-pagamenti', String(Date.now() + 86400000));
+        return !(Number(localStorage.getItem('dg-prova-pagamenti')) > Date.now());
+      } catch { return true; }
+    },
+    riquadro(titolo, testo, messaggio) {
+      return `<div class="card stack manut" style="max-width:720px"><h2>${titolo}</h2><p>${testo}</p>
+        <div class="manut-b">${NUMERI.map(([n, t]) => `<a class="btn btn-wa" target="_blank" rel="noopener" href="https://wa.me/${n}?text=${encodeURIComponent(messaggio)}">WhatsApp ${t}</a>`).join('')}</div>
+        <p class="muted small">Solo messaggi WhatsApp, niente chiamate.</p></div>`;
+    }
+  };
   const K = 'dg-da-pagare';
   const leggi = () => { try { const d = JSON.parse(localStorage.getItem(K) || 'null'); if (!d || !d.id || !d.token) return null; if (d.fine && d.fine < Date.now()) { localStorage.removeItem(K); return null; } return d; } catch { return null; } };
   const salva = d => { try { localStorage.setItem(K, JSON.stringify(d)); } catch { /* memoria del telefono non disponibile: resta il link */ } };
@@ -24,7 +42,7 @@
   window.DGDaPagare = { leggi, salva, togli, link, linkIntero, riquadro, app, ora };
   if (document.getElementById('pay')) return;
   const mostra = () => {
-    const d = leggi(), m = document.getElementById('main'); if (!d || !m || document.getElementById('dgRipresa')) return;
+    const d = leggi(), m = document.getElementById('main'); if (window.DGManutenzione.attiva() || !d || !m || document.getElementById('dgRipresa')) return;
     const s = document.createElement('aside'); s.id = 'dgRipresa'; s.className = 'ripresa'; s.setAttribute('aria-label', 'Prenotazione da pagare');
     s.innerHTML = '<div class="wrap"><p><b>Hai una prenotazione da pagare</b><span></span></p><a class="btn btn-oro btn-piccolo">Paga ora</a></div>';
     s.querySelector('span').textContent = [d.viaggio, d.posti && d.posti.length ? (d.posti.length === 1 ? '1 posto' : d.posti.length + ' posti') : '', d.fine ? 'entro le ' + ora(d.fine) : ''].filter(Boolean).join(' · ');

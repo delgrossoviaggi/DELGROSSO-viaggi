@@ -33,6 +33,8 @@
 - Chi approva e non torna: si recupera riaprendo il link, o alla prima visita del sito (`recupera()`, al massimo ogni 2 minuti).
 - Da provare con una carta vera di un'altra persona; controllare anche la commissione applicata.
 
+**MANUTENZIONE pagamenti (dal 27/12 sera, chiesta da Nicola):** interruttore unico `MANUTENZIONE` in `js/ripresa.js` (mettere `false` e cambiare `?v=` per riaprire). Bloccate anche le nuove prenotazioni dal sito; contatti solo WhatsApp 366 212 7916 e 320 881 5899. Prova: `prenota.html?prova=pagamenti`, 24 ore su quel telefono.
+
 **Prezzi e locandine (26/12)**
 - +1 € su tutte le fermate: Campitello 3 e 10/1 a 21/31 €, Roma 6/1 a 51/61 €. Prenotazioni precedenti invariate.
 - Locandine aggiornate in `assets/locandine/`, collegate alle tre gite (`viaggi.locandina`).

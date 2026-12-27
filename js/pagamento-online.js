@@ -13,6 +13,7 @@
      Funziona anche dentro Instagram e se il resto di PayPal non si carica. «false» = quattro campi sulla pagina (MODULO_CARTA),
      che restano anche come riserva se PayPal non dà il link. */
   const CARTA_PAGINA = true;
+  const manutenzione = () => !!(window.DGManutenzione && window.DGManutenzione.attiva()); /* interruttore in js/ripresa.js */
   const PAGINA_CARTA = eur => `<div class="pay-form"><button type="button" class="pay-card-go" id="dgCartaVai">Paga ${eur} con la carta</button>
       <p class="muted small">Anche prepagata, senza conto PayPal. Si apre la pagina sicura di PayPal: scrivi email e dati della carta, conferma e torni qui da solo. Se ti chiede di accedere, scegli <b>«Paga con una carta»</b>.</p></div>`;
   /* Carta scritta direttamente sulla pagina: i quattro campi sono riquadri di PayPal, il sito non vede i dati. */
@@ -70,6 +71,7 @@
     try { cfg = await call('config', { bookingId: o.bookingId, token: o.token }); } catch (e) { return { ok: false, message: e.message }; }
     const no = { ok: false, motivo: cfg && cfg.motivo, message: cfg && cfg.message, scadeAlle: cfg && cfg.scadeAlle, enabled: !!(cfg && cfg.enabled) };
     if (!cfg || !cfg.enabled || !cfg.clientId || !cfg.payable || !(cfg.importo > 0)) return no;
+    if (manutenzione()) return { ...no, motivo: 'MANUTENZIONE', message: 'I pagamenti online sono in manutenzione.' };
     const amount = Number(cfg.importo);
     const sdk = c => `https://www.paypal.com/sdk/js?client-id=${encodeURIComponent(cfg.clientId)}&currency=EUR&intent=capture&components=${c}&enable-funding=card&locale=it_IT`;
     const tutti = sdk(WALLET ? 'buttons,applepay,googlepay,card-fields' : 'buttons,card-fields'), pt = { 'data-page-type': 'checkout' };
@@ -299,5 +301,5 @@
   /* ritorno dalla pagina di PayPal: la funzione chiede a PayPal com'è andata e, se il cliente ha approvato, incassa */
   const ritorno = orderId => call('ritorno', { orderId });
 
-  window.DGPagaOnline = { mount, regole, ritorno };
+  window.DGPagaOnline = { mount, regole, ritorno, manutenzione };
 })();

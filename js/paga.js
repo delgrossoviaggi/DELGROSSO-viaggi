@@ -85,6 +85,7 @@
     const r = await window.DGPagaOnline.mount(panel, { bookingId, token, intero: true, link: true, onPaid: pagato });
     if (!r || !r.ok) {
       const k = r && r.motivo && MOTIVI[r.motivo];
+      if (r && r.motivo === 'MANUTENZIONE') { box.innerHTML = window.DGManutenzione.riquadro('Pagamenti online in manutenzione', 'La tua prenotazione resta registrata. Per pagare scrivici su WhatsApp, oppure riprova più tardi con lo stesso link.', 'Buongiorno, devo pagare una prenotazione. Nome e cognome: …'); return; }
       if (k) { if (rip) rip.togli(bookingId); return show(k[0], k[1], k[2]); }
       if (r && r.enabled === false) return show('Pagamento online non disponibile', 'In questo momento il pagamento online è sospeso: contatta DELGROSSO per pagare.', 'err');
       return show('Pagamento non disponibile', (r && r.message) || 'Il pagamento online non si è caricato: controlla la connessione e ricarica la pagina.', 'err');
