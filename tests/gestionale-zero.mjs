@@ -101,3 +101,53 @@ test('plastico: orario alle fermate e strada dentro l’isola', async () => {
   assert.equal(P.orologio(f, 3.6).fase, 'viaggio'); assert.equal(P.orologio(f, P.durata(2)).fase, 'arrivo');
   for (let d = 0; d < 90; d += 3) { const p = P.punto(d); assert.ok(Math.hypot(p.x, p.y) < 15); assert.ok(Math.abs(Math.hypot(p.dx, p.dy) - 1) < 1e-6); }
 });
+
+/* ---------- viaggi, conti, flotta, scadenze, calendario ---------- */
+const M = await import('../gestionale-zero/js/gestione.js');
+const piena = () => ({ ...base(), autisti: [{ id: 'u1', nome: 'Aldo' }], noleggi: [], scadenze: [], fermi: [], imp: { kmLitro: 4, gasolio: 200 } });
+const G0 = { nome: 'Roma', data: '2027-02-06', prezzo: 5000, mezzo: 'm1', fermate: [{ nome: 'Foggia', ora: '06:30' }, { nome: 'Rotondo', ora: '05:10', prezzo: 6000 }], previsti: { Carburante: 40000 }, minimo: 40, inclusi: ['Colazione'] };
+test('viaggio: si crea, ordina le fermate, rifiuta bus occupato e date sbagliate', () => {
+  const x = c(); let s = M.salvaGita(piena(), G0, x); const g = R.gitaDi(s, x.id);
+  assert.deepEqual([g.fermate[0].nome, g.costi], ['Rotondo', 40000]);
+  assert.throws(() => M.salvaGita(s, { ...G0, nome: 'Bari' }, c()), /occupato.*Roma/); s = M.salvaGita(s, { ...G0, nome: 'Bari', mezzo: 'm2' }, c());
+  assert.throws(() => M.salvaGita(s, { ...G0, data: '2027-01-01' }, c()), /oggi in poi/); assert.throws(() => M.salvaGita(s, { ...G0, data: '2027-03-06', fine: '2027-03-05' }, c()), /ritorno/);
+});
+test('viaggio: la modifica rispetta chi ha già prenotato', () => {
+  const x = c(); let s = M.salvaGita(piena(), G0, x), y = c(); s = R.prenota(s, { gita: x.id, bus: 'b1', nome: 'Prova', fermata: 'Foggia', posti: [5] }, y);
+  s = M.salvaGita(s, { ...G0, id: x.id, prezzo: 7000 }, c()); assert.equal(R.prenDi(s, y.id).totale, 5000); assert.equal(R.gitaDi(s, x.id).prezzo, 7000);
+  assert.throws(() => M.salvaGita(s, { ...G0, id: x.id, fermate: [{ nome: 'Rotondo' }] }, c()), /Foggia/); assert.throws(() => M.salvaGita(s, { ...G0, id: x.id, mezzo: 'm2' }, c()), /mancano posti/);
+  s = R.incassa(s, { pren: y.id, cent: 2000, metodo: 'POS' }, c()); s = M.annullaGita(s, { gita: x.id, motivo: 'Neve' }, c()); assert.equal(R.daFare(s, '2027-01-10').find(f => f.tipo === 'rimborso').cent, 2000);
+});
+test('conti: entrate, uscite, voci, annullo e cassa', () => {
+  let [s, id] = pren(piena()); s = R.incassa(s, { pren: id, cent: 10000, metodo: 'Contanti' }, c());
+  const x = c(); s = M.registra(s, { tipo: 'spesa', categoria: 'Officina', cent: 3000, metodo: 'Contanti', mezzo: 'm1' }, x); s = M.registra(s, { tipo: 'entrata', categoria: 'Altro', cent: 500, metodo: 'Contanti', giorno: '2026-12-30' }, c());
+  let p = M.periodo(s, '2027-01-01', '2027-01-31'); assert.deepEqual([p.entrate, p.uscite, p.utile], [10000, 3000, 7000]); assert.equal(R.cassa(s, 'Nicola'), 7500);
+  assert.deepEqual(M.mesi(s, '2027-01', 2).map(m => m.utile), [500, 7000]);
+  s = M.annullaMovimento(s, { id: x.id }, c()); assert.equal(M.periodo(s, '2027-01-01', '2027-01-31').uscite, 0); assert.equal(R.cassa(s, 'Nicola'), 10500);
+  assert.throws(() => M.registra(s, { tipo: 'spesa', categoria: 'Officina', cent: 1, metodo: 'POS', giorno: '2027-02-01' }, c()), /futuro/);
+  s = M.registra(s, { tipo: 'spesa', categoria: 'Altro', cent: 1250, metodo: 'POS', nota: '=1+1; "x"' }, c()); assert.match(M.csv(s, '2027-01-01', '2027-01-31'), /"'=1\+1; ""x""".*-12,50/);
+});
+test('noleggi: il preventivo non blocca il bus, la conferma sì', () => {
+  const N = { cliente: 'Scuola', percorso: 'Matera', da: '2027-01-20', a: '2027-01-21', mezzo: 'm1', importo: 90000 }, x = c(); let s = M.salvaNoleggio(piena(), N, x);
+  assert.throws(() => M.statoNoleggio(s, { id: x.id, stato: 'confermato' }, c()), /occupato/); assert.throws(() => M.incassaNoleggio(s, { id: x.id, cent: 1, metodo: 'POS' }, c()), /supera/);
+  const y = c(); s = M.salvaNoleggio(s, { ...N, da: '2027-01-25', a: '', confermato: true }, y); s = M.incassaNoleggio(s, { id: y.id, cent: 40000, metodo: 'Bonifico' }, c()); assert.equal(M.residuoNoleggio(s, s.noleggi[1]), 50000);
+  assert.throws(() => M.fermaMezzo(s, { mezzo: 'm1', da: '2027-01-24', a: '2027-01-26', motivo: 'Freni' }, c()), /occupato/);
+});
+test('scadenze: avviso sulla gita a rischio, rinnovo e costo nei conti', () => {
+  const x = c(); let s = M.nuovaScadenza(piena(), { tipo: 'Assicurazione', mezzo: 'm1', data: '2027-01-15', ogni: 12 }, x), [z] = M.scadenze(s, '2027-01-10');
+  assert.deepEqual([z.stato, z.giorni, z.rischio.nome], ['vicina', 5, 'a']);
+  s = M.scadenzaFatta(s, { id: x.id, cent: 80000, metodo: 'Bonifico' }, c()); assert.equal(s.scadenze[0].data, '2028-01-15'); assert.equal(M.scadenze(s, '2027-01-10')[0].rischio, null); assert.equal(M.schedaMezzo(s, 'm1', '2027-01-10').spese, 80000);
+  const y = c(); s = M.nuovaScadenza(s, { tipo: 'Pagamento', nota: 'Hotel', data: '2027-01-12' }, y); s = M.scadenzaFatta(s, { id: y.id }, c()); assert.equal(s.scadenze.length, 1);
+  assert.equal(M.piuMesi('2027-01-31', 1), '2027-02-28');
+});
+test('calendario: feste, settimane e giorni liberi', () => {
+  assert.deepEqual([M.pasqua(2026), M.pasqua(2027), M.pasqua(2028)], ['2026-04-05', '2027-03-28', '2028-04-16']); assert.equal(M.festa('2027-03-29'), 'Pasquetta');
+  assert.equal(M.settimane('2027-02').length, 4); assert.equal(M.settimane('2027-01')[0][0], '2026-12-28');
+  assert.deepEqual(M.giorniLiberi(piena(), '2027-01-04', '2027-01-10'), ['2027-01-06', '2027-01-09', '2027-01-10']); assert.equal(M.delGiorno(piena(), '2027-01-20').length, 2);
+});
+test('locandina: momento, prezzi per fermata e testo senza dati inventati', () => {
+  const x = c(); let s = M.salvaGita(piena(), { ...G0, nome: 'Campitello sulla neve' }, x); assert.equal(M.momento(s, x.id).k, 'ultimi'); const t = M.testoPost(s, x.id);
+  assert.match(t, /restano 6 posti/); assert.match(t, /50 € a persona da Foggia/); assert.match(t, /60 € a persona da Rotondo/); assert.match(t, /05:10 Rotondo/); assert.equal(M.tema('Campitello sulla neve'), 'neve');
+  s = R.prenota(s, { gita: x.id, bus: 'b1', nome: 'Tutti', fermata: 'Foggia', posti: [1, 2, 3, 4, 5, 6] }, c()); assert.match(M.testoPost(s, x.id), /completo/);
+});
+test('la demo completa si costruisce in ogni giorno dell’anno', () => { for (const d of ['2027-01-01', '2027-02-28', '2027-07-15', '2027-12-31']) { const s = crea(d); assert.ok(M.scadenze(s, d).length > 5); assert.ok(M.periodo(s, R.piuGiorni(d, -30), d).lista.length); } });

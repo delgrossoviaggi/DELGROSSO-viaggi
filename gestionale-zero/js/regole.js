@@ -8,7 +8,7 @@ export const CATEGORIE = ['Carburante', 'Pedaggi', 'Parcheggio', 'Autista', 'Ing
 export const giornoDi = iso => new Date(iso).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
 export const piuGiorni = (g, n) => { const d = new Date(g + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 export const giorniTra = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 864e5);
-const trova = (lista, id, nome) => { const x = lista.find(v => v.id === id); if (!x) throw new Error(nome + ' non trovata.'); return x; };
+export const trova = (lista, id, nome) => { const x = lista.find(v => v.id === id); if (!x) throw new Error(nome + ' non trovata.'); return x; };
 export const gitaDi = (s, id) => trova(s.gite, id, 'Gita');
 export const prenDi = (s, id) => trova(s.prenotazioni, id, 'Prenotazione');
 export const attive = (s, gitaId) => s.prenotazioni.filter(p => p.gita === gitaId && !p.annullata);
@@ -30,7 +30,7 @@ export function vicini(s, gitaId, bus, quanti, tranne = '') {
   let best = null;
   for (const p of punti) {
     const d = q => Math.abs(q.r - p.r) * 2.2 + Math.abs(q.c - p.c), g = [...punti].sort((a, b) => d(a) - d(b) || a.n - b.n).slice(0, quanti);
-    const costo = g.reduce((a, q) => a + d(q), 0) + p.r * .01; if (!best || costo < best.costo - 1e-9) best = { costo, g };
+    const costo = g.reduce((a, q) => a + d(q), 0) + p.r * .12; if (!best || costo < best.costo - 1e-9) best = { costo, g };
   }
   return best.g.map(q => q.n).sort((a, b) => a - b);
 }
@@ -98,8 +98,8 @@ export function pronta(s, gitaId) {
 /* contanti in mano a un operatore: solo contanti, comprese le consegne tra colleghi. I pagamenti online non passano dalle casse */
 export const cassa = (s, op) => s.movimenti.reduce((a, m) => {
   if (m.tipo === 'consegna') return a + (m.a === op ? m.cent : 0) - (m.chi === op ? m.cent : 0);
-  if (m.metodo !== 'Contanti' || m.chi !== op) return a;
-  return a + (m.tipo === 'incasso' ? m.cent : -m.cent);
+  if (m.metodo !== 'Contanti' || m.chi !== op || m.tipo === 'annullato') return a;
+  return a + (m.tipo === 'incasso' || m.tipo === 'entrata' ? m.cent : -m.cent);
 }, 0);
 export const perFermata = (s, gitaId) => gitaDi(s, gitaId).fermate.map(f => ({ ...f, lista: attive(s, gitaId).filter(p => p.fermata === f.nome) }));
 export function daFare(s, oggi) {
@@ -117,10 +117,10 @@ export function daFare(s, oggi) {
 }
 
 /* ---------- operazioni ---------- */
-const importo = c => { if (!Number.isInteger(c) || c <= 0) throw new Error('Scrivi un importo valido.'); return c; };
-const metodo = m => { if (!METODI.includes(m)) throw new Error('Scegli come sono stati pagati.'); return m; };
+export const importo = c => { if (!Number.isInteger(c) || c <= 0) throw new Error('Scrivi un importo valido.'); return c; };
+export const metodo = m => { if (!METODI.includes(m)) throw new Error('Scegli come sono stati pagati.'); return m; };
 const operatore = (s, o) => { if (!s.operatori.includes(o)) throw new Error('Operatore non riconosciuto.'); return o; };
-const aperta = g => { if (g.chiusa) throw new Error('La gita è chiusa: riaprila per modificarla.'); return g; };
+export const aperta = g => { if (g.chiusa) throw new Error('La gita è chiusa: riaprila per modificarla.'); return g; };
 function controllaPosti(s, g, bus, posti, tranne) {
   if (!posti.length) throw new Error('Scegli almeno un posto.');
   if (new Set(posti).size !== posti.length) throw new Error('Un posto è stato scelto due volte.');
@@ -129,7 +129,7 @@ function controllaPosti(s, g, bus, posti, tranne) {
   return [...posti].sort((a, b) => a - b);
 }
 /* ctx = { chi, ora, id }: chi lo fa, quando, e un codice unico. Lo stesso codice due volte (doppio tocco) non registra due volte */
-function esegui(s, ctx, testo, fn) {
+export function esegui(s, ctx, testo, fn) {
   operatore(s, ctx.chi);
   if (s.registro.some(r => r.id === ctx.id)) return s;
   const n = structuredClone(s); const t = fn(n);

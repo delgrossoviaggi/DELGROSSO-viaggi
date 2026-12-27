@@ -1,18 +1,20 @@
 /* DATI FINTI. Nessun collegamento al database vero: tutto resta nel browser di chi prova. Persone, numeri e importi sono inventati.
    Le piantine sono i modelli GT53 e GT63 già usati dal sito. Quando il gestionale sarà pronto, questo file verrà sostituito dal collegamento ai dati veri. */
 import * as R from './regole.js';
+import * as M from './gestione.js';
 export const OPERATORI = ['Nicola', 'Raffaele'];
 const file = (prima, resto) => { const out = []; let n = 1; const f = k => Array.from({ length: k }, () => out.push([n++, n++, 'aisle', n++, n++])); f(7); out.push([n++, n++, 'empty', 'empty', 'door']); if (prima) out.push([n++, n++, 'empty', 'empty', 'empty']); f(resto); out.push([n++, n++, n++, n++, n++]); return out; };
 export const MEZZI = [
-  { id: 'rosso', nome: 'GT 63 rosso', breve: 'Rosso', livrea: 'rossa', foto: 'img/rosso.jpg', file: file(false, 7) },
-  { id: 'bianco', nome: 'GT 63 bianco', breve: 'Bianco', livrea: 'bianca', foto: 'img/bianco.jpg', file: file(false, 7) },
-  { id: 'gt53', nome: 'GT 53', breve: 'GT 53', livrea: 'grigia', assi: 2, foto: '', file: file(true, 4) }
+  { id: 'rosso', nome: 'GT 63 rosso', breve: 'Rosso', livrea: 'rossa', km: 412300, foto: 'img/rosso.jpg', file: file(false, 7) },
+  { id: 'bianco', nome: 'GT 63 bianco', breve: 'Bianco', livrea: 'bianca', km: 388750, foto: 'img/bianco.jpg', file: file(false, 7) },
+  { id: 'gt53', nome: 'GT 53', breve: 'GT 53', livrea: 'grigia', assi: 2, km: 736900, foto: '', file: file(true, 4) },
+  { id: 'limo', nome: 'Limousine Bus', breve: 'Limousine', livrea: 'limo', soloNoleggio: true, postiDichiarati: 30, km: 201400, foto: '', file: [] }
 ];
 const NOMI = 'Marta Colasante,Luca Ferrante,Sara Montuori,Piero Lombardi,Elena Rinaldi,Dario Santoro,Rita Palmieri,Ugo Marchetti,Carla Benedetti,Nino Caputo,Ada Fontana,Leo Martelli,Gina Orlando,Aldo Pellegrini,Teresa Villani,Mimmo Grieco,Ilaria Sforza,Rocco De Santis,Bianca Moretti,Franco Leone,Nadia Costa,Vito Gentile,Lucia Serra,Paolo Riva,Dora Bassi,Enzo Greco'.split(',');
 export function crea(oggi) {
-  let s = { operatori: OPERATORI, mezzi: MEZZI, gite: [], prenotazioni: [], movimenti: [], attesa: [], consensi: {}, registro: [] }, k = 0;
+  let s = { operatori: OPERATORI, mezzi: structuredClone(MEZZI), autisti: [{ id: 'a1', nome: 'Autista di prova 1' }, { id: 'a2', nome: 'Autista di prova 2' }], noleggi: [], scadenze: [], fermi: [], imp: { kmLitro: 3.3, gasolio: 170 }, gite: [], prenotazioni: [], movimenti: [], attesa: [], consensi: {}, registro: [] }, k = 0;
   const F = [['San Severo', '05:30', 'Stazione'], ['Apricena', '05:50', 'Villa comunale'], ['San Nicandro', '06:10', 'Piazza centrale'], ['Foggia', '06:45', 'Casello autostradale']];
-  const G = (id, nome, g, prezzo, mezzi, costi, extra = {}) => s.gite.push({ id, nome, data: R.piuGiorni(oggi, g), prezzo, costi, minimo: 40, fermate: F.map(([nome, ora, luogo]) => ({ nome, ora, luogo })), bus: mezzi.map((m, i) => ({ id: 'b' + (i + 1), mezzo: m })), pagamentoIntero: false, chiusa: false, ...extra });
+  const G = (id, nome, g, prezzo, mezzi, costi, extra = {}) => s.gite.push({ id, nome, data: R.piuGiorni(oggi, g), prezzo, costi, minimo: 40, fermate: F.map(([nome, ora, luogo]) => ({ nome, ora, luogo })), bus: mezzi.map((m, i) => ({ id: 'b' + (i + 1), mezzo: m })), pagamentoIntero: false, chiusa: false, finta: true, previsti: { Carburante: Math.round(costi * .5), Pedaggi: Math.round(costi * .15), Autista: costi - Math.round(costi * .5) - Math.round(costi * .15) }, inclusi: ['Viaggio in autobus GT', 'Colazione a bordo'], autista: mezzi[0] === 'bianco' ? 'a2' : 'a1', ...extra });
   G('napoli', 'Napoli e San Gregorio', 2, 3500, ['rosso'], 118000);
   G('roma', 'Roma, giornata libera', 9, 5000, ['bianco'], 152000);
   G('neve', 'Campitello sulla neve', 16, 3000, ['rosso', 'bianco'], 172000, { pagamentoIntero: true });
@@ -35,8 +37,18 @@ export function crea(oggi) {
   s = R.annulla(s, { pren: R.attive(s, 'roma')[2].id }, ctx(0));
   s = R.inAttesa(s, { gita: 'neve', nome: 'Silvia Donati', tel: '555 0190', quanti: 3 }, ctx(-1)); s = R.inAttesa(s, { gita: 'napoli', nome: 'Oreste Bruni', tel: '555 0191', quanti: 2 }, ctx(0));
   const c = Math.floor(R.cassa(s, 'Raffaele') / 20000) * 10000; if (c > 0) s = R.consegna(s, { a: 'Nicola', cent: c }, ctx(0, 'Raffaele'));
+  /* contabilità, flotta e scadenze di prova */
+  const mv = (tipo, categoria, cent, metodo, g, o = {}) => { s = M.registra(s, { tipo, categoria, cent, metodo, giorno: R.piuGiorni(oggi, g), ...o }, ctx(g)); };
+  for (const [g, e, u] of [[-152, 410000, 268000], [-121, 655000, 371000], [-92, 520000, 402000], [-61, 388000, 291000], [-33, 742000, 455000]]) { mv('entrata', 'Noleggio', Math.round(e * .7), 'Bonifico', g, { nota: 'Noleggi del mese' }); mv('entrata', 'Limousine Bus', Math.round(e * .3), 'Bonifico', g - 2, { nota: 'Feste ed eventi' }); mv('spesa', 'Carburante', Math.round(u * .55), 'POS', g, { nota: 'Rifornimenti del mese' }); mv('spesa', 'Stipendi', Math.round(u * .45), 'Bonifico', g - 1); }
+  mv('spesa', 'Officina', 46000, 'Bonifico', -6, { mezzo: 'rosso', nota: 'Pastiglie freni' }); mv('spesa', 'Pubblicità', 6000, 'POS', -5, { nota: 'Volantini' }); mv('spesa', 'Ufficio', 4500, 'POS', -8);
+  const nl = (cliente, percorso, mezzo, da, a, importo, confermato, g) => { const c = ctx(g); s = M.salvaNoleggio(s, { cliente, tel: '555 0170', percorso, mezzo, da: R.piuGiorni(oggi, da), a: R.piuGiorni(oggi, a), importo, confermato }, c); return c.id; };
+  const n1 = nl('Scuola di prova', 'San Severo, Matera', 'gt53', 11, 11, 95000, true, -9); s = M.incassaNoleggio(s, { id: n1, cent: 30000, metodo: 'Bonifico' }, ctx(-4)); nl('Festa di prova', 'Giro serale, San Severo', 'limo', 5, 5, 60000, true, -3); nl('Società sportiva di prova', 'San Severo, Pescara', 'bianco', 22, 23, 140000, false, -1);
+  const sc = (tipo, g, ogni, o) => { s = M.nuovaScadenza(s, { tipo, data: R.piuGiorni(oggi, g), ogni, ...o }, ctx(-9)); };
+  sc('Estintori', -4, 6, { mezzo: 'rosso' }); sc('Revisione', 7, 12, { mezzo: 'bianco' }); sc('Pagamento', 12, 0, { nota: 'Saldo hotel di prova' }); sc('Assicurazione', 26, 12, { mezzo: 'rosso' }); sc('Tachigrafo', 48, 24, { mezzo: 'gt53' }); sc('CQC', 63, 60, { autista: 'a2' }); sc('Revisione', 118, 12, { mezzo: 'rosso' }); sc('Bollo', 95, 12, { mezzo: 'gt53' }); sc('Revisione', 171, 12, { mezzo: 'limo' });
+  s = M.fermaMezzo(s, { mezzo: 'gt53', da: R.piuGiorni(oggi, 3), a: R.piuGiorni(oggi, 5), motivo: 'Tagliando in officina' }, ctx(-1));
   return s;
 }
-const K = 'dg-zero-demo-4';
-export function apri(oggi) { try { const x = JSON.parse(localStorage.getItem(K)); if (x && x.oggi === oggi) return x.s; } catch {} return crea(oggi); }
+const K = 'dg-zero-demo-5';
+export function apri(oggi) { try { const x = JSON.parse(localStorage.getItem(K)); if (x?.s?.noleggi) return x.s; } catch {} return crea(oggi); }
 export function salva(oggi, s) { try { localStorage.setItem(K, JSON.stringify({ oggi, s })); } catch {} }
+export const azzera = () => { try { localStorage.removeItem(K); } catch {} };
