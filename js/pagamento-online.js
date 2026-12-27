@@ -9,6 +9,12 @@
   /* Apple Pay e Google Pay: compaiono solo se PayPal li dichiara attivi per il conto e il telefono li supporta.
      Se PayPal ne rifiuta uno, il pulsante si nasconde e restano carta e PayPal. «false» li spegne tutti e due. */
   const WALLET = true;
+  /* Carta sulla pagina intera di PayPal: il cliente va su PayPal, scrive la carta, conferma con la banca e torna qui da solo.
+     Funziona anche dentro Instagram e se il resto di PayPal non si carica. «false» = quattro campi sulla pagina (MODULO_CARTA),
+     che restano anche come riserva se PayPal non dà il link. */
+  const CARTA_PAGINA = true;
+  const PAGINA_CARTA = eur => `<div class="pay-form"><button type="button" class="pay-card-go" id="dgCartaVai">Paga ${eur} con la carta</button>
+      <p class="muted small">Anche prepagata, senza conto PayPal. Si apre la pagina sicura di PayPal: scrivi email e dati della carta, conferma e torni qui da solo. Se ti chiede di accedere, scegli <b>«Paga con una carta»</b>.</p></div>`;
   /* Carta scritta direttamente sulla pagina: i quattro campi sono riquadri di PayPal, il sito non vede i dati. */
   const MODULO_CARTA = eur => `<div class="pay-form"><h4>Paga con la carta</h4>
       <label>Numero della carta</label><div class="pf" id="dgNumero"></div>
@@ -38,7 +44,7 @@
 
   async function call(action, body) {
     let r;
-    try { r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, ...body }), cache: 'no-store' }); }
+    try { r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, ...body }), cache: 'no-store', keepalive: action === 'report' }); }
     catch { throw new Error('Connessione interrotta. Controlla la rete e riprova.'); }
     const d = await r.json().catch(() => null);
     if (!d) throw new Error('Servizio di pagamento non raggiungibile. Riprova tra qualche secondo.');
@@ -69,15 +75,14 @@
     const tutti = sdk(WALLET ? 'buttons,applepay,googlepay,card-fields' : 'buttons,card-fields'), pt = { 'data-page-type': 'checkout' };
     try { await load(tutti, pt).catch(() => new Promise(r => setTimeout(r, 700)).then(() => load(tutti, pt))); /* secondo tentativo: a volte PayPal non risponde al primo */ }
     catch { /* conto non abilitato ad Apple Pay / Google Pay: restano PayPal e carta */
-      try { await load(sdk('buttons'), { 'data-page-type': 'checkout' }); } catch (e) { traccia(o, 'paypal-non-caricato', '', '', e); return { ...no, message: 'Il pagamento online non si è caricato: controlla la connessione e riprova.' }; } }
-    const paypal = window.paypal;
-    if (!paypal || !paypal.Buttons) traccia(o, 'paypal-incompleto');
-    if (!paypal || !paypal.Buttons) return { ...no, message: 'Il pagamento online non si è caricato: riprova.' };
+      try { await load(sdk('buttons'), { 'data-page-type': 'checkout' }); } catch (e) { traccia(o, 'paypal-non-caricato', '', '', e); if (!CARTA_PAGINA) return { ...no, message: 'Il pagamento online non si è caricato: controlla la connessione e riprova.' }; } }
+    const paypal = window.paypal && window.paypal.Buttons ? window.paypal : null;
+    if (!paypal && !CARTA_PAGINA) return { ...no, message: 'Il pagamento online non si è caricato: riprova.' };
 
     el.innerHTML = `<h3>${o.obbligatorio ? 'Paga ' + esc(eur(amount)) + ' per confermare' : o.intero ? 'Paga ora online ' + esc(eur(amount)) : 'Vuoi pagare subito tutto online? ' + esc(eur(amount))}</h3>
       <p class="muted small">${o.intero || o.obbligatorio ? '' : 'Così non devi versare l’acconto in contanti. '}Pagamento sicuro gestito da PayPal: noi non vediamo i dati della carta. Non serve un conto PayPal.</p>
       <div class="pay-wallets"><div id="dgApple" hidden></div><div id="dgGoogle" hidden></div></div>
-        <div id="dgPayPal"></div><p class="pay-oppure">oppure con la carta</p>
+        ${paypal ? '<div id="dgPayPal"></div><p class="pay-oppure">oppure con la carta</p>' : ''}
       <div id="dgModulo" hidden></div><div id="dgCard" hidden>${GUIDA_CARTA}</div>
       <p class="pay-msg" id="dgPayMsg" role="status" hidden></p>`;
     el.hidden = false;
@@ -147,7 +152,7 @@
     }); };
     /* Modulo carta sulla pagina */
     const moduloCarta = () => {
-      if (!paypal.CardFields) return false;
+      if (!paypal || !paypal.CardFields) return false;
       let vai, occupato = false, detto = false, incasso = false, approvato = false;
       /* mentre si registra l'incasso il pulsante resta bloccato: un secondo tocco non deve creare un secondo pagamento */
       const libero = () => { if (incasso) return; occupato = false; if (vai) { vai.disabled = false; vai.textContent = 'Paga ' + eur(amount); } };
@@ -181,15 +186,37 @@
       return true;
     };
     let conModulo = false;
-    try { conModulo = moduloCarta(); } catch (e) { console.warn('Modulo carta', e); }
-    passo('pagina-aperta', '', (conModulo ? 'modulo carta' : 'guida carta') + (window.DGDaPagare && DGDaPagare.app() ? ' dentro ' + DGDaPagare.app() : ''));
-    if (!conModulo) guidaCarta();
-    button(paypal.FUNDING.PAYPAL, '#dgPayPal', 'paypal');
+    const riservaCarta = () => { try { conModulo = moduloCarta(); } catch (e) { console.warn('Modulo carta', e); } if (!conModulo && paypal) guidaCarta(); return conModulo || !!paypal; };
+    /* Carta sulla pagina di PayPal: si ricorda la prenotazione su questo telefono, poi si va; al ritorno la riprende paga.js */
+    const cartaPagina = () => {
+      const box = el.querySelector('#dgModulo'); box.innerHTML = PAGINA_CARTA(esc(eur(amount))); box.hidden = false;
+      const b = el.querySelector('#dgCartaVai'), testo = b.textContent; let via = false;
+      const pronto = () => { via = false; b.disabled = false; b.textContent = testo; };
+      window.addEventListener('pageshow', e => { if (e.persisted) pronto(); });
+      b.addEventListener('click', async () => {
+        if (via || finished) return; via = true; b.disabled = true; b.textContent = 'Apro la pagina sicura…'; say('');
+        let d;
+        try { d = await call('create', { bookingId: o.bookingId, token: o.token, source: 'card', pagina: true }); }
+        catch (e) { say(e.message, true); return pronto(); }
+        if (!d.success) { say(d.error || KO, true); return pronto(); }
+        ultimo = d.orderId;
+        if (!d.vai) { passo('pagina-carta-senza-link', 'card'); box.innerHTML = ''; box.hidden = true; if (!riservaCarta()) say(KO, true); return; }
+        const rip = window.DGDaPagare;
+        if (rip) { const m = rip.leggi(); rip.salva({ ...(m && m.id === o.bookingId ? m : { id: o.bookingId, token: o.token, fine: Date.parse(cfg.scadeAlle || '') || Date.now() + 86400000 }), ordine: d.orderId }); }
+        passo('vai-a-paypal', 'card');
+        window.location.assign(d.vai);
+      });
+    };
+    if (CARTA_PAGINA) cartaPagina();
+    else { try { conModulo = moduloCarta(); } catch (e) { console.warn('Modulo carta', e); } }
+    passo('pagina-aperta', '', (CARTA_PAGINA ? 'carta su PayPal' : conModulo ? 'modulo carta' : 'guida carta') + (paypal ? '' : ' senza SDK') + (window.DGDaPagare && DGDaPagare.app() ? ' dentro ' + DGDaPagare.app() : ''));
+    if (!CARTA_PAGINA && !conModulo) guidaCarta();
+    if (paypal) button(paypal.FUNDING.PAYPAL, '#dgPayPal', 'paypal');
 
     /* Apple Pay: solo su iPhone, iPad e Mac con Safari */
     (async () => {
       try {
-        if (!WALLET || !window.ApplePaySession || !ApplePaySession.canMakePayments || !ApplePaySession.canMakePayments() || !paypal.Applepay) return;
+        if (!WALLET || !window.ApplePaySession || !ApplePaySession.canMakePayments || !ApplePaySession.canMakePayments() || !paypal || !paypal.Applepay) return;
         await load('https://applepay.cdn-apple.com/jsapi/1.latest/apple-pay-sdk.js', { crossorigin: '' });
         const ap = paypal.Applepay(), c = await ap.config();
         if (!c || !c.isEligible) return;
@@ -220,7 +247,7 @@
     /* Google Pay: su Android e Chrome con una carta salvata */
     (async () => {
       try {
-        if (!WALLET || !paypal.Googlepay) return;
+        if (!WALLET || !paypal || !paypal.Googlepay) return;
         await load('https://pay.google.com/gp/p/js/pay.js');
         if (!window.google || !google.payments || !google.payments.api) return;
         const gp = paypal.Googlepay(), c = await gp.config();
@@ -269,5 +296,8 @@
     catch { return { enabled: false, obbligatorio: false, minuti: 20 }; }
   }
 
-  window.DGPagaOnline = { mount, regole };
+  /* ritorno dalla pagina di PayPal: la funzione chiede a PayPal com'è andata e, se il cliente ha approvato, incassa */
+  const ritorno = orderId => call('ritorno', { orderId });
+
+  window.DGPagaOnline = { mount, regole, ritorno };
 })();

@@ -26,10 +26,21 @@
   const show = (title, text, kind) => {
     box.innerHTML = `<div class="${kind === 'ok' ? 'ok-box' : 'err'}"><b>${esc(title)}</b><br>${esc(text)}</div>${CONTATTI}`;
   };
-  const m = String(location.hash || '').replace(/^#/, '').match(/^([0-9a-f-]{36})\.(.+)$/i);
+  const rip = window.DGDaPagare, mia = rip && rip.leggi(), q = new URLSearchParams(location.search);
+  /* si torna dalla pagina di PayPal: ?ritorno=1&token=<ordine> oppure ?annullato=1. La prenotazione è quella ricordata su questo telefono. */
+  const annullato = q.has('annullato'), ordineRitorno = q.has('ritorno') && /^[A-Z0-9]{8,40}$/.test(q.get('token') || '') ? q.get('token') : '';
+  if (annullato || q.has('ritorno')) { try { history.replaceState(null, '', mia ? rip.link(mia) : 'paga.html'); } catch (e) { console.warn(e); } }
+  const m = (annullato || ordineRitorno) && mia ? [0, mia.id, encodeURIComponent(mia.token)] : String(location.hash || '').replace(/^#/, '').match(/^([0-9a-f-]{36})\.(.+)$/i);
+  if (!m && ordineRitorno) {
+    /* tornato in un altro browser: si incassa lo stesso, senza mostrare la prenotazione */
+    box.innerHTML = '<p>Controllo il pagamento con PayPal…</p>';
+    window.DGPagaOnline.ritorno(ordineRitorno).then(d => d.success ? show('Pagamento ricevuto: ' + eur(d.importo), 'La prenotazione è confermata' + (d.ricevuta ? ', ricevuta n. ' + d.ricevuta : '') + '. Grazie!', 'ok') : show('Pagamento non completato', d.error || 'Riapri il link della prenotazione e riprova.', 'err'))
+      .catch(() => show('Non riusciamo a controllare il pagamento', 'Non pagare di nuovo: ricarica la pagina tra un minuto oppure scrivici su WhatsApp.', 'err'));
+    return;
+  }
   if (!m) { show(MOTIVI.PRENOTAZIONE_NON_TROVATA[0], MOTIVI.PRENOTAZIONE_NON_TROVATA[1], 'err'); return; }
   const bookingId = m[1], token = decodeURIComponent(m[2]);
-  const rip = window.DGDaPagare, mia = rip && rip.leggi(), salvata = mia && mia.id === bookingId ? mia : null;
+  const salvata = mia && mia.id === bookingId ? mia : null;
   /* prenotazione fatta dal sito e pagata da qui: conferma in PDF, copia nel gestionale e avviso agli operatori, come nella pagina di prenotazione */
   const avvisa = () => fetch('https://chkuayhbmitdmzmmvona.supabase.co/functions/v1/dg108-avvisi', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'pagata', bookingId, token }), cache: 'no-store', keepalive: true }).catch(e => console.warn('Avviso operatori non mandato', e));
   async function conferma(d, dove) {
@@ -47,17 +58,31 @@
     box.innerHTML = `<div class="pay-sum" id="paySum" hidden></div><div class="pay-online" id="payPanel"><p class="muted">Preparo il pagamento…</p></div><div id="payLink"></div>${CONTATTI}`;
     const panel = document.getElementById('payPanel'), sum = document.getElementById('paySum');
     if (!window.DGPagaOnline) { show('Pagamento non disponibile', 'La pagina non si è caricata del tutto: ricaricala e riprova.', 'err'); return; }
-    const r = await window.DGPagaOnline.mount(panel, {
-      bookingId, token, intero: true, link: true,
-      onPaid: d => {
+    const pagato = d => {
         document.getElementById('payLink').innerHTML = '';
         if (rip) rip.togli(bookingId);
         avvisa();
         sum.hidden = false;
         sum.innerHTML = `<p class="pay-done">Grazie! Hai pagato ${esc(eur(d.importo))}${d.ricevuta ? ', ricevuta n. ' + esc(d.ricevuta) : ''}. Puoi chiudere questa pagina: DELGROSSO vede il pagamento subito.</p>`;
         conferma(d, sum);
+    };
+    /* ordine già approvato su PayPal (ritorno, o pagina chiusa dopo aver pagato): si incassa prima di proporre un altro pagamento */
+    const ordine = ordineRitorno || (salvata && salvata.ordine) || '';
+    let avviso = annullato ? 'Pagamento interrotto: non è stato preso nulla. Puoi riprovare.' : '';
+    if (ordine && !annullato) {
+      panel.innerHTML = '<p class="muted">Controllo il pagamento con PayPal…</p>';
+      let d = null;
+      for (let i = 0; i < 5; i++) {
+        try { d = await window.DGPagaOnline.ritorno(ordine); } catch (e) { d = null; }
+        if (d && d.motivo !== 'IN_CORSO') break;
+        await new Promise(ok => setTimeout(ok, 2000));
       }
-    });
+      if (!d) { panel.innerHTML = '<p class="err"><b>Non riusciamo a controllare il pagamento.</b> Non pagare di nuovo: ricarica la pagina tra un minuto.</p>'; return; }
+      if (d.success) { panel.innerHTML = '<div class="ok-box"><b>Pagamento ricevuto. La prenotazione è confermata.</b></div>'; pagato(d); return; }
+      if (d.attesa || d.fermo) { panel.innerHTML = `<p>${esc(d.error)}</p>`; return; }
+      if (ordineRitorno) avviso = d.error || '';
+    }
+    const r = await window.DGPagaOnline.mount(panel, { bookingId, token, intero: true, link: true, onPaid: pagato });
     if (!r || !r.ok) {
       const k = r && r.motivo && MOTIVI[r.motivo];
       if (k) { if (rip) rip.togli(bookingId); return show(k[0], k[1], k[2]); }
@@ -66,6 +91,7 @@
     }
     sum.hidden = false;
     sum.innerHTML = `${r.descrizione ? `<p class="pay-trip">${esc(nice(r.descrizione))}</p>` : ''}<p class="pay-due">Da pagare <b>${esc(eur(r.importo))}</b></p>${r.codice ? `<p class="muted small">Prenotazione ${esc(r.codice)}</p>` : ''}${r.scadeAlle && rip ? `<p class="pay-fine">Paga entro le <b>${esc(rip.ora(r.scadeAlle))}</b>, poi la prenotazione si annulla.</p>` : ''}`;
+    if (avviso) { const a = document.createElement('p'); a.className = 'pay-msg err'; a.setAttribute('role', 'status'); a.textContent = avviso; panel.prepend(a); }
     if (rip) rip.riquadro(document.getElementById('payLink'), { id: bookingId, token });
   }
   start().catch(e => { console.error(e); show('Pagamento non disponibile', 'Qualcosa non ha funzionato: ricarica la pagina e riprova.', 'err'); });

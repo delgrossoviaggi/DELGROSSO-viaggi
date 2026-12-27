@@ -28,6 +28,11 @@
 - Diario dei passaggi nei registri di `dg-paypal` (v8), righe che iniziano con «diario»: pagina-aperta, carta-inviata, banca-chiusa, carta-senza-esito, carta-approvata, finestra-chiusa, errore. Per i passaggi falliti c'è anche lo stato dell'ordine PayPal.
 - Aperto: 3 tentativi con carta su 3 fermati prima dell'incasso; causa non ancora provata, guardare il diario al prossimo tentativo.
 
+**Carta sulla pagina intera di PayPal (27/12 sera)**
+- Pulsante «Paga … con la carta» → pagina PayPal (`landing_page: GUEST_CHECKOUT`) → ritorno su `paga.html?ritorno=1&token=<ordine>`; azione `ritorno` di `dg-paypal` incassa solo ordini nostri già approvati, anche da un altro browser. Interruttore `CARTA_PAGINA` in `js/pagamento-online.js`; i 4 campi sulla pagina restano come riserva.
+- Chi approva e non torna: si recupera riaprendo il link, o alla prima visita del sito (`recupera()`, al massimo ogni 2 minuti).
+- Da provare con una carta vera di un'altra persona; controllare anche la commissione applicata.
+
 **Prezzi e locandine (26/12)**
 - +1 € su tutte le fermate: Campitello 3 e 10/1 a 21/31 €, Roma 6/1 a 51/61 €. Prenotazioni precedenti invariate.
 - Locandine aggiornate in `assets/locandine/`, collegate alle tre gite (`viaggi.locandina`).

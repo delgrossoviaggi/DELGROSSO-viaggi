@@ -35,6 +35,7 @@ async function loadCreds(force = false) {
 
 const H = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS", "Content-Type": "application/json; charset=utf-8" };
 const J = (d: unknown, s = 200) => new Response(JSON.stringify(d), { status: s, headers: H });
+const SITO = "https://www.delgrossoviaggi.it";
 const T = (v: unknown) => String(v ?? "").trim();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ORDER = /^[A-Z0-9]{8,40}$/;
@@ -166,6 +167,15 @@ async function operatore(req: Request) {
   return q.ok && Array.isArray(rows) && rows.length > 0;
 }
 
+/* Chi approva su PayPal e chiude senza tornare sul sito: a ogni visita (al massimo ogni 2 minuti) si ricontrollano gli ordini aperti. */
+let syncAt = 0;
+function recupera() {
+  if (!ENABLED || Date.now() - syncAt < 120000) return;
+  syncAt = Date.now();
+  const lavoro = sync().then((r) => { if (r.pagati.length || r.problemi.length) console.warn("diario recupero", "pagati", r.pagati.length, "problemi", r.problemi.length); }).catch((e) => console.error("recupero", e));
+  try { (globalThis as any).EdgeRuntime?.waitUntil(lavoro); } catch { /* senza EdgeRuntime il lavoro continua da solo */ }
+}
+
 /* Controllo degli ordini rimasti a metà (cliente che chiude la pagina dopo aver approvato, rete che cade…). */
 async function sync() {
   const open: R[] = await rpc("dg_paypal_open_orders", {});
@@ -248,7 +258,7 @@ export async function handle(req: Request): Promise<Response> {
         // per la pagina «paga con il link»: gita, data e posti, e il codice della prenotazione (solo con il codice segreto giusto)
         if (d?.ok) { out.descrizione = T(d.descrizione); out.codice = T(d.codice); }
         if (d?.scade_alle) out.scadeAlle = d.scade_alle;
-      }
+      } else recupera();
       return J(out);
     }
     if (action === "check") {
@@ -270,14 +280,32 @@ export async function handle(req: Request): Promise<Response> {
         intent: "CAPTURE",
         purchase_units: [{ reference_id: b, custom_id: b, description: T(d.descrizione).slice(0, 120) || "Viaggio DELGROSSO", amount: { currency_code: "EUR", value: amount } }],
         // carta scritta sul sito: la banca verifica il titolare quando la legge lo richiede (PSD2)
-        ...(p.carta === true
+        // carta sulla pagina intera di PayPal: il cliente lascia il sito, paga e torna su paga.html (niente finestre sopra la pagina)
+        ...(p.pagina === true
+          ? { payment_source: { paypal: { experience_context: { brand_name: "DELGROSSO VIAGGI", locale: "it-IT", landing_page: "GUEST_CHECKOUT", shipping_preference: "NO_SHIPPING", user_action: "PAY_NOW", return_url: `${SITO}/paga.html?ritorno=1`, cancel_url: `${SITO}/paga.html?annullato=1` } } } }
+          : p.carta === true
           ? { payment_source: { card: { attributes: { verification: { method: "SCA_WHEN_REQUIRED" } }, experience_context: { shipping_preference: "NO_SHIPPING", return_url: "https://www.delgrossoviaggi.it/prenota.html", cancel_url: "https://www.delgrossoviaggi.it/prenota.html" } } } }
           : { application_context: { brand_name: "DELGROSSO VIAGGI", locale: "it-IT", shipping_preference: "NO_SHIPPING", user_action: "PAY_NOW" } }),
       }, `dgord-${b}-${crypto.randomUUID()}`);
       if (!o.ok || !ORDER.test(T(o.data.id))) { console.error("create", o.status, JSON.stringify(o.data).slice(0, 400)); return J({ success: false, error: "PayPal non risponde. Riprova tra poco." }, 502); }
       await rpc("dg_paypal_order_new", { p_order_id: o.data.id, p_booking: b, p_importo: Number(amount), p_ambiente: PP_ENV });
-      console.info("ordine creato", o.data.id, metodoDi(p.source));
-      return J({ success: true, orderId: o.data.id, importo: Number(amount) });
+      const vai = p.pagina === true ? T((o.data.links || []).find((l: R) => l?.rel === "payer-action" || l?.rel === "approve")?.href) : "";
+      console.info("ordine creato", o.data.id, metodoDi(p.source), p.pagina === true ? (vai ? "pagina PayPal" : "pagina PayPal senza link") : "");
+      return J({ success: true, orderId: o.data.id, importo: Number(amount), ...(/^https:\/\/www\.(sandbox\.)?paypal\.com\//.test(vai) ? { vai } : {}) });
+    }
+    if (action === "ritorno") {
+      // Il cliente torna dalla pagina di PayPal (o riapre il sito dopo aver approvato), anche da un altro browser: si incassa solo un ordine
+      // creato da noi e già approvato da chi paga. L'esito lo dice PayPal; non si restituiscono dati della prenotazione.
+      const id = T(p.orderId);
+      if (!ORDER.test(id)) return J({ success: false, error: "Dati del pagamento mancanti." }, 400);
+      const g = await pp("GET", `/v2/checkout/orders/${id}`), st = g.ok ? T(g.data.status) : "";
+      console.warn("diario ritorno", "ordine", id, "stato", st || g.status);
+      if (st === "COMPLETED" || st === "APPROVED") {
+        const r: R = st === "COMPLETED" ? await record(id, g.data, "card") : await finalize(id, null, null, "card");
+        // «fermo»: esito incerto, il sito non deve proporre un secondo pagamento
+        return J(r.success ? r : { ...r, fermo: r.motivo === "IN_CORSO" || r.error === msg("REGISTRAZIONE") });
+      }
+      return J({ success: false, daPagare: true, error: "Il pagamento non è stato completato: non è stato preso nulla. Puoi riprovare." });
     }
     if (action === "report") {
       // Errore visto dal cliente nella finestra di PayPal (qui altrimenti non arriva): si scrive solo nei log, senza dati personali.
