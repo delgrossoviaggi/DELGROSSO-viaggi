@@ -5,8 +5,8 @@ import * as M from './gestione.js';
 export const OPERATORI = ['Nicola', 'Raffaele'];
 const file = (prima, resto) => { const out = []; let n = 1; const f = k => Array.from({ length: k }, () => out.push([n++, n++, 'aisle', n++, n++])); f(7); out.push([n++, n++, 'empty', 'empty', 'door']); if (prima) out.push([n++, n++, 'empty', 'empty', 'empty']); f(resto); out.push([n++, n++, n++, n++, n++]); return out; };
 export const MEZZI = [
-  { id: 'rosso', nome: 'GT 63 rosso', breve: 'Rosso', livrea: 'rossa', km: 412300, foto: 'img/rosso.jpg', file: file(false, 7) },
-  { id: 'bianco', nome: 'GT 63 bianco', breve: 'Bianco', livrea: 'bianca', km: 388750, foto: 'img/bianco.jpg', file: file(false, 7) },
+  { id: 'rosso', nome: 'GT 63 rosso', breve: 'Rosso', livrea: 'rossa', km: 412300, foto: 'img/rosso.jpg', davanti: 64, file: file(false, 7) },
+  { id: 'bianco', nome: 'GT 63 bianco', breve: 'Bianco', livrea: 'bianca', km: 388750, foto: 'img/bianco.jpg', davanti: 64, file: file(false, 7) },
   { id: 'gt53', nome: 'GT 53', breve: 'GT 53', livrea: 'grigia', assi: 2, km: 736900, foto: 'img/bus-grigio.webp', file: file(true, 4) },
   { id: 'limo', nome: 'Limousine Bus', breve: 'Limousine', livrea: 'limo', soloNoleggio: true, postiDichiarati: 30, km: 201400, foto: 'img/bus-limo.webp', file: [] }
 ];
@@ -49,6 +49,6 @@ export function crea(oggi) {
   return s;
 }
 const K = 'dg-zero-demo-5';
-export function apri(oggi) { try { const x = JSON.parse(localStorage.getItem(K)); if (x?.s?.noleggi) return x.s; } catch {} return crea(oggi); }
+export function apri(oggi) { try { const x = JSON.parse(localStorage.getItem(K)); if (x?.s?.noleggi) { for (const m of x.s.mezzi) m.davanti ??= MEZZI.find(z => z.id === m.id)?.davanti; return x.s; } } catch {} return crea(oggi); }
 export function salva(oggi, s) { try { localStorage.setItem(K, JSON.stringify({ oggi, s })); } catch {} }
 export const azzera = () => { try { localStorage.removeItem(K); } catch {} };

@@ -68,6 +68,12 @@ test('bus BIS: stesso numero su bus diversi, mezzo impegnato rifiutato, si togli
   assert.throws(() => R.aggiungiBus(s, { gita: 'b', mezzo: 'm2' }, c()), /impegnato/); assert.throws(() => R.togliBus(s, { gita: 'a', bus: 'b2' }, c()), /prenotazioni/);
   s = R.cambiaPosti(s, { pren: id, bus: 'b1', posti: [3, 4] }, c()); assert.equal(R.prenDi(s, id).bus, 'b1'); s = R.togliBus(s, { gita: 'a', bus: 'b2' }, c()); assert.equal(s.gite[0].bus.length, 1);
 });
+test('GT 63: 64 posti con quello accanto all\'autista, proposto per ultimo', async () => {
+  const D = await import('../gestionale-zero/js/demo.js'), m = D.MEZZI.find(m => m.id === 'rosso'), xs = R.postiMezzo(m); assert.equal(xs.length, 64); assert.equal(xs.at(-1), 64); assert.equal(R.postiMezzo(D.MEZZI.find(m => m.id === 'bianco')).length, 64);
+  let s = base(); s = { ...s, mezzi: [{ ...s.mezzi[0], davanti: 7 }, ...s.mezzi.slice(1)] }; assert.ok(!R.vicini(s, 'a', 'b1', 6).includes(7)); assert.equal(R.vicini(s, 'a', 'b1', 7).length, 7); assert.deepEqual(R.vicini(s, 'a', 'b1', 8), []);
+  const [t] = pren(s, { posti: [1, 2, 3, 4, 5, 6] }); assert.deepEqual(R.vicini(t, 'a', 'b1', 1), [7]);
+});
+
 test('posti vicini: preferisce la coppia accanto e non propone posti occupati', () => {
   let s = base(); assert.deepEqual(R.vicini(s, 'a', 'b1', 2), [1, 2]); [s] = pren(s, { posti: [1] });
   assert.deepEqual(R.vicini(s, 'a', 'b1', 2), [3, 4]); assert.deepEqual(R.vicini(s, 'a', 'b1', 6), []); assert.equal(R.vicini(s, 'a', 'b1', 5).length, 5);

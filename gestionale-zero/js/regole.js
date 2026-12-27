@@ -15,7 +15,8 @@ export const attive = (s, gitaId) => s.prenotazioni.filter(p => p.gita === gitaI
 /* ogni gita ha uno o più bus (il secondo è il BIS); un posto è sempre «bus + numero» */
 export const busDi = (g, id) => trova(g.bus, id, 'Corsa del bus');
 export const mezzoDi = (s, b) => trova(s.mezzi, b.mezzo, 'Mezzo');
-export const postiMezzo = m => m.file.flat().filter(n => Number.isInteger(n) && n > 0).sort((a, b) => a - b);
+/* `davanti` è il numero del posto accanto all'autista, fuori dalle file */
+export const postiMezzo = m => [...m.file.flat(), m.davanti].filter(n => Number.isInteger(n) && n > 0).sort((a, b) => a - b);
 export const sulBus = (s, gitaId, bus) => attive(s, gitaId).filter(p => p.bus === bus);
 export const occupante = (s, gitaId, bus, posto) => sulBus(s, gitaId, bus).find(p => p.posti.includes(posto)) || null;
 export function postiLiberi(s, gitaId, bus, tranne = '') {
@@ -27,6 +28,7 @@ export const capienza = (s, g) => g.bus.reduce((a, b) => a + postiMezzo(mezzoDi(
 export function vicini(s, gitaId, bus, quanti, tranne = '') {
   const liberi = new Set(postiLiberi(s, gitaId, bus, tranne)); if (!(quanti > 0) || liberi.size < quanti) return [];
   const punti = []; mezzoDi(s, busDi(gitaDi(s, gitaId), bus)).file.forEach((f, r) => f.forEach((n, c) => { if (liberi.has(n)) punti.push({ n, r, c }); }));
+  if (punti.length < quanti) punti.push({ n: mezzoDi(s, busDi(gitaDi(s, gitaId), bus)).davanti, r: -1.4, c: 3 }); // il posto accanto all'autista si propone per ultimo
   let best = null;
   for (const p of punti) {
     const d = q => Math.abs(q.r - p.r) * 2.2 + Math.abs(q.c - p.c), g = [...punti].sort((a, b) => d(a) - d(b) || a.n - b.n).slice(0, quanti);
