@@ -95,9 +95,9 @@ function scegli(id) { if (id === g.id) return; g = R.gitaDi(s, id); nb = 0; vai(
 const A = { oggi, chi: 'Nicola', get s() { return s; }, gita: () => g, id: nuovoId, avviso, scegli,
   prova(ops, msg) { const era = s; let n = s; for (let i = 0; i < ops.length; i += 3) n = ops[i](n, ops[i + 1], { id: ops[i + 2] || nuovoId(), chi: A.chi, ora: new Date().toISOString() }); s = n; DB.salva(oggi, s); ridisegna(); avviso(msg || 'Salvato', era); return true; },
   fai(ops, msg) { try { return A.prova(ops, msg); } catch (e) { avviso(e.message); return false; } },
-  vai(k) { if ($('#foglio').open) $('#foglio').close(); if (location.hash.slice(1) !== k) location.hash = k; else S.mostra(k); },
+  vai(k) { if ($('#foglio').open) $('#foglio').close(); S.mostra(k); if (k === 'bus') mettiFoto(false); if (location.hash.slice(1) !== k) location.hash = k; },
   azzera() { DB.azzera(); s = DB.crea(oggi); g = lista()[0]; nb = 0; aperto = false; vai(); A.vai('bus'); S.mostra('bus'); avviso('Dati di prova ripristinati'); } };
-const S = sezioni(A); addEventListener('hashchange', () => { S.mostra(location.hash.slice(1)); if (S.ora === 'bus') mettiFoto(false); });
+const S = sezioni(A); addEventListener('hashchange', () => { const k = location.hash.slice(1); if (k === S.ora) return; S.mostra(k); if (S.ora === 'bus') mettiFoto(false); });
 $('#avviso').addEventListener('click', e => { if (!e.target.closest('[data-indietro]') || !prima) return; s = prima; prima = null; if (!s.gite.some(x => x.id === g.id)) { g = lista()[0] || s.gite.at(-1); nb = 0; vai(); if (S.ora === 'gita') A.vai('bus'); } DB.salva(oggi, s); ridisegna(); avviso('Operazione annullata'); });
 testi(); vista(); mettiFoto(true); S.mostra(location.hash.slice(1));
 const carica = src => new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok({ width: 0, height: 0 }); i.src = src; });
