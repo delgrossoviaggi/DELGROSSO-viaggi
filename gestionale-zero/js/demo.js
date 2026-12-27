@@ -8,7 +8,7 @@ export const MEZZI = [
   { id: 'rosso', nome: 'GT 63 rosso', breve: 'Rosso', livrea: 'rossa', km: 412300, foto: 'img/rosso.jpg', file: file(false, 7) },
   { id: 'bianco', nome: 'GT 63 bianco', breve: 'Bianco', livrea: 'bianca', km: 388750, foto: 'img/bianco.jpg', file: file(false, 7) },
   { id: 'gt53', nome: 'GT 53', breve: 'GT 53', livrea: 'grigia', assi: 2, km: 736900, foto: 'img/bus-grigio.webp', file: file(true, 4) },
-  { id: 'limo', nome: 'Limousine Bus', breve: 'Limousine', livrea: 'limo', soloNoleggio: true, postiDichiarati: 30, km: 201400, foto: '', file: [] }
+  { id: 'limo', nome: 'Limousine Bus', breve: 'Limousine', livrea: 'limo', soloNoleggio: true, postiDichiarati: 30, km: 201400, foto: 'img/bus-limo.webp', file: [] }
 ];
 const NOMI = 'Marta Colasante,Luca Ferrante,Sara Montuori,Piero Lombardi,Elena Rinaldi,Dario Santoro,Rita Palmieri,Ugo Marchetti,Carla Benedetti,Nino Caputo,Ada Fontana,Leo Martelli,Gina Orlando,Aldo Pellegrini,Teresa Villani,Mimmo Grieco,Ilaria Sforza,Rocco De Santis,Bianca Moretti,Franco Leone,Nadia Costa,Vito Gentile,Lucia Serra,Paolo Riva,Dora Bassi,Enzo Greco'.split(',');
 export function crea(oggi) {
