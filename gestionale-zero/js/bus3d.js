@@ -5,8 +5,8 @@
 import * as T from './three-0.170.js';
 const lerp = (a, b, k) => a + (b - a) * k, fra = (v, a, b) => Math.max(a, Math.min(b, v)), dolce = k => k * k * (3 - 2 * k);
 const MODELLI = {
-  rossa: { forma: 'gt63', tele: 'rosso', vernice: '#892813', specchi: 'corno', faro: [.12, .84, .86], luce: '#dcb7a4' },
-  bianca: { forma: 'gt63b', tele: 'bianco', vernice: '#d9dadb', specchi: 'corno', faro: [.12, .84, .86], luce: '#e2e3e4', alone: .38 },
+  rossa: { forma: 'gt63', tele: 'rosso', vernice: '#aa4e34', specchi: 'corno', faro: [.12, .84, .86], luce: '#e0d2ca', alone: .5 },
+  bianca: { forma: 'gt63', tele: 'bianco', vernice: '#d9dadb', specchi: 'corno', faro: [.12, .84, .86], luce: '#e2e3e4', alone: .38 },
   grigia: { forma: 'gt53', tele: 'gt53', vernice: '#7f858f', specchi: 'braccio', faro: [.06, .94, .78], luce: '#bfc2c6' },
   limo: { forma: 'limo', tele: 'limo', vernice: '#0d0e10', specchi: 'gancio', faro: [.2, .87, .84], luce: '#e8e8ea', festa: true },
 };

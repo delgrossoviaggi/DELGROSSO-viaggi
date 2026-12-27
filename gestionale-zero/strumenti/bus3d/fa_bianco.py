@@ -59,6 +59,6 @@ cv2.imwrite('bia/f_coda0.png',t)
 t=fondi(t,t*.62,poli([(150,120),(230,100),(512,88),(794,100),(874,120),(900,326),(124,326)],N,N,3)*f32(t.max(2)<150))
 salva('bianco-coda',t[:,::-1],np.ones((N,N)),88);cv2.imwrite('bia/f_coda.png',t)
 luci=[[104,722,160,782,'f'],[864,722,920,782,'f'],[196,34,262,86,'f'],[762,34,828,86,'f'],[430,912,470,948,'f'],[554,912,594,948,'f']]
-esporta('gt63b',b,dict(ruote=RU,luci=luci,insegna=[2.72,.74],frecce=[],fari=[[70,800,296,914],[728,800,954,914]]),cupola(pb.CUPOLA))
+esporta('gt63',b,dict(ruote=RU,luci=luci,insegna=[2.72,.74],frecce=[],fari=[[70,800,296,914],[728,800,954,914]]),cupola(pb.CUPOLA))
 A=lambda f:cv2.resize(cv2.imread(f'bia/f_{f}.png'),(1500,375),interpolation=cv2.INTER_AREA);B=lambda f:cv2.resize(cv2.imread(f'bia/f_{f}.png'),(750,750),interpolation=cv2.INTER_AREA)
 cv2.imwrite('bia/c3.png',np.vstack([A('sx'),A('dx')[:,::-1],np.hstack([B('muso'),B('coda')])]))
