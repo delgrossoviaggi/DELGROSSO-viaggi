@@ -285,7 +285,15 @@ export async function handle(req: Request): Promise<Response> {
       if (!UUID.test(b) || !t) return J({ success: false }, 400);
       const d = await rpc("dg_paypal_prepare", { p_booking: b, p_token: t });
       if (d?.motivo === "PRENOTAZIONE_NON_TROVATA") return J({ success: false }, 404);
-      console.warn("errore nel browser", metodoDi(p.source), ORDER.test(T(p.orderId)) ? T(p.orderId) : "-", pulito(p.dettaglio, 200));
+      const ev = /^[a-z-]{3,30}$/.test(T(p.evento)) ? T(p.evento) : "errore", oid = ORDER.test(T(p.orderId)) ? T(p.orderId) : "";
+      let stato = "";
+      if (oid && ["errore", "banca-chiusa", "carta-senza-esito", "finestra-chiusa"].includes(ev)) {
+        // cosa dice PayPal di quell'ordine: stato ed esito della verifica della banca, senza dati della carta
+        const g = await pp("GET", `/v2/checkout/orders/${oid}`).catch(() => null);
+        const a = g?.data?.payment_source?.card?.authentication_result;
+        if (g?.ok && T(g.data?.purchase_units?.[0]?.custom_id) === b) stato = ` / PayPal: ${T(g.data.status)}${a ? ` verifica ${T(a.three_d_secure?.enrollment_status) || "-"}/${T(a.three_d_secure?.authentication_status) || "-"}/${T(a.liability_shift) || "-"}` : ""}`;
+      }
+      console.warn(`diario ${ev === "errore" ? "errore nel browser" : ev}`, "prenotazione", b.slice(0, 8), "metodo", metodoDi(p.source), "ordine", oid || "-", pulito(p.dettaglio, 200) + stato);
       return J({ success: true });
     }
     if (action === "capture") {

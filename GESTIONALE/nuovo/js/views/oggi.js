@@ -143,7 +143,7 @@ export function render(params, ctx) {
           ${fact('#/soldi?tab=conti', 'Pagati online oggi', online.length ? eur(online.reduce((a, p) => a + num(p.importo), 0)) : '0 €')}
           ${fact('#/viaggi', 'Posti in vendita sul sito', String(onSale))}
         </div>
-        ${waitingOnline ? `<p class="hero-note">${ic('clock')} ${plural(waitingOnline, 'prenotazione dal sito aspetta', 'prenotazioni dal sito aspettano')} il pagamento online: se non pagano entro 20 minuti si annullano da sole.</p>` : ''}
+        ${waitingOnline ? `<p class="hero-note">${ic('clock')} ${plural(waitingOnline, 'prenotazione dal sito aspetta', 'prenotazioni dal sito aspettano')} il pagamento online: se non pagano entro 2 ore si annullano da sole. Conviene sentirli.</p>` : ''}
       </div>
     </section>
     <div class="oggi-grid">

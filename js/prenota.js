@@ -187,6 +187,7 @@ const intero=()=>typeof dgPagamentoIntero==='function'&&dgPagamentoIntero(S.trip
 /* pagamento online obbligatorio (come Trenitalia): vale quando PayPal è collegato e la regola è attiva nel gestionale */
 const obbl=()=>!!(S.pay&&S.pay.enabled&&S.pay.obbligatorio);
 const minuti=()=>Number(S.pay&&S.pay.minuti)||20;
+const durata=()=>{const m=minuti();return m%60?m+' minuti':m===60?'1 ora':(m/60)+' ore'};
 function viewConfirm(){
   setStep(3);bar('');
   const t=S.trip,f=S.form;
@@ -202,7 +203,7 @@ function viewConfirm(){
     <div class="sum-line"><span>Telefono</span><b>${esc(f.telefono)}</b></div>
    </div>
    <div class="sum-total">${eur(total())} <small class="muted" style="font:500 .95rem var(--f-ui)">totale</small></div>
-   <div class="note-box">${obbl()?`<b>Si paga solo online, non in contanti.</b> Dopo la conferma paghi subito ${eur(total())} con carta (anche prepagata), Apple Pay, Google Pay o PayPal. Hai ${minuti()} minuti: se non paghi, la prenotazione si annulla da sola e i posti tornano liberi. ${typeof dgTestoMinimo==='function'?dgTestoMinimo():''} Per informazioni: ${contacts().map(c=>`<b>${esc(c.nome)}</b> (${esc(c.tel)})`).join(' o ')}.`:intero()?`<b>I posti si bloccano solo con il pagamento.</b> Finché non paghi non sono garantiti e possono essere dati ad altri. Appena confermi, chiama e paga subito ${eur(total())} in contanti a `:'<b>Acconto entro 2 giorni.</b> Trascorsi 2 giorni dalla prenotazione, se i posti non sono stati bloccati con un acconto, verranno svincolati immediatamente. L’acconto si versa in contanti a '}${obbl()?'':contacts().map(c=>`<b>${esc(c.nome)}</b> (${esc(c.tel)})`).join(' o ')+'.'}</div>
+   <div class="note-box">${obbl()?`<b>Si paga solo online, non in contanti.</b> Dopo la conferma paghi subito ${eur(total())} con carta (anche prepagata), Apple Pay, Google Pay o PayPal. Hai ${durata()} di tempo: se non paghi, la prenotazione si annulla da sola e i posti tornano liberi. ${typeof dgTestoMinimo==='function'?dgTestoMinimo():''} Per informazioni: ${contacts().map(c=>`<b>${esc(c.nome)}</b> (${esc(c.tel)})`).join(' o ')}.`:intero()?`<b>I posti si bloccano solo con il pagamento.</b> Finché non paghi non sono garantiti e possono essere dati ad altri. Appena confermi, chiama e paga subito ${eur(total())} in contanti a `:'<b>Acconto entro 2 giorni.</b> Trascorsi 2 giorni dalla prenotazione, se i posti non sono stati bloccati con un acconto, verranno svincolati immediatamente. L’acconto si versa in contanti a '}${obbl()?'':contacts().map(c=>`<b>${esc(c.nome)}</b> (${esc(c.tel)})`).join(' o ')+'.'}</div>
    <p class="err" id="sendErr" hidden></p>
    <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn btn-chiaro" type="button" data-a="back2">Modifica</button><button class="btn btn-oro" type="button" data-a="send" id="sendBtn" style="flex:1">${obbl()?'Conferma e paga':'Conferma la prenotazione'}</button></div>
   </div>`;
@@ -238,11 +239,11 @@ async function send(){
 /* casella «nuove gite su WhatsApp»: registra il sì nel gestionale (serve il token della prenotazione appena fatta).
    Se non riesce, la prenotazione resta valida: nessun messaggio all'utente. */
 /* Avviso sul telefono di Nicola e Raffaele: «nuova prenotazione dal sito». Se non riesce, nessun problema per il cliente. */
-function notifyOperators(result){
+function notifyOperators(result,action='nuova'){
   const bookingId=String(result&&result.id||'').trim(),token=String(result&&result.token||'').trim();
   if(!bookingId||!token)return;
   fetch('https://chkuayhbmitdmzmmvona.supabase.co/functions/v1/dg108-avvisi',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({action:'nuova',bookingId,token}),cache:'no-store',keepalive:true}).catch(e=>console.warn('Avviso operatori non mandato',e));
+    body:JSON.stringify({action,bookingId,token}),cache:'no-store',keepalive:true}).catch(e=>console.warn('Avviso operatori non mandato',e));
 }
 function saveWaConsent(result){
   const bookingId=String(result&&result.id||'').trim(),token=String(result&&result.token||'').trim();
@@ -305,28 +306,33 @@ function doneOnline(result,t,seats){
    <section class="pay-online" id="payOnline"><p class="muted">Preparo il pagamento sicuro…</p></section>
    <a class="btn btn-oro" id="pdfBtn" hidden>Scarica la conferma in PDF</a>
    <p class="muted small" id="pdfStatus" role="status"></p>
+   <div id="payLink"></div>
    <div class="note-box" id="payNote"><b>La prenotazione è confermata solo dopo il pagamento online.</b> Non si accettano contanti. Se non paghi entro il tempo indicato, la prenotazione si annulla da sola e i posti tornano liberi.</div>
    <div class="people">${contacts().map(c=>`<a class="person" href="tel:+39${esc(c.tel.replace(/\s+/g,''))}"><b>${esc(c.nome)}</b><span class="tel">${esc(c.tel)}</span><span>Per informazioni</span></a>`).join('')}</div>
    <p style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn btn-chiaro" href="viaggi.html">Torna alle partenze</a><a class="btn btn-wa" href="${WA}?text=${encodeURIComponent('Buongiorno, ho prenotato online. Codice '+code+', posti '+posti.join(', ')+'.')}" target="_blank" rel="noopener">Scrivici su WhatsApp</a></p>
   </div>`;
   const el=$('#payOnline'),timer=$('#payTimer'),pdfBtn=$('#pdfBtn'),st=$('#pdfStatus');
   let paid=false,deadline=Date.now()+minuti()*60000,tick=null;
-  const expired=()=>{if(paid)return;clearInterval(tick);timer.textContent='';el.className='err';el.innerHTML='<b>Tempo scaduto.</b> Il pagamento non è arrivato: la prenotazione si annulla e i posti tornano liberi. Puoi prenotare di nuovo.';
+  /* la pagina prende l'indirizzo del pagamento: se si ricarica o si riapre, si torna qui e non a una nuova prenotazione */
+  const rip=window.DGDaPagare,pend={id:bookingId,token,viaggio:tripName(t),posti,fine:deadline,ricevuta:data};
+  if(rip&&bookingId&&token){rip.togli();rip.salva(pend);rip.riquadro($('#payLink'),pend);try{history.replaceState(null,'',rip.link(pend))}catch(e){console.warn(e)}}
+  notifyOperators(result);
+  const expired=()=>{if(paid)return;clearInterval(tick);if(rip)rip.togli(bookingId);$('#payLink').innerHTML='';timer.textContent='';el.className='err';el.innerHTML='<b>Tempo scaduto.</b> Il pagamento non è arrivato: la prenotazione si annulla e i posti tornano liberi. Puoi prenotare di nuovo.';
     $('#onlineHead').outerHTML='<div class="err"><b>Prenotazione non confermata.</b></div>';$('#payNote').innerHTML=`<a class="btn btn-oro" href="prenota.html?viaggio=${encodeURIComponent(t.id)}">Prenota di nuovo</a>`};
-  const run=()=>{const left=Math.max(0,deadline-Date.now()),m=Math.floor(left/60000),s=Math.floor(left%60000/1000);timer.innerHTML=`Tempo per pagare: <b>${m}:${String(s).padStart(2,'0')}</b>`;if(!left)expired()};
+  const run=()=>{const left=Math.max(0,deadline-Date.now()),h=Math.floor(left/3600000),m=Math.floor(left%3600000/60000),s=Math.floor(left%60000/1000);timer.innerHTML=`Tempo per pagare: <b>${h?h+':'+String(m).padStart(2,'0'):m}:${String(s).padStart(2,'0')}</b>`;if(!left)expired()};
   run();tick=setInterval(run,1000);
   const onPaid=async p=>{
-    paid=true;clearInterval(tick);timer.textContent='';
+    paid=true;clearInterval(tick);timer.textContent='';if(rip)rip.togli(bookingId);$('#payLink').innerHTML='';
     $('#onlineHead').innerHTML=`<b>Prenotazione confermata e pagata.</b> I posti ${esc(posti.join(', '))} sono tuoi.`;
     $('#payNote').innerHTML=`<b>Hai pagato ${eur(p.importo)} online.</b> Non devi versare altro. Conserva la conferma in PDF; la ricevuta del pagamento è la n. ${esc(p.ricevuta||'—')}. ${typeof dgTestoMinimo==='function'?esc(dgTestoMinimo()):''}`;
-    notifyOperators(result);
+    notifyOperators(result,'pagata');
     try{const blob=await DGReceipt.generate({...data,pagatoOnline:p});pdfBtn.href=URL.createObjectURL(blob);pdfBtn.download='conferma-'+(code||'prenotazione')+'.pdf';pdfBtn.hidden=false;st.textContent='Salva il PDF: è la tua conferma di prenotazione.';archive(result,blob,st)}
     catch(e){console.error(e);st.textContent='Prenotazione pagata. Per il PDF contattaci indicando il codice.'}
   };
   const start=()=>{
     if(!window.DGPagaOnline||!bookingId||!token){el.innerHTML='<p class="err">Pagamento non disponibile: contattaci su WhatsApp indicando il codice.</p>';return}
     DGPagaOnline.mount(el,{bookingId,token,intero:true,obbligatorio:true,onPaid}).then(r=>{
-      if(r&&r.scadeAlle){const d=Date.parse(r.scadeAlle);if(Number.isFinite(d))deadline=d;run()}
+      if(r&&r.scadeAlle){const d=Date.parse(r.scadeAlle);if(Number.isFinite(d)){deadline=d;if(rip&&!paid)rip.salva({...pend,fine:d})}run()}
       if(r&&r.ok)return;
       if(r&&r.motivo==='SCADUTA'){deadline=Date.now();run();return}
       el.innerHTML=`<p class="err">${esc(r&&r.message||'Il pagamento online non si è caricato.')}</p><button class="btn btn-oro" type="button" id="payRetry">Riprova</button>`;

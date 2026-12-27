@@ -120,7 +120,7 @@ assert.equal(s, 400, 'ordine non valido');
   let p = await prova(true, 1);
   assert.ok(p.m.ok && p.caricati[0] === p.caricati[1] && p.caricati[0].includes('components=buttons,applepay,googlepay'), 'secondo tentativo se PayPal non si carica');
   assert.deepEqual(p.ord, ['card', 'paypal'], 'carta prima di PayPal');
-  assert.ok(p.el.innerHTML.indexOf('id="dgApple"') < p.el.innerHTML.indexOf('id="dgCard"') && p.el.innerHTML.indexOf('id="dgCard"') < p.el.innerHTML.indexOf('id="dgPayPal"'), 'ordine dei pulsanti');
+  assert.ok(p.el.innerHTML.indexOf('id="dgApple"') < p.el.innerHTML.indexOf('id="dgPayPal"') && p.el.innerHTML.indexOf('id="dgPayPal"') < p.el.innerHTML.indexOf('id="dgCard"'), 'ordine dei pulsanti');
   assert.equal(p.nodi['#dgApple'].hidden, false, 'Apple Pay visibile se PayPal lo dichiara attivo');
   assert.ok(/Come pagare con la carta/.test(p.el.innerHTML) && p.nodi['#dgCard'].hidden === false && !p.disegnati.includes('card'), 'la carta parte dalla guida');
   p.nodi['#dgCardOpen'].on.click();
@@ -153,6 +153,9 @@ assert.equal(s, 400, 'ordine non valido');
   await Promise.all([vai(), vai()]);
   assert.ok(p.st.pagato && db.pays.length === 1 && p.inviati.filter(x => x.action === 'create').length === prima + 1, 'due tocchi, un solo pagamento');
   auth3ds = null;
+  // Diario: i passaggi della carta arrivano alla funzione, senza dati della carta
+  const diario = p.inviati.filter(x => x.action === 'report').map(x => x.evento);
+  assert.ok(['pagina-aperta', 'carta-dati-incompleti', 'carta-inviata', 'carta-approvata'].every(x => diario.includes(x)), 'diario dei passaggi: ' + diario);
   p = await prova(false, 0, true); p.cf.guasto = true;
   await p.nodi['#dgCardVai'].on.click();
   assert.ok(/non riuscito/.test(p.nodi['#dgPayMsg'].textContent) && p.nodi['#dgCard'].hidden === false && p.ord.includes('card') && !db.pays.length, 'guasto del modulo: compare la strada di riserva');
@@ -160,6 +163,13 @@ assert.equal(s, 400, 'ordine non valido');
   assert.notEqual(p.nodi['#dgApple']?.hidden, false, 'Apple Pay nascosto se il conto non è abilitato');
   p.bottoni.card.onError(new Error('finestra chiusa'));
   assert.ok(p.inviati.some(x => x.action === 'report'), 'errore della finestra segnalato');
+}
+{
+  // Ripresa del pagamento: il link si salva prima di pagare e si toglie a pagamento avvenuto o scaduto; avvisi subito e al pagamento
+  const pren = readFileSync(new URL('../js/prenota.js', import.meta.url), 'utf8'), av = readFileSync(new URL('../supabase/functions/dg108-avvisi/index.ts', import.meta.url), 'utf8');
+  const d = pren.slice(pren.indexOf('function doneOnline('));
+  assert.ok(d.indexOf('rip.salva(pend)') > 0 && d.indexOf('rip.salva(pend)') < d.indexOf('notifyOperators(result);') && d.indexOf('notifyOperators(result);') < d.indexOf('const onPaid'), 'prenotazione ricordata e operatori avvisati prima del pagamento');
+  assert.ok(d.includes("notifyOperators(result,'pagata')") && av.includes('action === "pagata"') && av.includes('DA PAGARE'), 'secondo avviso a pagamento avvenuto');
 }
 env.PAYPAL_CLIENT_SECRET = '';
 assert.ok(fnSrc.includes('enabled: false'), 'Senza credenziali il pagamento online resta spento');

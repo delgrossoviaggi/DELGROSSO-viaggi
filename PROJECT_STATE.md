@@ -6,7 +6,7 @@
 - Gestionale nuovo (`GESTIONALE/nuovo/`) come principale; versione web sempre disponibile.
 - 23/12: quote e compensi per anno (azzeramento da gennaio 2027), rimborsi, clienti bloccati.
 - 23/12: pagamento online dal sito con PayPal (funzione `dg-paypal`), registrato fuori dalle casse degli operatori.
-- 23/12: prenotazioni dal sito confermate solo con pagamento intero online; posti bloccati 20 minuti, poi annullo automatico (regola attiva nel database, controllata il 25/12).
+- 23/12: prenotazioni dal sito confermate solo con pagamento intero online; posti bloccati 2 ore (20 minuti fino al 27/12), poi annullo automatico (regola attiva nel database, controllata il 25/12).
 - 23/12: minimo 40 partecipanti, sotto il minimo rimborso completo.
 - 24/12: gestionale riordinato, link di pagamento `paga.html`, file di verifica Apple Pay in `/.well-known`.
 
@@ -20,6 +20,13 @@
 - Carta: 4 campi direttamente sulla pagina (PayPal CardFields, provati il 26/12 con i campi veri), stessa commissione 1,20% + 0,35 €. La funzione `dg-paypal` v7 chiede la verifica della banca (SCA_WHEN_REQUIRED) e incassa solo se è riuscita. Se il modulo non si carica o si guasta, compare la vecchia strada: guida + finestra PayPal.
 - Da fare: prova reale di carta, Apple Pay e Google Pay con carte di altre persone (chi incassa non può pagare se stesso: possibile causa del rifiuto del 24/12).
 - Nessun sovrapprezzo legato al pagamento online (art. 62 Codice del consumo): il prezzo è uguale per tutti.
+
+**Niente prenotazioni perse (27/12)**
+- `js/ripresa.js`: chi ricarica o riapre il sito ritrova la prenotazione da pagare (barra «Paga ora», link da copiare o mandare su WhatsApp, avviso dentro Instagram/Facebook/TikTok). Dopo la prenotazione l'indirizzo diventa `paga.html#…`.
+- Avvisi (`dg108-avvisi`): «DA PAGARE» appena prenota, «Pagati online» quando paga.
+- PayPal primo metodo, poi carta. Tempo: `dg_private.paypal_config.minuti_pagamento` = 120.
+- Diario dei passaggi nei registri di `dg-paypal` (v8), righe che iniziano con «diario»: pagina-aperta, carta-inviata, banca-chiusa, carta-senza-esito, carta-approvata, finestra-chiusa, errore. Per i passaggi falliti c'è anche lo stato dell'ordine PayPal.
+- Aperto: 3 tentativi con carta su 3 fermati prima dell'incasso; causa non ancora provata, guardare il diario al prossimo tentativo.
 
 **Prezzi e locandine (26/12)**
 - +1 € su tutte le fermate: Campitello 3 e 10/1 a 21/31 €, Roma 6/1 a 51/61 €. Prenotazioni precedenti invariate.
