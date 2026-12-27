@@ -2,6 +2,8 @@
    Gli importi sono sempre in CENTESIMI interi, così i conti tornano al centesimo.
    Ogni operazione riceve lo stato e ne restituisce uno nuovo; se una regola non è rispettata lancia un errore e non cambia niente. */
 export const METODI = ['Contanti', 'POS', 'Bonifico'];
+/* PayPal non si sceglie a mano: le sue registrazioni arrivano solo dalle operazioni del conto (paypal.js) */
+export const METODI_TUTTI = [...METODI, 'PayPal'];
 export const CATEGORIE = ['Carburante', 'Pedaggi', 'Parcheggio', 'Autista', 'Ingressi e guide', 'Altro'];
 
 /* ---------- letture ---------- */
@@ -38,6 +40,8 @@ export function vicini(s, gitaId, bus, quanti, tranne = '') {
 }
 /* il pagato non è un numero salvato: si ricava sempre dai movimenti, quindi non può essere diverso dalla cassa */
 export const pagato = (s, prenId) => s.movimenti.reduce((a, m) => a + (m.pren !== prenId ? 0 : m.tipo === 'incasso' ? m.cent : m.tipo === 'rimborso' ? -m.cent : 0), 0);
+/* quanto ha pagato fuori da PayPal: è la sola parte che si può restituire a mano */
+export const pagatoAltrove = (s, prenId) => pagato({ movimenti: s.movimenti.filter(m => !m.tx) }, prenId);
 export const residuo = (s, p) => p.annullata ? 0 : Math.max(0, p.totale - pagato(s, p.id));
 export function statoPag(s, p) { const x = pagato(s, p.id); return x >= p.totale ? 'pagato' : x > 0 ? 'acconto' : 'dapagare'; }
 /* senza acconto i posti si possono liberare dopo 2 giorni (1 se la gita chiede il pagamento intero) */
@@ -156,6 +160,7 @@ export const incassa = (s, d, ctx) => esegui(s, ctx, '', n => {
 export const rimborsa = (s, d, ctx) => esegui(s, ctx, '', n => {
   const p = prenDi(n, d.pren);
   if (importo(d.cent) > pagato(n, p.id)) throw new Error('Non puoi restituire più di quanto ha pagato.');
+  if (d.cent > pagatoAltrove(n, p.id)) throw new Error('Ha pagato con PayPal: il rimborso si fa da PayPal, così resta segnato su tutti e due.');
   n.movimenti.push({ id: ctx.id, tipo: 'rimborso', pren: p.id, cent: d.cent, metodo: metodo(d.metodo), chi: ctx.chi, ora: ctx.ora });
   return `Rimborso a ${p.nome}`;
 });
@@ -181,6 +186,7 @@ export const sposta = (s, d, ctx) => esegui(s, ctx, '', n => {
   const k = p.posti.length, b = a.bus.find(x => postiLiberi(n, a.id, x.id).length >= k);
   if (!b) throw new Error('Non ci sono abbastanza posti liberi.');
   const lib = postiLiberi(n, a.id, b.id), posti = p.posti.every(x => lib.includes(x)) ? p.posti : vicini(n, a.id, b.id, k);
+  for (const m of n.movimenti) if (m.prenRif === p.id) m.gita = a.id;
   Object.assign(p, { gita: a.id, bus: b.id, fermata: d.fermata, posti: [...posti], totale: nuovo, salito: false });
   return `${p.nome} spostato da ${da.nome} a ${a.nome}, posti ${posti.join(', ')}`;
 });

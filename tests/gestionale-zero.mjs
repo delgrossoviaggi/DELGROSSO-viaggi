@@ -212,3 +212,38 @@ test('modelli 3D: ogni bus ha forma e quattro tele, con le ruote giuste', async 
   for (const [forma, assi] of [['gt53', 2], ['gt63', 3], ['limo', 2]]) { const d = (await import(new URL(`${forma}.js`, base))).default; assert.equal(d.ruote.length, assi); for (const p of ['muso', 'sx', 'dx', 'coda', 'tetto']) assert.equal(Buffer.from(d.pezzi[p].p, 'base64').length, d.pezzi[p].r * d.pezzi[p].c * 6); }
   for (const b of ['rosso', 'bianco', 'gt53', 'limo']) for (const p of ['muso', 'sx', 'dx', 'coda']) assert.ok((await stat(new URL(`${b}-${p}.webp`, base))).size > 2000);
 });
+
+/* ---------- PayPal, accesso e ufficio ---------- */
+const PP = await import('../gestionale-zero/js/paypal.js'), U = await import('../gestionale-zero/js/ufficio.js'), AC = await import('../gestionale-zero/js/accesso.js');
+const OGGI = '2026-12-27', cx = (chi = 'Nicola') => c(chi, OGGI + 'T18:00:00Z'), pronto = () => PP.aggiorna(crea(OGGI), {}, cx());
+test('PayPal: lordo, commissione e netto entrano nei conti una volta sola e i due lati tornano', () => {
+  const s0 = crea(OGGI), prima = PP.quadratura(s0); assert.equal(prima.torna, false); assert.equal(prima.mancano.length, 1);
+  const s = pronto(), q = PP.quadratura(s); assert.ok(q.torna); assert.equal(q.registrato, PP.saldo(s)); assert.equal(PP.aggiorna(s, {}, cx()).movimenti.length, s.movimenti.length);
+  for (const t of PP.conto(s).filter(t => t.tipo === 'incasso' && t.stato === 'COMPLETATO')) { assert.equal(s.movimenti.find(m => m.id === t.id).cent, t.lordo); assert.equal(s.movimenti.find(m => m.id === t.id + ':c').cent, t.comm); }
+  const X = PP.riepilogo(s, '2000-01-01', OGGI); assert.equal(X.incassi - X.commissioni - X.rimborsi - X.pagamenti - X.bonifici, X.netto); assert.equal(s.pp.partenza + X.netto, PP.saldo(s));
+  const attesa = PP.conto(s).find(t => t.stato === 'IN_ATTESA'); assert.ok(!s.movimenti.some(m => m.tx === attesa.id)); assert.equal(R.pagato(s, attesa.pren), R.pagatoAltrove(s, attesa.pren));
+});
+test('PayPal: il rimborso totale compare da tutte e due le parti, una volta sola, e la commissione resta spesa', () => {
+  const s = pronto(), t = PP.conto(s).find(t => t.tipo === 'incasso' && t.stato === 'COMPLETATO' && !PP.rimborsato(s, t.id)), x = PP.preparaRimborso(s, t.pren, OGGI), k = cx(); assert.equal(x.no, ''); assert.equal(x.cent, t.lordo);
+  const n = PP.rimborsaTutto(s, { pren: t.pren, cent: x.cent, annulla: true }, k); assert.equal(PP.saldo(n), PP.saldo(s) - t.lordo); assert.equal(PP.rimborsato(n, t.id), t.lordo); assert.equal(R.pagato(n, t.pren), R.pagatoAltrove(s, t.pren)); assert.ok(R.prenDi(n, t.pren).annullata); assert.ok(PP.quadratura(n).torna); assert.ok(n.movimenti.some(m => m.id === t.id + ':c' && m.tipo === 'spesa'));
+  assert.equal(PP.rimborsaTutto(n, { pren: t.pren }, k), n); assert.throws(() => PP.rimborsaTutto(n, { pren: t.pren }, cx()), /già stato rimborsato/); assert.throws(() => PP.rimborsaTutto(s, { pren: t.pren, cent: 1 }, cx()), /cambiato/);
+  assert.throws(() => R.rimborsa(s, { pren: t.pren, cent: t.lordo, metodo: 'Contanti' }, cx()), /PayPal/); assert.throws(() => M.annullaMovimento(s, { id: t.id }, cx()), /PayPal/); assert.match(PP.preparaRimborso(s, t.pren, '2027-12-01').no, /180/);
+  const povero = structuredClone(s); povero.pp.partenza -= PP.saldo(s); assert.match(PP.preparaRimborso(povero, t.pren, OGGI).no, /non basta/);
+});
+test('PayPal non tocca i contanti né le quote; il trasferimento in banca cambia solo posto', () => {
+  const s = pronto(), n = U.simulaSito(s, {}, cx()); assert.ok(PP.quadratura(n).torna); assert.deepEqual(E.doveSono(n).contanti, E.doveSono(s).contanti); assert.deepEqual(U.quoteAnno(n, '2026').tot, U.quoteAnno(s, '2026').tot);
+  assert.equal(M.segno({ tipo: 'trasferimento' }), 0); assert.equal(E.banca(E.allineaBanca(s, { saldo: 123456 }, cx())), 123456);
+});
+test('quote e compensi: passare la quota non muove contanti, pagare il compenso sì', () => {
+  const s = pronto(), q = U.quoteGita(s, 'napoli').q, n = U.passaQuota(s, { gita: 'napoli', a: 'Raffaele', cent: 1000 }, cx()), v = U.quoteGita(n, 'napoli').q; assert.equal(v.Nicola, q.Nicola - 1000); assert.equal(v.Raffaele, q.Raffaele + 1000); assert.equal(R.cassa(n, 'Nicola'), R.cassa(s, 'Nicola')); assert.throws(() => U.passaQuota(n, { gita: 'napoli', a: 'Raffaele', cent: v.Nicola + 1 }, cx()), /più bassa/);
+  const p = U.pagaCompenso(s, { id: 'cm1' }, cx()); assert.equal(R.cassa(p, 'Nicola'), R.cassa(s, 'Nicola') + 5000); assert.equal(R.cassa(p, 'Raffaele'), R.cassa(s, 'Raffaele') - 5000); assert.throws(() => U.pagaCompenso(p, { id: 'cm1' }, cx()), /già pagato/);
+});
+test('notifiche: nascono dai dati, si leggono, e spariscono quando la cosa è risolta', () => {
+  const s = pronto(), N = U.notifiche(s, OGGI); assert.ok(N.length > 5); assert.equal(new Set(N.map(n => n.id)).size, N.length); assert.equal(U.notifiche(U.segnaLette(s, N.map(n => n.id)), OGGI).filter(n => !n.letta).length, 0);
+  assert.ok(!U.notifiche(U.risolviGuasto(s, { id: 'gu1' }, cx()), OGGI).some(n => n.id === 'g:gu1')); assert.ok(!U.notifiche(U.impostaAvviso(s, { tipo: 'pagamenti', si: false }, cx()), OGGI).some(n => n.tipo === 'pagamenti'));
+});
+test('partenze: un guasto grave è rosso; fornitore pagato entra una volta nelle spese', () => {
+  const s = U.nuovoGuasto(pronto(), { mezzo: 'gt53', testo: 'Freni', grave: true }, cx()), g = R.gitaDi(s, 'venezia'); assert.ok(U.semaforo(s, g, OGGI).rosso.some(t => /freni/.test(t)));
+  const k = cx(), p = U.pagaCosto(s, { id: 'co1', metodo: 'Bonifico' }, k); assert.equal(R.contoGita(p, 'napoli').spese, R.contoGita(s, 'napoli').spese + 12000); assert.throws(() => U.pagaCosto(p, { id: 'co1', metodo: 'Bonifico' }, cx()), /già pagato/); assert.ok(U.daPagare(M.annullaMovimento(p, { id: k.id }, cx()), p.costi[0]));
+});
+test('accesso di prova: serve nome e password', () => { assert.equal(AC.verifica(['Nicola', 'Raffaele'], ' NICOLA ', 'prova'), 'Nicola'); assert.throws(() => AC.verifica(['Nicola'], 'nicola', 'altro')); assert.throws(() => AC.verifica(['Nicola'], 'mario', 'prova')); });

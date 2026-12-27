@@ -2,6 +2,7 @@
    Tutto si ricava dalle registrazioni: nessun totale è scritto a mano, quindi non può essere diverso dai movimenti. */
 import * as R from './regole.js';
 import * as M from './gestione.js';
+import * as PP from './paypal.js';
 export const IVA = [4, 5, 10, 22];
 /* IVA contenuta in un importo che la comprende già */
 export const scorpora = (cent, aliquota) => Math.round(cent * aliquota / (100 + aliquota));
@@ -16,8 +17,13 @@ export function quadroGita(s, id, oggi) {
 }
 /* prezzo che lascia il margine voluto: costi divisi per persone e per (1 − margine), arrotondato all'euro sopra */
 export const prezzoConsigliato = (costi, persone, margine) => costi > 0 && persone > 0 && margine < 1 ? Math.ceil(costi / persone / (1 - margine) / 100 - 1e-9) * 100 : 0;
-export const perMetodo = (s, da, a) => R.METODI.map(m => { const q = M.periodo(s, da, a).lista.filter(x => x.metodo === m); return { metodo: m, entrate: somma(q.filter(x => M.segno(x) > 0), x => x.cent), uscite: somma(q.filter(x => M.segno(x) < 0), x => x.cent) }; });
+export const perMetodo = (s, da, a) => R.METODI_TUTTI.map(m => { const q = M.periodo(s, da, a).lista.filter(x => x.metodo === m); return { metodo: m, entrate: somma(q.filter(x => M.segno(x) > 0), x => x.cent), uscite: somma(q.filter(x => M.segno(x) < 0), x => x.cent) }; });
 export function ivaPeriodo(s, da, a) { const by = new Map(); for (const m of M.periodo(s, da, a).lista) if (m.iva) { const k = `${M.segno(m)}:${m.iva}`, r = by.get(k) || { segno: M.segno(m), aliquota: m.iva, totale: 0, iva: 0 }; r.totale += m.cent; r.iva += scorpora(m.cent, m.iva); by.set(k, r); } return [...by.values()].sort((x, y) => y.segno - x.segno || x.aliquota - y.aliquota); }
+/* banca: POS e bonifici registrati, più i trasferimenti da PayPal. Il punto di partenza si scrive una volta, guardando l'estratto conto */
+export const banca = s => (s.imp?.banca || 0) + somma(s.movimenti, m => m.tipo === 'trasferimento' ? m.cent : ['POS', 'Bonifico'].includes(m.metodo) ? M.segno(m) * m.cent : 0);
+export const allineaBanca = (s, d, ctx) => R.esegui(s, ctx, '', n => { if (!Number.isInteger(d.saldo)) throw new Error('Scrivi il saldo della banca.'); n.imp.banca = (n.imp.banca || 0) + d.saldo - banca(n); n.imp.bancaIl = R.giornoDi(ctx.ora); return 'Saldo della banca allineato all’estratto conto'; });
+/* dove sono i soldi adesso, conto per conto */
+export function doveSono(s) { const contanti = s.operatori.map(o => ({ chi: o, cent: R.cassa(s, o) })), b = banca(s), p = PP.saldo(s); return { contanti, banca: b, paypal: p, totale: somma(contanti, x => x.cent) + b + p }; }
 /* conta di cassa: si scrivono i contanti veri; la differenza diventa una registrazione, così il conto riparte giusto */
 export const contaCassa = (s, d, ctx) => R.esegui(s, ctx, '', n => {
   if (!Number.isInteger(d.contati) || d.contati < 0) throw new Error('Scrivi quanti contanti hai contato.'); const atteso = R.cassa(n, ctx.chi), diff = d.contati - atteso;
@@ -37,7 +43,12 @@ export function controlli(s, oggi) {
   const out = [], eu = c => (c / 100).toLocaleString('it-IT', { style: 'currency', currency: 'EUR', useGrouping: 'always', minimumFractionDigits: c % 100 ? 2 : 0 }), metti = (grave, t, d, az, id) => out.push({ grave, t, d, az, id });
   for (const p of s.prenotazioni) { const x = R.pagato(s, p.id); if (x < 0 || (!p.annullata && x > p.totale)) metti(true, p.nome, `Pagato ${eu(x)} su un totale di ${eu(p.totale)}`, 'passeggero', p.id); }
   for (const o of s.operatori) { const c = R.cassa(s, o); if (c < 0) metti(true, `Contanti di ${o}`, `Risultano ${eu(c)}: manca un incasso o una consegna`, 'conti', ''); }
-  const visti = new Map(); for (const m of s.movimenti) { if (!M.segno(m)) continue; const k = [m.tipo, m.cent, m.metodo, m.pren || m.noleggio || m.categoria, m.gita || '', m.mezzo || '', M.giornoMov(m)].join('|'); if (visti.has(k)) metti(false, 'Forse registrato due volte', `${M.descrivi(s, m).titolo}, ${eu(m.cent)}, stesso giorno`, 'movimento', m.id); visti.set(k, 1); }
+  const Q = PP.quadratura(s);
+  if (Q.mancano.length) metti(false, 'PayPal', `${Q.mancano.length === 1 ? '1 operazione nuova' : Q.mancano.length + ' operazioni nuove'} da portare nei conti`, 'paginaPaypal', '');
+  if (Q.diverse.length || Q.orfane.length || (!Q.mancano.length && Q.registrato !== Q.saldo)) metti(true, 'PayPal non torna', `Il conto PayPal dice ${eu(Q.saldo)}, i conti ${eu(Q.registrato)}`, 'paginaPaypal', '');
+  for (const p of Q.attive) metti(true, p.nome, 'Rimborsato su PayPal, ma la prenotazione è ancora attiva', 'passeggero', p.id);
+  for (const m of Q.daVedere) metti(false, m.nota, `PayPal, ${eu(m.cent)}: scegli che cosa era`, 'ppTx', m.tx);
+  const visti = new Map(); for (const m of s.movimenti) { if (!M.segno(m) || m.tx) continue; const k = [m.tipo, m.cent, m.metodo, m.pren || m.noleggio || m.categoria, m.gita || '', m.mezzo || '', M.giornoMov(m)].join('|'); if (visti.has(k)) metti(false, 'Forse registrato due volte', `${M.descrivi(s, m).titolo}, ${eu(m.cent)}, stesso giorno`, 'movimento', m.id); visti.set(k, 1); }
   for (const g of s.gite) { if (g.annullata) continue; const q = quadroGita(s, g.id, oggi);
     if (q.finita) { const via = q.voci.filter(v => v.previsto && !v.speso).map(v => v.voce.toLowerCase()); if (via.length) metti(false, g.nome, `Gita finita, mancano le spese: ${via.join(', ')}`, 'gita', g.id); if (q.daIncassare) metti(false, g.nome, `Gita finita, restano ${eu(q.daIncassare)} da incassare`, 'gita', g.id); }
     for (const v of q.voci) if (v.previsto && v.speso > v.previsto * 1.1) metti(false, g.nome, `${v.voce}: spesi ${eu(v.speso)} contro ${eu(v.previsto)} previsti`, 'gita', g.id);

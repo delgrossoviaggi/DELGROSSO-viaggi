@@ -3,6 +3,7 @@
 import * as R from './regole.js';
 import * as M from './gestione.js';
 import * as E from './economia.js';
+import * as PP from './paypal.js';
 const piano = t => String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’']/g, ' ');
 const NUM = { un: 1, uno: 1, una: 1, due: 2, tre: 3, quattro: 4, cinque: 5, sei: 6, sette: 7, otto: 8, nove: 9, dieci: 10 }, MESI = 'gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre'.split(' '), GIORNI = 'domenica lunedi martedi mercoledi giovedi venerdi sabato'.split(' ');
 const VOCI = [['Carburante', /gasolio|carburante|rifornimento|benzina|diesel/], ['Pedaggi', /pedagg|autostrad|casello|telepass/], ['Parcheggio', /parchegg|sosta|ztl/], ['Ingressi e guide', /guida|ingress|biglietti|museo/], ['Officina', /officina|meccanic|gomm|freni|tagliando|ricambi|olio motore/], ['Assicurazione', /assicuraz/], ['Bollo', /bollo/], ['Stipendi', /stipend/], ['Autista', /autist/], ['Pubblicità', /pubblicit|volantin|manifest|sponsor/], ['Ufficio', /ufficio|cancelleria|telefono|affitto/]];
@@ -38,6 +39,7 @@ function domanda(x, s, oggi, g) {
   if (/deve|devono|debit|da incassare|non ha(nno)? pagato/.test(x)) { const P = s.prenotazioni.filter(p => R.residuo(s, p) > 0 && (!g || p.gita === g.id)).sort((a, b) => R.residuo(s, b) - R.residuo(s, a)); return r(P.length ? `${g ? g.nome + ': ' : ''}${euro(P.reduce((a, p) => a + R.residuo(s, p), 0))} da ${P.length === 1 ? '1 prenotazione' : P.length + ' prenotazioni'}.\n` + P.slice(0, 8).map(p => `${p.nome}, ${euro(R.residuo(s, p))}${g ? '' : ', ' + R.gitaDi(s, p.gita).nome}`).join('\n') + (P.length > 8 ? `\ne altri ${P.length - 8}.` : '') : 'Hanno pagato tutti.'); }
   if (/posti.*liber|liber.*posti|quanti posti|posti rest/.test(x)) { const G = g ? [g] : s.gite.filter(q => !q.annullata && !q.chiusa && q.data >= oggi); return r(G.map(q => `${q.nome}: ${R.capienza(s, q) - R.contoGita(s, q.id).persone} posti liberi`).join('\n') || 'Nessuna gita in programma.'); }
   if (/contanti|in cassa/.test(x)) return r(s.operatori.map(o => `${o}: ${euro(R.cassa(s, o))} in contanti`).join('\n'));
+  if (/paypal/.test(x)) { const P = PP.riepilogo(s, mese + '-01', mese + '-31'); return r(`Saldo PayPal ${euro(PP.saldo(s))}. A ${nm}: incassati ${euro(P.incassi)}, commissioni ${euro(P.commissioni)}, rimborsi ${euro(P.rimborsi)}.`); }
   if (/guadagn|utile|margine|resa|rende/.test(x) && g) { const q = E.quadroGita(s, g.id, oggi); return r(`${g.nome}: ricavi ${euro(q.ricavi)}, costi ${euro(q.costi)}, resta ${euro(q.utile)}.`); }
   if (/guadagn|utile/.test(x)) return r(`A ${nm}: entrate ${euro(C.entrate)}, uscite ${euro(C.uscite)}, resta ${euro(C.utile)}.`);
   if (/spes[oaei]|uscite/.test(x)) return r(`A ${nm} sono usciti ${euro(C.uscite)}.\n` + C.voci.filter(v => v.segno < 0).slice(0, 6).map(v => `${v.voce}, ${euro(v.cent)}`).join('\n')); if (/incassat|entrat/.test(x)) return r(`A ${nm} sono entrati ${euro(C.entrate)}.`);
