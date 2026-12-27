@@ -5,29 +5,39 @@ import { $, aggiorna, cambiaPagina, apriFoglio, chiudiFoglio, avvisa, euro as eu
 import { apri, salva, crea, OPERATORI } from './demo.js';
 const { esc, ic } = W, oggi = R.giornoDi(new Date());
 let S = apri(oggi), chi = OPERATORI[0], pagina = '', cresciuto = false;
-const V = { oggi, gita: '', tab: 'posti', bus: '', lente: 'pagamenti', filtro: '', scelti: new Set(), cambia: '', acceso: '', cerca: '', op: '', attesa: '' }, punti = new Map();
+const V = { oggi, gita: '', tab: 'posti', bus: '', lente: 'pagamenti', filtro: '', scelti: new Set(), cambia: '', acceso: '', cerca: '', op: '', attesa: '', dopo: [], sim: '', largo: false }, punti = new Map();
 const cent = t => { const x = String(t).trim().replace(/\s|€/g, ''); return /^\d+([.,]\d{1,2})?$/.test(x) ? Math.round(parseFloat(x.replace(',', '.')) * 100) : NaN; };
 const inCampo = c => (c / 100).toFixed(c % 100 ? 2 : 0).replace('.', ',');
 const ctx = () => ({ id: crypto.randomUUID ? crypto.randomUUID() : 'i' + Date.now() + Math.random().toString(36).slice(2), chi, ora: new Date().toISOString() });
 const sgombra = () => { V.scelti = new Set(); V.cambia = ''; V.attesa = ''; };
 const G = () => R.gitaDi(S, V.gita), B = () => (G().bus.find(b => b.id === V.bus) || G().bus[0]).id;
 
-const VOCI = [['oggi', 'Oggi'], ['gite', 'Gite'], ['clienti', 'Clienti'], ['soldi', 'Soldi']];
+const VOCI = [['strada', 'Strada'], ['crescita', 'Crescita'], ['clienti', 'Clienti'], ['soldi', 'Soldi']];
 function disegna() {
-  const r = V.gita ? 'gite' : pagina, voce = ([k, t]) => `<a href="#${k}" ${k === r ? 'aria-current="page"' : ''}>${ic(k)}<span>${t}</span></a>`;
+  const r = V.gita || pagina === 'gite' ? 'strada' : pagina, voce = ([k, t]) => `<a href="#${k}" ${k === r ? 'aria-current="page"' : ''}>${ic(k)}<span>${t}</span></a>`;
   aggiorna($('#nav'), VOCI.slice(0, 2).map(voce).join('') + `<button data-a="veloce" aria-label="Nuova operazione">${ic('piu')}<span>Nuova operazione</span></button>` + VOCI.slice(2).map(voce).join(''));
-  aggiorna($('#main'), (V.gita ? W.gita : { gite: W.gite, clienti: W.clienti, soldi: W.soldi }[pagina] || W.oggi)(S, V) + `<footer>Prova con dati finti: persone, numeri e importi sono inventati. <button data-a="daCapo">Ricomincia da capo</button></footer>`);
-  $('#chi').textContent = chi[0]; $('#chi').setAttribute('aria-label', 'Operatore: ' + chi);
+  aggiorna($('#main'), (V.gita ? W.gita : { gite: W.gite, crescita: W.crescita, clienti: W.clienti, soldi: W.soldi }[pagina] || W.casa)(S, V) + `<footer>Prova con dati finti: persone, numeri e importi sono inventati. <button data-a="daCapo">Ricomincia da capo</button></footer>`);
+  document.body.dataset.pagina = V.gita ? 'gita' : pagina; $('#chi').textContent = chi[0]; $('#chi').setAttribute('aria-label', 'Operatore: ' + chi);
 }
 function vai() {
-  const r = location.hash.slice(1) || 'oggi', nuova = r.startsWith('gita-') ? r.slice(5) : '', prima = pagina + V.gita;
+  const r = location.hash.slice(1) || 'strada', nuova = r.startsWith('gita-') ? r.slice(5) : '', prima = pagina + V.gita;
   $('#avviso').className = ''; punti.set(prima, scrollY); const verso = nuova && !V.gita ? 'avanti' : V.gita && !nuova ? 'dietro' : 'piano';
   if (nuova !== V.gita) { const p = V.cambia && R.prenDi(S, V.cambia); if (!p || p.gita !== nuova) sgombra(); if (!p) { V.tab = 'posti'; V.bus = ''; } V.filtro = ''; V.acceso = ''; }
-  const fn = () => { V.gita = nuova; pagina = nuova ? 'gita' : VOCI.some(v => v[0] === r) ? r : 'oggi'; if (pagina + V.gita !== prima) $('#main').replaceChildren(); disegna(); scrollTo({ top: verso === 'dietro' ? punti.get(pagina) || 0 : 0, behavior: 'instant' }); };
+  const fn = () => { V.gita = nuova; pagina = nuova ? 'gita' : r === 'gite' || VOCI.some(v => v[0] === r) ? r : 'strada'; if (pagina + V.gita !== prima) $('#main').replaceChildren(); disegna(); mettiStrada(prima.startsWith('gita') && nuova); scrollTo({ top: verso === 'dietro' ? punti.get(pagina) || 0 : 0, behavior: 'instant' }); };
   if (!cresciuto) { cresciuto = true; fn(); } else cambiaPagina(fn, verso);
 }
 function fai(op, d, detto, c = ctx()) { S = op(S, d, c); salva(oggi, S); disegna(); if (detto) avvisa(detto); return c.id; }
 
+/* dal computer la strada si apre su oggi, o sul bus della gita aperta; si trascina con il mouse */
+let corsaX = 0;
+function mettiStrada(resta) { const s = $('#strada'); if (!s) return; const t = s.querySelector('.scelta') || s.querySelector('.ora'); s.scrollLeft = resta ? corsaX : t.offsetLeft - (s.classList.contains('striscia') ? s.clientWidth / 2 - t.clientWidth / 2 : 24); if (resta) s.scrollTo({ left: t.offsetLeft - s.clientWidth / 2 + t.clientWidth / 2, behavior: 'smooth' }); }
+let giu = null, tirato = false;
+document.addEventListener('pointerdown', e => { tirato = false; const s = e.target.closest?.('#strada'), c = e.target.closest?.('[data-swipe]'); if (s && e.pointerType === 'mouse') giu = { s, x: e.clientX, l: s.scrollLeft }; else if (c && !e.target.closest('button')) giu = { c, x: e.clientX, y: e.clientY }; });
+document.addEventListener('pointermove', e => { if (!giu) return; const d = e.clientX - giu.x; if (Math.abs(d) > 6) tirato = true; if (giu.s) giu.s.scrollLeft = giu.l - d; else if (tirato) { giu.d = d; giu.c.style.transition = 'none'; giu.c.style.transform = `translateX(${d}px) rotate(${d / 30}deg)`; } });
+const molla = () => { const g = giu; giu = null; if (!g?.c) return; g.c.style.transition = ''; if (Math.abs(g.d || 0) > 90) { g.c.style.transform = `translateX(${g.d > 0 ? 120 : -120}%) rotate(${g.d / 20}deg)`; const id = g.c.dataset.key; setTimeout(() => { V.dopo = [...V.dopo.filter(x => x !== id), id]; if (W.codaRegia(S, V).length === 1) g.c.style.transform = ''; disegna(); }, 160); } else g.c.style.transform = ''; };
+document.addEventListener('pointerup', molla); document.addEventListener('pointercancel', molla); document.addEventListener('dragstart', e => { if (e.target.closest('#strada')) e.preventDefault(); });
+document.addEventListener('click', e => { if (tirato && e.target.closest('#strada')) { e.preventDefault(); e.stopPropagation(); } tirato = false; }, true);
+document.addEventListener('scroll', e => { if (e.target.id === 'strada') corsaX = e.target.scrollLeft; }, true);
 /* ---------- moduli ---------- */
 /* il codice dell'operazione nasce quando si apre la finestra: un doppio tocco su «Salva» registra una volta sola */
 let invia = null, codice = null;
@@ -52,7 +62,7 @@ function vediPren(id) {
 }
 function vediCliente(k) {
   const c = R.clienti(S).find(x => x.k === k); if (!c) return;
-  apriFoglio(`<header><h2>${esc(c.nome)}</h2><p>${c.tel ? `<a href="tel:${esc(c.tel.replace(/\s/g, ''))}">${esc(c.tel)}</a>` : 'Telefono mancante'}</p></header>${W.cifre([[c.gite, c.gite === 1 ? 'gita' : 'gite'], [c.speso, 'pagati', 'eur'], [c.residuo, 'da pagare', 'eur']])}<h3>Le sue gite</h3><ul class="elenco">${c.lista.map(p => { const g = R.gitaDi(S, p.gita); return W.rigaPren(S, { ...p, nome: g.nome }, `${W.lunga(g.data)}, ${W.nposti(p.posti.length)}`); }).join('')}</ul>`);
+  apriFoglio(`<header><h2>${esc(c.nome)}</h2><p>${c.tel ? `<a href="tel:${esc(c.tel.replace(/\s/g, ''))}">${esc(c.tel)}</a>` : 'Telefono mancante'}</p></header>${W.cifre([[c.gite, c.gite === 1 ? 'gita' : 'gite'], [c.speso, 'pagati', 'eur'], [c.residuo, 'da pagare', 'eur']])}<label class="spunta"><input type="checkbox" id="c-consenso" data-a="consenso" data-k="${esc(k)}" ${c.consenso ? 'checked' : ''}><i>${ic('ok')}</i><span>Vuole ricevere le prossime gite</span></label><h3>Le sue gite</h3><ul class="elenco">${c.lista.map(p => { const g = R.gitaDi(S, p.gita); return W.rigaPren(S, { ...p, nome: g.nome }, `${W.lunga(g.data)}, ${W.nposti(p.posti.length)}`); }).join('')}</ul>`);
 }
 /* ---------- prenotare: posti, cliente e pagamento in una finestra sola ---------- */
 function prenota() {
@@ -60,8 +70,8 @@ function prenota() {
   const quote = f => { const t = R.prezzoDi(g, f) * n; return { niente: 0, acconto: Math.min(acc, t), tutto: t }; };
   modulo(n === 1 ? 'Posto ' + posti[0] : 'Posti ' + posti.join(', '), `${campo('nome', 'Nome e cognome', `required value="${esc(w?.nome || '')}"`)}${campo('tel', 'Telefono', `type="tel" inputmode="tel" value="${esc(w?.tel || '')}"`)}
     ${pillole('fermata', 'Dove sale', g.fermate.map(f => [f.nome, f.nome, [f.ora, eur(R.prezzoDi(g, f.nome))].filter(Boolean).join(', ')]))}
-    ${pillole('quota', 'Paga adesso', [...(g.pagamentoIntero ? [] : [['acconto', 'Acconto', eur(acc)]]), ['tutto', 'Tutto'], ['niente', 'Dopo']], 'tutto')}${metodi()}<p class="totale"><span>Totale</span><b id="tot">${eur(R.prezzoDi(g, g.fermate[0].nome) * n)}</b></p>`, 'Prenota', (v, c) => {
-    const q = quote(v.fermata)[v.quota] || 0; let s = R.prenota(S, { gita: g.id, bus, posti, nome: v.nome, tel: v.tel, fermata: v.fermata }, c);
+    ${pillole('quota', 'Paga adesso', [...(g.pagamentoIntero ? [] : [['acconto', 'Acconto', eur(acc)]]), ['tutto', 'Tutto'], ['niente', 'Dopo']], 'tutto')}${metodi()}<label class="spunta"><input type="checkbox" id="f-consenso" name="consenso"><i>${ic('ok')}</i><span>Vuole ricevere le prossime gite</span></label><p class="totale"><span>Totale</span><b id="tot">${eur(R.prezzoDi(g, g.fermate[0].nome) * n)}</b></p>`, 'Prenota', (v, c) => {
+    const q = quote(v.fermata)[v.quota] || 0; let s = R.prenota(S, { gita: g.id, bus, posti, nome: v.nome, tel: v.tel, fermata: v.fermata, consenso: !!v.consenso }, c);
     if (q) s = R.incassa(s, { pren: c.id, cent: q, metodo: v.metodo }, { ...c, id: c.id + '-i' }); if (w) s = R.togliAttesa(s, { id: w.id }, { ...c, id: c.id + '-a' });
     S = s; salva(oggi, S); sgombra(); disegna(); fatto(c.id, q); return true;
   }, `${esc(g.nome)}, ${W.corta(g.data)}`);
@@ -72,7 +82,12 @@ const scegliGita = (titolo, n) => apriFoglio(`<header><h2>${titolo}</h2></header
 const porta = (id, tab) => { chiudiFoglio(); if (V.gita !== id) { sgombra(); location.hash = 'gita-' + id; } setTimeout(() => { V.tab = tab; disegna(); if (tab === 'conti') A.spesa(); }, 60); };
 
 const A = {
-  via: () => chiudiFoglio(), viaLink: () => chiudiFoglio(), torna: () => { if (punti.size > 1 && history.length > 1) history.back(); else location.hash = 'gite'; },
+  consenso: e => fai(R.consenso, { k: e.dataset.k, si: e.checked }, 'Scelta salvata'),
+  spingi: e => { const g = R.gitaDi(S, e.dataset.id), xs = R.pubblico(S, g.id), p = R.previsione(S, g.id, oggi); if (p.stato === 'piena') return avvisa('Questo bus è già pieno');
+    apriFoglio(`<header><h2>Riempi ${esc(g.nome)}</h2><p>${xs.length ? `${xs.length === 1 ? 'Un cliente ha' : xs.length + ' clienti hanno'} detto sì alle novità e non ${xs.length === 1 ? 'è' : 'sono'} già a bordo.` : 'Nessun cliente da invitare ha detto sì alle novità.'}</p></header><label class="campo"><span>Messaggio da copiare e incollare in WhatsApp</span><textarea id="invito" rows="7">${esc(W.invito(g, S))}</textarea></label><button class="btn verde intero" data-a="copia">Copia il messaggio</button>${xs.length ? `<h3>Chi invitare</h3><ul class="elenco">${xs.map(c => `<li><button class="riga" data-a="cliente" data-k="${esc(c.k)}"><span class="tondo">${esc(W.sigla(c.nome))}</span><span class="corpo"><strong>${esc(c.nome)}</strong><small>${c.gite === 1 ? '1 gita' : c.gite + ' gite'}, ${esc(c.tel)}</small></span></button></li>`).join('')}</ul>` : ''}`); },
+  copia: async () => { const t = $('#invito'); try { await navigator.clipboard.writeText(t.value); avvisa('Messaggio copiato'); } catch { t.focus(); t.select(); avvisa('Tieni premuto sul testo e copia'); } },
+  via: () => chiudiFoglio(), viaLink: () => chiudiFoglio(), torna: () => { if (punti.size > 1 && history.length > 1) history.back(); else location.hash = 'strada'; },
+  dopo: e => { V.dopo = [...V.dopo.filter(x => x !== e.dataset.id), e.dataset.id]; disegna(); },
   tab: e => { V.tab = e.dataset.k; sgombra(); V.acceso = ''; disegna(); }, bus: e => { V.bus = e.dataset.k; V.scelti = new Set(); V.acceso = ''; disegna(); },
   lente: e => { V.lente = e.dataset.k; V.filtro = ''; disegna(); }, filtro: e => { V.filtro = V.filtro === e.dataset.k ? '' : e.dataset.k; disegna(); }, op: e => { V.op = V.op === e.dataset.k ? '' : e.dataset.k; disegna(); },
   pren: e => vediPren(e.dataset.id), cliente: e => vediCliente(e.dataset.k),
@@ -96,7 +111,7 @@ const A = {
   aggiungiBus: () => { const g = G(), xs = S.mezzi.filter(m => !g.bus.some(b => b.mezzo === m.id)); if (!xs.length) return avvisa('Tutti i bus sono già su questa gita', 1); modulo('Aggiungi un bus', pillole('mezzo', 'Quale', xs.map(m => [m.id, m.nome, R.postiMezzo(m).length + ' posti'])), 'Aggiungi', (v, c) => { fai(R.aggiungiBus, { gita: g.id, mezzo: v.mezzo }, 'Bus aggiunto', c); V.bus = G().bus.at(-1).id; V.scelti = new Set(); disegna(); }, esc(g.nome)); },
   togliBus: e => { fai(R.togliBus, { gita: V.gita, bus: e.dataset.id }, 'Bus tolto'); V.bus = ''; V.scelti = new Set(); disegna(); },
   consegna: () => { const a = OPERATORI.filter(o => o !== chi); modulo('Consegna contanti', importo() + pillole('a', 'A chi', a.map(o => [o, o])), 'Registra', (v, c) => { fai(R.consegna, { a: v.a, cent: cent(v.imp) }, 'Consegna registrata', c); }, `${esc(chi)} ha ${eur(R.cassa(S, chi))} in mano.`); },
-  nuovaGita: () => modulo('Nuova gita', campo('nome', 'Destinazione', 'required') + `<div class="due2">${campo('data', 'Data', `type="date" required min="${oggi}"`)}${campo('prezzo', 'Prezzo a persona', 'inputmode="decimal" required')}</div><div class="due2">${campo('costi', 'Costi previsti', 'inputmode="decimal"')}${campo('minimo', 'Minimo persone', 'inputmode="numeric" value="40"')}</div>` + pillole('mezzo', 'Bus', S.mezzi.map(m => [m.id, m.nome, R.postiMezzo(m).length + ' posti'])) + `<label class="campo"><span>Fermate, una per riga: ora e nome</span><textarea id="f-fermate" name="fermate" rows="4" required>05:30 San Severo\n05:50 Apricena</textarea></label>` + pillole('intero', 'Pagamento', [['', 'Anche in acconto'], ['1', 'Intero subito']]), 'Crea la gita', (v, c) => {
+  nuovaGita: e => modulo('Nuova gita', campo('nome', 'Destinazione', 'required') + `<div class="due2">${campo('data', 'Data', `type="date" required min="${oggi}" value="${esc(e?.dataset?.g || '')}"`)}${campo('prezzo', 'Prezzo a persona', 'inputmode="decimal" required')}</div><div class="due2">${campo('costi', 'Costi previsti', 'inputmode="decimal"')}${campo('minimo', 'Minimo persone', 'inputmode="numeric" value="40"')}</div>` + pillole('mezzo', 'Bus', S.mezzi.map(m => [m.id, m.nome, R.postiMezzo(m).length + ' posti'])) + `<label class="campo"><span>Fermate, una per riga: ora e nome</span><textarea id="f-fermate" name="fermate" rows="4" required>05:30 San Severo\n05:50 Apricena</textarea></label>` + pillole('intero', 'Pagamento', [['', 'Anche in acconto'], ['1', 'Intero subito']]), 'Crea la gita', (v, c) => {
     const fermate = v.fermate.split('\n').map(x => x.trim()).filter(Boolean).map(x => { const m = x.match(/^(\d{1,2})[:.](\d\d)\s+(.+)$/); return m ? { ora: m[1].padStart(2, '0') + ':' + m[2], nome: m[3] } : { nome: x }; }), costi = v.costi.trim() ? cent(v.costi) : 0, minimo = Number(v.minimo || 0);
     if (Number.isNaN(costi)) throw new Error('Costi previsti non validi.'); if (!Number.isInteger(minimo) || minimo < 0) throw new Error('Minimo persone non valido.'); fai(R.nuovaGita, { nome: v.nome, data: v.data, prezzo: cent(v.prezzo), costi, minimo, mezzo: v.mezzo, fermate, pagamentoIntero: !!v.intero }, 'Gita creata', c); location.hash = 'gita-' + c.id; }),
   veloce: () => apriFoglio(`<header><h2>Cosa registri?</h2></header><div class="mosse grandi">${[['vPrenota', 'posto', 'Prenotazione'], ['vIncassa', 'soldi', 'Incasso'], ['vSpesa', 'spesa', 'Spesa'], ['consegna', 'mani', 'Consegna contanti'], ['nuovaGita', 'gite', 'Nuova gita'], ['trova', 'lente', 'Cerca']].map(([a, i, t]) => `<button class="mossa" data-a="${a}">${ic(i)}<span>${t}</span></button>`).join('')}</div>`),
@@ -104,11 +119,15 @@ const A = {
   vIncassa: () => { const xs = S.prenotazioni.filter(p => R.residuo(S, p) > 0).sort((a, b) => a.nome.localeCompare(b.nome, 'it')); apriFoglio(`<header><h2>Chi deve pagare</h2><p>${eur(xs.reduce((a, p) => a + R.residuo(S, p), 0))} in tutto</p></header><ul class="elenco">${xs.map(p => W.rigaPren(S, p, esc(R.gitaDi(S, p.gita).nome)).replace('data-a="pren"', 'data-a="incassa"')).join('') || '<li class="vuoto">Hanno pagato tutti.</li>'}</ul>`); },
   trova: () => { apriFoglio(`<label class="cerca">${ic('lente')}<input id="trova" type="search" placeholder="Cerca clienti e gite" aria-label="Cerca" autocomplete="off"></label><div id="trovati">${W.trova(S, '', oggi)}</div>`); $('#trova').focus(); },
   operatore: () => { chi = OPERATORI[(OPERATORI.indexOf(chi) + 1) % OPERATORI.length]; disegna(); avvisa('Ora registra ' + chi); },
-  daCapo: () => modulo('Ricominciare da capo?', '', 'Ricomincia', () => { S = crea(oggi); salva(oggi, S); sgombra(); if (V.gita && !S.gite.some(g => g.id === V.gita)) location.hash = 'gite'; disegna(); }, 'Le prove fatte in questo browser si cancellano.')
+  daCapo: () => modulo('Ricominciare da capo?', '', 'Ricomincia', () => { S = crea(oggi); salva(oggi, S); sgombra(); if (V.gita && !S.gite.some(g => g.id === V.gita)) location.hash = 'strada'; V.dopo = []; disegna(); }, 'Le prove fatte in questo browser si cancellano.')
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b || !A[b.dataset.a] || b.disabled || (b.type === 'checkbox' && e.target !== b)) return; try { A[b.dataset.a](b); } catch (x) { avvisa(x.message, 1); disegna(); } });
-document.addEventListener('input', e => { if (e.target.id === 'cerca') { V.cerca = e.target.value; aggiorna($('#lista'), W.clientiLista(S, V)); } if (e.target.id === 'trova') aggiorna($('#trovati'), W.trova(S, e.target.value, oggi)); });
+document.addEventListener('input', e => { if (e.target.id === 'cerca') { V.cerca = e.target.value; aggiorna($('#lista'), W.clientiLista(S, V)); } if (e.target.type === 'range') { const v = k => +$('#s-' + k).value, d = { prezzo: v('prezzo'), persone: v('persone'), fissi: v('fissi'), cap: +$('#simula').dataset.cap }; $('#o-prezzo').textContent = eur(d.prezzo); $('#o-persone').textContent = d.persone; $('#o-fissi').textContent = eur(d.fissi); $('#esito').innerHTML = W.esito(d); } if (e.target.id === 'trova') aggiorna($('#trovati'), W.trova(S, e.target.value, oggi)); });
 document.addEventListener('keydown', e => { if ((e.key === 'k' && (e.metaKey || e.ctrlKey)) || (e.key === '/' && !/INPUT|TEXTAREA/.test(e.target.tagName))) { e.preventDefault(); A.trova(); } });
+document.addEventListener('change', e => { if (e.target.id === 'simGita') { V.sim = e.target.value; disegna(); } });
+/* dalla tastiera: frecce per passare da una gita all'altra, N per una nuova gita */
+document.addEventListener('keydown', e => { if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || $('#foglio').open || e.metaKey || e.ctrlKey || e.altKey) return; if (e.key === 'n') { e.preventDefault(); return A.nuovaGita(); } if (!V.gita || !/^Arrow(Left|Right)$/.test(e.key)) return; const o = W.ordinate(S), i = o.findIndex(g => g.id === V.gita) + (e.key === 'ArrowRight' ? 1 : -1); if (o[i]) location.hash = 'gita-' + o[i].id; });
 $('#foglio').addEventListener('close', () => { if (V.acceso) { V.acceso = ''; disegna(); } });
 setInterval(() => document.querySelectorAll('[data-conto]').forEach(x => { const g = S.gite.find(y => y.id === x.dataset.conto); if (g) x.textContent = W.conto(g); }), 30000);
+const largo = matchMedia('(min-width:900px)'); V.largo = largo.matches; largo.addEventListener('change', () => { V.largo = largo.matches; disegna(); mettiStrada(); });
 addEventListener('hashchange', vai); history.scrollRestoration = 'manual'; vai();

@@ -7,7 +7,7 @@ import { crea } from '../gestionale-zero/js/demo.js';
 let k = 0;
 const T = '2027-01-10T10:00:00Z', c = (chi = 'Nicola', ora = T) => ({ id: 'x' + (++k), chi, ora });
 const MEZZI = [{ id: 'm1', nome: 'Uno', file: [[1, 2, 'aisle', 3, 4], [5, 6, 'empty', 'empty', 'door']] }, { id: 'm2', nome: 'Due', file: [[1, 2, 'aisle', 3, 4]] }];
-const base = () => ({ operatori: ['Nicola', 'Raffaele'], mezzi: MEZZI, attesa: [], prenotazioni: [], movimenti: [], registro: [], gite: ['a', 'b'].map(id => ({ id, nome: id, data: '2027-01-20', prezzo: 5000, bus: [{ id: 'b1', mezzo: 'm1' }], fermate: [{ nome: 'Foggia' }, { nome: 'Rotondo', prezzo: 6000 }], chiusa: false })) });
+const base = () => ({ operatori: ['Nicola', 'Raffaele'], mezzi: MEZZI, attesa: [], consensi: {}, prenotazioni: [], movimenti: [], registro: [], gite: ['a', 'b'].map(id => ({ id, nome: id, data: '2027-01-20', prezzo: 5000, bus: [{ id: 'b1', mezzo: 'm1' }], fermate: [{ nome: 'Foggia' }, { nome: 'Rotondo', prezzo: 6000 }], chiusa: false })) });
 const pren = (s, o = {}, x = c()) => [R.prenota(s, { gita: 'a', bus: 'b1', nome: 'Prova Uno', fermata: 'Foggia', posti: [1, 2], ...o }, x), x.id];
 
 test('prenotazione: prezzo della fermata, posti occupati rifiutati', () => {
@@ -77,6 +77,15 @@ test('lista d’attesa, pareggio, andamento e clienti', () => {
   s.gite[0].costi = 12000; assert.equal(R.pareggio(s, 'a'), 3);
   [s] = pren(s, { tel: '555 1' }); [s] = pren(s, { tel: '5551', posti: [3] }, c('Nicola', '2027-01-12T10:00:00Z'));
   assert.deepEqual(R.andamento(s, 'a', '2027-01-12').map(x => x.tot), [2, 2, 3]); assert.equal(R.clienti(s).length, 1); assert.equal(R.clienti(s)[0].gite, 2);
+});
+test('previsione, weekend liberi, simulatore e pubblico con consenso', () => {
+  let [s] = pren(base(), { tel: '555 1', consenso: true }, c('Nicola', '2027-01-10T10:00:00Z')); [s] = pren(s, { gita: 'b', tel: '555 2', nome: 'Senza Consenso' });
+  const p = R.previsione(s, 'a', '2027-01-10'); assert.equal(p.ora, 2); assert.equal(p.previsti, 5); assert.equal(p.stato, 'spingi');
+  assert.equal(R.previsione(base(), 'a', '2027-01-10').previsti, 0);
+  assert.deepEqual(R.pubblico(s, 'b').map(x => x.k), ['5551']); assert.equal(R.pubblico(s, 'a').length, 0);
+  s = R.consenso(s, { k: '5551', si: false }, c()); assert.equal(R.pubblico(s, 'b').length, 0);
+  s.gite[0].data = '2027-01-17'; assert.deepEqual(R.weekendLiberi(s, '2027-01-11', '2027-01-31'), ['2027-01-23', '2027-01-30']);
+  assert.deepEqual(R.simula({ prezzo: 5000, persone: 40, fissi: 150000, testa: 1000 }), { incasso: 200000, utile: 10000, pareggio: 38 });
 });
 test('dati finti: nessun posto doppio, nessun pagato oltre il totale', () => {
   const s = crea('2026-12-27');

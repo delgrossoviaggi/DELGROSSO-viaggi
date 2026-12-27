@@ -62,10 +62,28 @@ export function andamento(s, gitaId, oggi) {
   return out;
 }
 export const incassiPerGiorno = (s, da, a) => { const out = []; for (let d = da; d <= a; d = piuGiorni(d, 1)) out.push({ giorno: d, cent: s.movimenti.reduce((t, m) => t + (giornoDi(m.ora) !== d ? 0 : m.tipo === 'incasso' ? m.cent : m.tipo === 'rimborso' ? -m.cent : 0), 0) }); return out; };
+/* PREVISIONE: ritmo di vendita delle ultime due settimane (almeno 7 giorni) portato fino alla partenza. È una stima, non una promessa */
+export function previsione(s, gitaId, oggi) {
+  const g = gitaDi(s, gitaId), cap = capienza(s, g), ps = attive(s, gitaId), ora = ps.reduce((a, p) => a + p.posti.length, 0), manca = Math.max(0, giorniTra(oggi, g.data));
+  const prima = ps.map(p => giornoDi(p.creata)).sort()[0], arco = prima ? Math.max(7, Math.min(14, giorniTra(prima, oggi) + 1)) : 0, da = piuGiorni(oggi, 1 - arco);
+  const ritmo = arco ? ps.filter(p => giornoDi(p.creata) >= da).reduce((a, p) => a + p.posti.length, 0) / arco : 0, previsti = Math.min(cap, Math.round(ora + ritmo * manca));
+  const costi = Math.max(g.costi || 0, contoGita(s, gitaId).spese), stato = ora >= cap ? 'piena' : previsti >= cap * .9 ? 'bene' : 'spingi';
+  return { cap, ora, manca, ritmo, previsti, stato, utile: previsti * g.prezzo - costi, vuoti: cap - previsti };
+}
+/* fine settimana (sabato) senza nessuna gita: occasioni libere */
+export function weekendLiberi(s, da, a) {
+  const out = []; let d = da; while (new Date(d + 'T12:00:00Z').getUTCDay() !== 6) d = piuGiorni(d, 1);
+  for (; d <= a; d = piuGiorni(d, 7)) { const dom = piuGiorni(d, 1); if (!s.gite.some(g => g.data === d || g.data === dom)) out.push(d); } return out;
+}
+/* conto di una gita immaginaria: persone × prezzo − costi fissi − costo a testa */
+export const simula = ({ prezzo, persone, fissi, testa = 0 }) => ({ incasso: prezzo * persone, utile: (prezzo - testa) * persone - fissi, pareggio: prezzo > testa ? Math.ceil(fissi / (prezzo - testa)) : 0 });
+export const chiave = (nome, tel) => String(tel || '').replace(/\D/g, '') || String(nome).toLowerCase();
+/* a chi si può proporre una gita: solo chi ha detto sì alle novità, ha un telefono e non è già a bordo */
+export const pubblico = (s, gitaId) => { const g = new Set(attive(s, gitaId).map(p => chiave(p.nome, p.tel))); return clienti(s).filter(c => c.consenso && c.tel && !g.has(c.k)).sort((a, b) => b.gite - a.gite || a.nome.localeCompare(b.nome, 'it')); };
 /* un cliente è il suo numero di telefono; senza numero, il nome */
 export function clienti(s) {
   const by = new Map();
-  for (const p of s.prenotazioni) { const k = p.tel.replace(/\D/g, '') || p.nome.toLowerCase(); if (!by.has(k)) by.set(k, { k, nome: p.nome, tel: p.tel, lista: [], gite: 0, speso: 0, residuo: 0 });
+  for (const p of s.prenotazioni) { const k = chiave(p.nome, p.tel); if (!by.has(k)) by.set(k, { k, nome: p.nome, tel: p.tel, consenso: !!s.consensi[k]?.si, lista: [], gite: 0, speso: 0, residuo: 0 });
     const c = by.get(k); c.lista.push(p); if (!p.annullata) c.gite++; c.speso += pagato(s, p.id); c.residuo += residuo(s, p); }
   return [...by.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'it'));
 }
@@ -123,6 +141,7 @@ export const prenota = (s, d, ctx) => esegui(s, ctx, '', n => {
   if (nome.length < 2) throw new Error('Scrivi il nome del cliente.');
   if (!g.fermate.some(f => f.nome === d.fermata)) throw new Error('Scegli la fermata.');
   const posti = controllaPosti(n, g, d.bus, d.posti);
+  if (d.consenso) n.consensi[chiave(nome, d.tel)] = { si: true, ora: ctx.ora, chi: ctx.chi };
   n.prenotazioni.push({ id: ctx.id, gita: g.id, bus: d.bus, nome, tel: String(d.tel || '').trim(), fermata: d.fermata, posti, totale: prezzoDi(g, d.fermata) * posti.length, creata: ctx.ora, annullata: false, salito: false });
   return `Prenotazione di ${nome}, ${g.nome}, posti ${posti.join(', ')}`;
 });
@@ -143,6 +162,7 @@ export const annulla = (s, d, ctx) => esegui(s, ctx, '', n => {
   p.annullata = true; p.trattenuto = !!d.trattieni;
   return `Annullata la prenotazione di ${p.nome}, posti ${p.posti.join(', ')} liberi`;
 });
+export const consenso = (s, d, ctx) => esegui(s, ctx, '', n => { const c = trova(clienti(n).map(x => ({ ...x, id: x.k })), d.k, 'Scheda cliente'); n.consensi[d.k] = { si: !!d.si, ora: ctx.ora, chi: ctx.chi }; return `${c.nome}: ${d.si ? 'vuole' : 'non vuole'} ricevere le prossime gite`; });
 export const cambiaPosti = (s, d, ctx) => esegui(s, ctx, '', n => {
   const p = prenDi(n, d.pren), g = aperta(gitaDi(n, p.gita)); if (p.annullata) throw new Error('La prenotazione è annullata.');
   if (d.posti.length !== p.posti.length) throw new Error(`Scegli ${p.posti.length} posti.`);

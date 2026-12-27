@@ -10,7 +10,7 @@ export const MEZZI = [
 ];
 const NOMI = 'Marta Colasante,Luca Ferrante,Sara Montuori,Piero Lombardi,Elena Rinaldi,Dario Santoro,Rita Palmieri,Ugo Marchetti,Carla Benedetti,Nino Caputo,Ada Fontana,Leo Martelli,Gina Orlando,Aldo Pellegrini,Teresa Villani,Mimmo Grieco,Ilaria Sforza,Rocco De Santis,Bianca Moretti,Franco Leone,Nadia Costa,Vito Gentile,Lucia Serra,Paolo Riva,Dora Bassi,Enzo Greco'.split(',');
 export function crea(oggi) {
-  let s = { operatori: OPERATORI, mezzi: MEZZI, gite: [], prenotazioni: [], movimenti: [], attesa: [], registro: [] }, k = 0;
+  let s = { operatori: OPERATORI, mezzi: MEZZI, gite: [], prenotazioni: [], movimenti: [], attesa: [], consensi: {}, registro: [] }, k = 0;
   const F = [['San Severo', '05:30', 'Stazione'], ['Apricena', '05:50', 'Villa comunale'], ['San Nicandro', '06:10', 'Piazza centrale'], ['Foggia', '06:45', 'Casello autostradale']];
   const G = (id, nome, g, prezzo, mezzi, costi, extra = {}) => s.gite.push({ id, nome, data: R.piuGiorni(oggi, g), prezzo, costi, minimo: 40, fermate: F.map(([nome, ora, luogo]) => ({ nome, ora, luogo })), bus: mezzi.map((m, i) => ({ id: 'b' + (i + 1), mezzo: m })), pagamentoIntero: false, chiusa: false, ...extra });
   G('napoli', 'Napoli e San Gregorio', 2, 3500, ['rosso'], 118000);
@@ -24,7 +24,7 @@ export function crea(oggi) {
   const metti = (gita, bus, quante, giorni, stato) => { for (let i = 0; i < quante; i++) {
     const lib = R.postiLiberi(s, gita, bus), n = Math.min([2, 4, 1, 3, 2, 5, 2, 3][(i * 5 + quante) % 8], lib.length); if (!n) break;
     const g = R.gitaDi(s, gita), st = stato(i), quando = st === 0 && i % 7 ? -(i % 2)  : -Math.max(0, Math.round(giorni * (1 - i / quante))), c = ctx(g.pagamentoIntero && !st ? 0 : quando), j = (i * 3 + k) % NOMI.length;
-    s = R.prenota(s, { gita, bus, nome: NOMI[j], tel: gita === 'napoli' && i === 5 ? '' : '555 01' + String(10 + j), fermata: g.fermate[(i * 3 + n) % g.fermate.length].nome, posti: i % 5 === 4 && lib.length > n + 2 ? lib.slice(1, n + 1) : R.vicini(s, gita, bus, n) }, c);
+    s = R.prenota(s, { gita, bus, nome: NOMI[j], consenso: j % 3 !== 1, tel: gita === 'napoli' && i === 5 ? '' : '555 01' + String(10 + j), fermata: g.fermate[(i * 3 + n) % g.fermate.length].nome, posti: i % 5 === 4 && lib.length > n + 2 ? lib.slice(1, n + 1) : R.vicini(s, gita, bus, n) }, c);
     const p = R.prenDi(s, c.id), q = st === 2 ? p.totale : st === 1 ? 1000 * n : 0;
     if (q) s = R.incassa(s, { pren: p.id, cent: q, metodo: ['Contanti', 'Contanti', 'POS', 'Bonifico'][i % 4] }, ctx(quando));
   } };
@@ -37,6 +37,6 @@ export function crea(oggi) {
   const c = Math.floor(R.cassa(s, 'Raffaele') / 20000) * 10000; if (c > 0) s = R.consegna(s, { a: 'Nicola', cent: c }, ctx(0, 'Raffaele'));
   return s;
 }
-const K = 'dg-zero-demo-2';
+const K = 'dg-zero-demo-3';
 export function apri(oggi) { try { const x = JSON.parse(localStorage.getItem(K)); if (x && x.oggi === oggi) return x.s; } catch {} return crea(oggi); }
 export function salva(oggi, s) { try { localStorage.setItem(K, JSON.stringify({ oggi, s })); } catch {} }
