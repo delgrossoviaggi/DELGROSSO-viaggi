@@ -151,6 +151,12 @@ test('calendario: feste, settimane e giorni liberi', () => {
   assert.equal(M.settimane('2027-02').length, 4); assert.equal(M.settimane('2027-01')[0][0], '2026-12-28');
   assert.deepEqual(M.giorniLiberi(piena(), '2027-01-04', '2027-01-10'), ['2027-01-06', '2027-01-09', '2027-01-10']); assert.equal(M.delGiorno(piena(), '2027-01-20').length, 2);
 });
+test('locandine: lo sfondo è quello del posto, il ripiego viene segnalato, ogni foto ha autore e file', async () => {
+  const { SFONDI, sfondoDi } = await import('../gestionale-zero/js/sfondi.js'), { stat } = await import('node:fs/promises'), q = (nome, sfondo) => { const x = sfondoDi({ nome, sfondo }, M.tema(nome)); return [x.id, x.preciso]; };
+  assert.deepEqual(q('Napoli e San Gregorio'), ['napoli', true]); assert.deepEqual(q('Carnevale di Venezia'), ['venezia', true]); assert.deepEqual(q('Assisi e Spello'), ['assisi', true]);
+  assert.deepEqual(q('Campitello sulla neve'), ['neve', false]); assert.deepEqual(q('Loreto'), ['toscana', false]); assert.deepEqual(q('Loreto', 'roma'), ['roma', true]);
+  for (const [k, x] of Object.entries(SFONDI)) { assert.ok(x.autore && x.titolo && x.url.startsWith('https://www.flickr.com/'), k); for (const p of ['', 'mini-']) assert.ok((await stat(new URL(`../gestionale-zero/sfondi/${p}${k}.webp`, import.meta.url))).size > 1500); }
+});
 test('locandina: momento, prezzi per fermata e testo senza dati inventati', () => {
   const x = c(); let s = M.salvaGita(piena(), { ...G0, nome: 'Campitello sulla neve' }, x); assert.equal(M.momento(s, x.id).k, 'ultimi'); const t = M.testoPost(s, x.id);
   assert.match(t, /restano 6 posti/); assert.match(t, /50 € a persona da Foggia/); assert.match(t, /60 € a persona da Rotondo/); assert.match(t, /05:10 Rotondo/); assert.equal(M.tema('Campitello sulla neve'), 'neve');

@@ -52,6 +52,7 @@ export const salvaGita = (s, d, ctx) => esegui(s, ctx, '', n => {
   const posti = new Set(R.postiMezzo(m)); if (R.sulBus(n, gia.id, gia.bus[0].id).some(p => p.posti.some(x => !posti.has(x)))) throw new Error(`Su ${m.nome} mancano posti già prenotati.`);
   Object.assign(gia, campi); gia.bus[0].mezzo = d.mezzo; return `Modificata la gita ${nome}`;
 });
+export const sfondoGita = (s, d, ctx) => esegui(s, ctx, '', n => { const g = R.gitaDi(n, d.gita); g.sfondo = d.sfondo || ''; return `Sfondo della locandina, ${g.nome}`; });
 export const fotoGita = (s, d, ctx) => esegui(s, ctx, '', n => { const g = R.gitaDi(n, d.gita); g.foto = d.foto || ''; return `Foto della locandina, ${g.nome}`; });
 /* la gita non parte: posti liberati e, per chi ha già pagato, compare il rimborso da fare */
 export const annullaGita = (s, d, ctx) => esegui(s, ctx, '', n => { const g = aperta(R.gitaDi(n, d.gita)), m = testo(d.motivo, 3, 'Scrivi il motivo.'); for (const p of R.attive(n, g.id)) { p.annullata = true; p.trattenuto = false; } g.annullata = true; g.chiusa = true; return `Annullata la gita ${g.nome}: ${m}`; });
