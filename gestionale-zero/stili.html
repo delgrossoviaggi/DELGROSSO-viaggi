@@ -2,8 +2,8 @@
 <html lang="it">
 <head>
 <meta charset="utf-8">
-<title>Quattro stili per il gestionale</title>
-<meta name="claude:search" content="Confronto fra quattro stili di pagina iniziale per il gestionale di gite in autobus, con gli stessi dati finti: Vetrina con le foto dei bus, Giornale con le notizie del giorno, Biglietti da aprire, Chat a cui fare domande su posti, pagamenti e fermate.">
+<title>Stili per il gestionale</title>
+<meta name="claude:search" content="Confronto fra cinque stili di pagina iniziale per il gestionale di gite in autobus, con gli stessi dati finti: Modellino del bus in 3D da girare e toccare, Vetrina con le foto dei bus, Giornale con le notizie del giorno, Biglietti da aprire, Chat a cui fare domande su posti, pagamenti e fermate.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Figtree:wght@400;500;600;700;800&family=Source+Serif+4:opsz,wght@8..60,400..700&display=swap" rel="stylesheet">
@@ -14,10 +14,20 @@ body{font:16px/1.45 Figtree,system-ui,sans-serif;color:#17181b;background:#17181
 button,select{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-action:manipulation}ul,ol{list-style:none;padding:0}img{display:block}
 :focus-visible{outline:3px solid #ffcb1f;outline-offset:2px}
 main{min-height:100dvh}
-#scelta{position:fixed;z-index:9;left:50%;translate:-50% 0;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;gap:2px;padding:5px;border-radius:18px;background:#17181bf2;color:#fff;box-shadow:0 8px 30px #0006,0 0 0 1px #ffffff26;width:min(430px,calc(100% - 20px))}
-#scelta button{flex:1;min-height:46px;border-radius:13px;font-weight:600;font-size:15px;transition:background .2s}#scelta button[aria-pressed=true]{background:#fff;color:#17181b}
+#scelta{position:fixed;z-index:9;left:50%;translate:-50% 0;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;gap:2px;padding:5px;border-radius:18px;background:#17181bf2;color:#fff;box-shadow:0 8px 30px #0006,0 0 0 1px #ffffff26;width:min(500px,calc(100% - 16px))}
+#scelta button{flex:1;min-height:46px;border-radius:13px;font-weight:600;font-size:clamp(13px,3.6vw,15px);transition:background .2s}#scelta button[aria-pressed=true]{background:#fff;color:#17181b}
 .az{min-height:50px;padding:0 20px;border-radius:14px;font-weight:700;display:inline-flex;align-items:center;justify-content:center}
 [data-l=rossa]{--c:#b8391d;--s:#8d2510;--o:#ffb27a}[data-l=bianca]{--c:#1546b0;--s:#0d2f7c;--o:#ffc861}[data-l=notte]{--c:#2f4858;--s:#1e313e;--o:#9fdcee}
+
+/* 0 modellino */
+.o{--f:#ffd3bf;--i:#5e1c0b;background:var(--f);color:var(--i);height:100dvh;min-height:600px;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto auto;padding-bottom:var(--giu);transition:background .6s;font-family:Archivo,sans-serif;position:relative;overflow:hidden}.o[data-l=bianca]{--f:#c9dbff;--i:#0d2f7c}.o[data-l=notte]{--f:#c6e2ea;--i:#1e313e}
+.o header{background:#17181b;padding:14px 18px}.o header img{width:128px}
+.date{display:flex;gap:8px;padding:12px 14px 0;overflow-x:auto;scrollbar-width:none}.date button{flex:1 0 74px;min-height:54px;border-radius:15px;font-weight:600;font-size:14px;line-height:1.1;background:#ffffff73}.date b{display:block;font-size:21px;font-weight:850}.date [aria-pressed=true]{background:var(--i);color:#fff}
+.scena{position:relative;min-height:0}.scena canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}.scena canvas:active{cursor:grabbing}
+#nome{position:absolute;z-index:2;left:0;top:0;pointer-events:none;background:#17181b;color:#fff;border-radius:13px;padding:8px 13px;font-size:15px;line-height:1.25;white-space:nowrap;opacity:0;transition:opacity .15s}#nome.su{opacity:1}#nome b{display:block}
+.o h1{font-stretch:120%;font-weight:850;letter-spacing:-.03em;line-height:1;font-size:clamp(28px,8.4vw,40px);text-wrap:balance}.o .giu{padding:0 18px}.o .giu p{font-weight:600;font-size:16px;margin-top:6px}
+.filtri{display:flex;gap:8px;overflow-x:auto;padding:12px 14px 6px;scrollbar-width:none}.filtri button{flex:none;min-height:48px;padding:0 15px;border-radius:14px;background:#ffffff8c;font-weight:700;display:flex;align-items:center;gap:8px}.filtri i{width:14px;height:14px;border-radius:4px;background:var(--k);box-shadow:0 0 0 1px #0003}.filtri [aria-pressed=true]{background:#fff;box-shadow:inset 0 0 0 2.5px var(--i)}
+@media(min-width:900px){.o header{padding:18px 32px}.o header img{width:160px}.o{grid-template-columns:310px 1fr;grid-template-rows:auto auto 1fr auto;padding-bottom:0}.o header{grid-column:1/-1}.date{grid-area:3/1;flex-direction:column;padding:26px 0 0 32px;overflow:visible}.date button{flex:none;min-height:66px;text-align:left;padding:0 18px;font-size:16px}.date b{font-size:22px}.o .giu{grid-area:2/1/3/3;padding:30px 32px 0;display:flex;justify-content:space-between;align-items:end;gap:30px}.o h1{font-size:clamp(46px,5.4vw,84px)}.o .giu p{font-size:19px;text-align:right}.scena{grid-area:3/2/4/3}.filtri{grid-area:4/1/5/3;justify-content:center;padding:8px 32px 88px}}
 
 /* 1 vetrina */
 .v{position:relative;height:100dvh;overflow-y:auto;scroll-snap-type:y mandatory;scrollbar-width:none;font-family:Archivo,sans-serif;color:#fff}
@@ -75,6 +85,7 @@ main{min-height:100dvh}
 <script type="module">
 import * as R from './js/regole.js';
 import { crea } from './js/demo.js';
+import { modellino } from './js/modellino.js';
 const $ = q => document.querySelector(q), oggi = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' }), s = crea(oggi);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), eur = c => (c / 100).toLocaleString('it-IT', { style: 'currency', currency: 'EUR', useGrouping: 'always', minimumFractionDigits: c % 100 ? 2 : 0 });
 const dt = (g, o) => new Date(g + 'T12:00:00Z').toLocaleDateString('it-IT', { timeZone: 'UTC', ...o }), lunga = g => dt(g, { weekday: 'long', day: 'numeric', month: 'long' }), corta = g => dt(g, { weekday: 'short', day: 'numeric', month: 'short' });
@@ -83,7 +94,7 @@ const pl = (n, a, b) => `${n} ${n === 1 ? a : b}`, G = s.gite.filter(g => g.data
   const stati = ps.flatMap(p => p.posti.map(() => ({ pagato: 'p', acconto: 'a' })[R.statoPag(s, p)] || 'd')).sort((a, b) => 'pad'.indexOf(a) - 'pad'.indexOf(b));
   return { ...g, c, cap, ps, m, manca, stati, venduti: c.persone, liberi: cap - c.persone, deve: ps.map(p => ({ p, r: R.residuo(s, p) })).filter(x => x.r > 0), prev: R.previsione(s, g.id, oggi), ferm: R.perFermata(s, g.id).sort((a, b) => a.ora.localeCompare(b.ora)), quando: manca === 0 ? 'oggi' : manca === 1 ? 'domani' : `tra ${manca} giorni` };
 });
-const V = { stile: 'vetrina', big: G[0].id, chat: G[0].id, dentro: 0, vet: 0, detto: {} }, trova = id => G.find(g => g.id === id);
+const V = { stile: 'modellino', mod: G[0].id, filtro: 'paga', big: G[0].id, chat: G[0].id, dentro: 0, vet: 0, detto: {} }, trova = id => G.find(g => g.id === id);
 const daAvere = G.reduce((a, g) => a + g.c.daIncassare, 0), incOggi = R.incassiPerGiorno(s, oggi, oggi)[0].cent;
 
 function vetrina() {
@@ -112,11 +123,31 @@ function chat() {
   const g = trova(V.chat), ult = x => x.ps.at(-1), msg = g.ps.slice(-4).map(p => `<div class="m"><b>${esc(p.nome)}</b>, ${pl(p.posti.length, 'posto', 'posti')} da ${esc(p.fermata)}<small>${R.residuo(s, p) ? `Deve ancora ${eur(R.residuo(s, p))}` : 'Ha pagato tutto'}</small></div>`).join('');
   return `<div class="c" data-in="${V.dentro}"><header><button class="ind" data-a="fuori" aria-label="Torna alle gite">‹</button>${V.dentro && innerWidth < 900 ? `<div><strong>${esc(g.nome)}</strong><small>${corta(g.data)}, ${g.venduti} su ${g.cap}</small></div>` : '<img src="img/logo.png" alt="DELGROSSO Viaggi">'}</header><div class="stanze">${G.map(x => `<button data-a="chat" data-id="${x.id}" data-l="${x.m.livrea}" aria-current="${x === g}"><span class="faccia">${+x.data.slice(8)}</span><b>${esc(x.nome)}</b><span>${x.quando}</span><span class="ult">${esc(ult(x).nome)}, ${pl(ult(x).posti.length, 'posto', 'posti')}</span>${x.deve.length ? `<em>${x.deve.length} da pagare</em>` : ''}</button>`).join('')}</div><div class="conv"><div class="msgs"><p class="g0">Ultime prenotazioni</p>${msg}${(V.detto[g.id] || []).map(k => `<div class="m io">${DOM[k][0]}</div><div class="m">${DOM[k][1](g)}</div>`).join('')}</div><div class="dom">${Object.entries(DOM).map(([k, d]) => `<button data-a="chiedi" data-k="${k}">${d[0]}</button>`).join('')}</div></div></div>`;
 }
-const STILI = { vetrina: ['Vetrina', vetrina], giornale: ['Giornale', giornale], biglietti: ['Biglietti', biglietti], chat: ['Chat', chat] };
-function disegna() { $('#main').innerHTML = STILI[V.stile][1](); $('#scelta').innerHTML = Object.entries(STILI).map(([k, x]) => `<button data-a="stile" data-k="${k}" aria-pressed="${k === V.stile}">${x[0]}</button>`).join(''); const m = $('.msgs'); if (m) m.scrollTop = m.scrollHeight; }
-const vai = () => { const k = location.hash.slice(1); V.stile = STILI[k] ? k : 'vetrina'; V.dentro = 0; disegna(); scrollTo(0, 0); };
+const CF = ['#257de0', '#f47230', '#00a583', '#f2b21a', '#ee7fac', '#7a5cd6'], STATO = { pagato: '#23a06d', acconto: '#ffb02e', dapagare: '#e5383b' };
+const FILTRI = [['paga', 'Pagamenti'], ['deve', 'Chi deve pagare', '#e5383b'], ['liberi', 'Posti liberi', '#ffffff'], ['ferm', 'Fermate']];
+let mod3 = null; const logo = new Image(); logo.src = 'img/logo.png';
+const chi = (g, p) => R.occupante(s, g.id, p.bus, p.n);
+/* i sedili raccontano la domanda: si alzano quelli che rispondono, gli altri sbiadiscono */
+function veste(g, p) { const x = chi(g, p), st = x && R.statoPag(s, x), f = V.filtro;
+  if (f === 'deve') return st && st !== 'pagato' ? { col: STATO[st], su: .5 + Math.min(1.6, R.residuo(s, x) / x.posti.length / g.prezzo * 1.6) } : { col: x ? '#c9ced6' : '#e9ecf0', su: 0, a: .5 };
+  if (f === 'liberi') return x ? { col: '#aab1bc', su: 0, a: .45 } : { col: '#ffffff', su: 1.1 };
+  if (f === 'ferm') return x ? { col: CF[g.fermate.findIndex(y => y.nome === x.fermata)], su: 0 } : { col: '#ffffff', su: 0, a: .45 };
+  return x ? { col: STATO[st], su: 0 } : { col: '#ffffff', su: 0, a: .55 }; }
+const conta = (g, k) => g.stati.filter(x => x === k).length;
+const rispo = g => ({ paga: `${conta(g, 'p')} posti pagati, ${conta(g, 'a')} con acconto, ${conta(g, 'd')} da pagare`, deve: g.deve.length ? `Mancano ${eur(g.c.daIncassare)} da ${pl(g.deve.length, 'persona', 'persone')}` : 'Hanno pagato tutti', liberi: `${pl(g.liberi, 'posto libero', 'posti liberi')} su ${g.cap}`, ferm: `Si parte da ${esc(g.ferm[0].nome)} alle ${g.ferm[0].ora}` }[V.filtro]);
+const pulsanti = g => FILTRI.map(([k, t, c]) => `<button data-a="filtro" data-k="${k}" aria-pressed="${k === V.filtro}">${c ? `<i style="--k:${c}"></i>` : ''}${t}</button>`).join('') + (V.filtro === 'ferm' ? g.fermate.map((f, i) => `<button data-a="apri" data-id="${g.id}"><i style="--k:${CF[i]}"></i>${esc(f.nome)}</button>`).join('') : V.filtro === 'paga' ? [['pagato', 'Pagato'], ['acconto', 'Acconto'], ['dapagare', 'Da pagare']].map(([k, t]) => `<button data-a="apri" data-id="${g.id}"><i style="--k:${STATO[k]}"></i>${t}</button>`).join('') : `<button data-a="apri" data-id="${g.id}">Elenco</button>`);
+const mod = () => { const g = trova(V.mod); return `<div class="o" data-l="${g.m.livrea}"><header><img src="img/logo.png" alt="DELGROSSO Viaggi"></header><div class="date">${G.map(x => `<button data-a="mod" data-id="${x.id}" aria-pressed="${x === g}"><b>${dt(x.data, { day: 'numeric', month: 'short' })}</b>${innerWidth < 900 ? (x.manca > 1 ? x.manca + ' giorni' : x.quando) : esc(x.nome)}</button>`).join('')}</div><div class="scena"><canvas aria-label="Modellino del bus: trascina per girarlo, tocca un sedile per vedere chi c'è"></canvas><div id="nome" role="status"></div></div><div class="giu"><h1>${esc(g.nome)}</h1><p>${rispo(g)}</p></div><div class="filtri">${pulsanti(g)}</div></div>`; };
+function accendi() { const g = trova(V.mod), nome = $('#nome');
+  mod3 = modellino($('.scena canvas'), { logo, tocca: (p, q) => { if (!p) return nome.classList.remove('su'); const x = chi(trova(V.mod), p), r = x && R.residuo(s, x), h = x ? `<b>${esc(x.nome)}</b>Posto ${p.n}, ${esc(x.fermata)}, ${r ? 'deve ' + eur(r) : 'pagato'}` : `<b>Posto ${p.n}</b>Libero`; if (nome.dataset.h !== h) { nome.innerHTML = h; nome.dataset.h = h; } nome.classList.add('su'); const w = nome.offsetWidth, W = nome.parentNode.clientWidth; nome.style.transform = `translate(${Math.max(8, Math.min(W - w - 8, q[0] - w / 2))}px,${Math.max(4, q[1] - nome.offsetHeight - 26)}px)`; } });
+  carica(g); }
+function carica(g) { mod3.monta(g.bus.map(b => ({ id: b.id, ...(({ file, livrea }) => ({ file, livrea }))(R.mezzoDi(s, b)) }))); mod3.vesti(p => veste(g, p)); }
+const STILI = { modellino: ['Modellino', mod],  vetrina: ['Vetrina', vetrina], giornale: ['Giornale', giornale], biglietti: ['Biglietti', biglietti], chat: ['Chat', chat] };
+function disegna() { mod3?.chiudi(); mod3 = null; $('#main').innerHTML = STILI[V.stile][1](); $('#scelta').innerHTML = Object.entries(STILI).map(([k, x]) => `<button data-a="stile" data-k="${k}" aria-pressed="${k === V.stile}">${x[0]}</button>`).join(''); const m = $('.msgs'); if (m) m.scrollTop = m.scrollHeight; if (V.stile === 'modellino') accendi(); }
+const vai = () => { const k = location.hash.slice(1); V.stile = STILI[k] ? k : 'modellino'; V.dentro = 0; disegna(); scrollTo(0, 0); };
 const A = {
   stile: e => { location.hash = e.dataset.k; },
+  mod: e => { if (V.mod === e.dataset.id) return; V.mod = e.dataset.id; const g = trova(V.mod); $('.o').dataset.l = g.m.livrea; document.querySelectorAll('.date button').forEach(b => b.setAttribute('aria-pressed', b === e)); $('.giu').innerHTML = `<h1>${esc(g.nome)}</h1><p>${rispo(g)}</p>`; $('.filtri').innerHTML = pulsanti(g); mod3.libera(); carica(g); },
+  filtro: e => { V.filtro = e.dataset.k; const g = trova(V.mod); $('.giu p').innerHTML = rispo(g); $('.filtri').innerHTML = pulsanti(g); mod3.libera(); mod3.vesti(p => veste(g, p)); },
   lastra: e => { V.vet = +e.dataset.i; document.querySelectorAll('.lastra').forEach((x, i) => x.classList.toggle('su', i === V.vet)); },
   big: e => { V.big = V.big === e.dataset.id && innerWidth < 900 ? '' : e.dataset.id; document.querySelectorAll('.big').forEach(x => { const b = x.querySelector('button'), su = b.dataset.id === V.big; x.classList.toggle('su', su); b.setAttribute('aria-expanded', su); }); },
   chat: e => { V.chat = e.dataset.id; V.dentro = 1; disegna(); }, fuori: () => { V.dentro = 0; disegna(); },
