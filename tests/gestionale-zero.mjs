@@ -182,3 +182,9 @@ test('assistente: capisce le frasi comuni e non inventa', () => {
   assert.match(k('Chi deve ancora pagare?').t, /da \d+ prenotazioni/); assert.match(k('Quanto ho guadagnato questo mese?').t, /dicembre 2026: entrate/); assert.equal(k('scrivi una poesia'), null); assert.equal(k('Quale gita rende meno e cosa faresti?'), null);
   assert.throws(() => AI.pulisci('cancella', {}, s), /non prevista/); assert.deepEqual(AI.pulisci('spesa', { euro: '12.5', voce: 'Inventata', bus: 'x', data: 'ieri' }, s).d, { cent: 1250, categoria: 'Altro', nota: '', giorno: '', metodo: '', gita: '', mezzo: '', iva: '' });
 });
+
+test('modelli 3D: ogni bus ha forma e quattro tele, con le ruote giuste', async () => {
+  const { stat } = await import('node:fs/promises'), base = new URL('../gestionale-zero/modelli/', import.meta.url);
+  for (const [forma, assi] of [['gt53', 2], ['gt63', 3]]) { const d = (await import(new URL(`${forma}.js`, base))).default; assert.equal(d.ruote.length, assi); for (const p of ['muso', 'sx', 'dx', 'coda', 'tetto']) assert.equal(Buffer.from(d.pezzi[p].p, 'base64').length, d.pezzi[p].r * d.pezzi[p].c * 6); }
+  for (const b of ['rosso', 'bianco', 'gt53']) for (const p of ['muso', 'sx', 'dx', 'coda']) assert.ok((await stat(new URL(`${b}-${p}.webp`, base))).size > 2000);
+});
