@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import * as PO from '../gestionale-zero/js/posti.js';
 import * as R from '../gestionale-zero/js/regole.js';
 import { crea } from '../gestionale-zero/js/demo.js';
 let k = 0;
@@ -247,3 +248,24 @@ test('partenze: un guasto grave è rosso; fornitore pagato entra una volta nelle
   const k = cx(), p = U.pagaCosto(s, { id: 'co1', metodo: 'Bonifico' }, k); assert.equal(R.contoGita(p, 'napoli').spese, R.contoGita(s, 'napoli').spese + 12000); assert.throws(() => U.pagaCosto(p, { id: 'co1', metodo: 'Bonifico' }, cx()), /già pagato/); assert.ok(U.daPagare(M.annullaMovimento(p, { id: k.id }, cx()), p.costi[0]));
 });
 test('accesso di prova: serve nome e password', () => { assert.equal(AC.verifica(['Nicola', 'Raffaele'], ' NICOLA ', 'prova'), 'Nicola'); assert.throws(() => AC.verifica(['Nicola'], 'nicola', 'altro')); assert.throws(() => AC.verifica(['Nicola'], 'mario', 'prova')); });
+const bp = () => { const s = pronto(); for (const g of s.gite) for (const b of g.bus) delete b.pianta; return s; };
+test('piantina: numeri da 1 a N, rinumera, e chi ha prenotato non resta mai senza posto', () => {
+  const s = bp(), g = s.gite.find(g => !g.chiusa && R.attive(s, g.id).length), b = g.bus[0], x = PO.pianta(R.mezzoDi(s, b)), p = R.sulBus(s, g.id, b.id)[0], n = p.posti[0];
+  PO.verifica(x); const buco = structuredClone(x); buco.file = buco.file.map(r => r.map(c => c === n ? 'empty' : c)); if (buco.davanti === n) buco.davanti = 0;
+  assert.throws(() => PO.verifica(buco), /Manca il numero|almeno/); PO.verifica(PO.rinumera(buco));
+  const bl = { ...structuredClone(x), bloccati: [n] }; assert.ok(PO.effetti(s, { mezzo: b.mezzo, pianta: bl }).senza.length); assert.throws(() => PO.pubblica(s, { mezzo: b.mezzo, pianta: bl }, cx()), /resterebbe senza/);
+  const lib = R.postiLiberi(s, g.id, b.id)[0], q = PO.pubblica(s, { gita: g.id, bus: b.id, pianta: { ...x, bloccati: [lib] } }, cx()), c2 = R.capienza(q, R.gitaDi(q, g.id));
+  assert.equal(c2, R.capienza(s, g) - 1); assert.ok(!R.postiLiberi(q, g.id, b.id).includes(lib)); assert.equal(R.capienza(PO.togliPianta(q, { gita: g.id, bus: b.id }, cx()), R.gitaDi(s, g.id)), R.capienza(s, g));
+  const piu = structuredClone(x), tot = R.postiMezzo(R.mezzoDi(s, { mezzo: b.mezzo })).length; piu.file.push([tot + 1, 'empty', 'aisle', 'empty', 'empty']); assert.equal(R.postiMezzo(R.mezzoDi(PO.pubblica(s, { mezzo: b.mezzo, gita: '', bus: '', pianta: piu }, cx()), { mezzo: b.mezzo })).length, tot + 1);
+  const giro = structuredClone(x), i = giro.file.findIndex(r => r.includes(n)); if (i >= 0) { const j = giro.file[i].indexOf(n), k2 = giro.file[i].findIndex((c, k) => k !== j && Number.isInteger(c)); [giro.file[i][j], giro.file[i][k2]] = [giro.file[i][k2], giro.file[i][j]]; const e = PO.effetti(s, { gita: g.id, bus: b.id, pianta: giro }); assert.equal(e.senza.length, 0); assert.ok(e.spostati.some(v => v.p.id === p.id)); }
+});
+test('posti riservati: tolti dalla vendita, senza soldi, e si liberano', () => {
+  const s = bp(), g = s.gite.find(g => !g.chiusa && R.postiLiberi(s, g.id, g.bus[0].id).length), b = g.bus[0], n = R.postiLiberi(s, g.id, b.id)[0], q = PO.riserva(s, { gita: g.id, bus: b.id, posti: [n], nota: 'Accompagnatore' }, cx());
+  assert.equal(R.capienza(q, R.gitaDi(q, g.id)), R.capienza(s, g) - 1); assert.deepEqual(R.contoGita(q, g.id), R.contoGita(s, g.id)); assert.throws(() => R.prenota(q, { gita: g.id, bus: b.id, nome: 'Prova Uno', fermata: g.fermate[0].nome, posti: [n] }, cx())); assert.throws(() => PO.riserva(q, { gita: g.id, bus: b.id, posti: [n] }, cx()), /Non è libero/);
+  assert.ok(R.postiLiberi(PO.liberaRiservato(q, { gita: g.id, bus: b.id, posto: n }, cx()), g.id, b.id).includes(n));
+});
+test('pagamento dal link: salda il residuo una volta sola, con la commissione, e i conti tornano', () => {
+  const s = bp(), p = s.prenotazioni.find(p => !p.annullata && !R.gitaDi(s, p.gita).chiusa && R.residuo(s, p) > 0 && !PP.conto(s).some(t => t.pren === p.id && t.stato === 'IN_ATTESA')), x = cx(), q = PO.pagaOnline(s, { pren: p.id, fonte: 'card' }, x);
+  assert.equal(R.residuo(q, R.prenDi(q, p.id)), 0); assert.ok(PP.quadratura(q).torna); assert.throws(() => PO.pagaOnline(q, { pren: p.id, fonte: 'card' }, cx()), /già tutto pagato/); assert.equal(PO.pagaOnline(q, { pren: p.id, fonte: 'card' }, x), q);
+});
+test('archivio: solo foto e PDF piccoli', () => { const s = bp(), d = { nome: 'Fattura gasolio', cartella: 'Fatture', dati: 'data:application/pdf;base64,AAAA' }, q = PO.archivia(s, d, cx()); assert.equal(q.archivio.length, s.archivio.length + 1); assert.throws(() => PO.archivia(s, { ...d, dati: 'data:text/html;base64,AAAA' }, cx()), /foto e PDF/); assert.throws(() => PO.archivia(s, { ...d, dati: d.dati + 'A'.repeat(2e6) }, cx()), /troppo grande/); });

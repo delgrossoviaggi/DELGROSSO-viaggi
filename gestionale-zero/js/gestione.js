@@ -49,8 +49,8 @@ export const salvaGita = (s, d, ctx) => esegui(s, ctx, '', n => {
   const ps = R.attive(n, gia.id), via = ps.find(p => !fermate.some(f => f.nome === p.fermata)); if (via) throw new Error(`Alla fermata ${via.fermata} c’è già ${via.nome}: non si può togliere.`);
   for (const b of gia.bus.slice(1)) mezzoLibero(n, b.mezzo, d.data, fine || d.data, d.id);
   if (gia.bus.slice(1).some(b => b.mezzo === d.mezzo)) throw new Error('Questo bus è già sulla gita.');
-  const posti = new Set(R.postiMezzo(m)); if (R.sulBus(n, gia.id, gia.bus[0].id).some(p => p.posti.some(x => !posti.has(x)))) throw new Error(`Su ${m.nome} mancano posti già prenotati.`);
-  Object.assign(gia, campi); gia.bus[0].mezzo = d.mezzo; return `Modificata la gita ${nome}`;
+  const cambia = gia.bus[0].mezzo !== d.mezzo, posti = new Set(R.postiMezzo(m)); if (cambia && R.sulBus(n, gia.id, gia.bus[0].id).some(p => p.posti.some(x => !posti.has(x)))) throw new Error(`Su ${m.nome} mancano posti già prenotati.`);
+  Object.assign(gia, campi); gia.bus[0].mezzo = d.mezzo; if (cambia) { delete gia.bus[0].pianta; delete gia.bus[0].riservati; } return `Modificata la gita ${nome}`;
 });
 /* locandina già pronta, usata così com'è: ricorda i dati della gita di quel momento, per avvisare se poi cambiano */
 export const allegaLocandina = (s, d, ctx) => esegui(s, ctx, '', n => { const g = R.gitaDi(n, d.gita); g.allegata = d.foto || ''; g.allegataDati = d.foto ? testoPost(n, g.id) : ''; return d.foto ? `Locandina allegata, ${g.nome}` : `Locandina allegata tolta, ${g.nome}`; });

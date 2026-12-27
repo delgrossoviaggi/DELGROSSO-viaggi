@@ -7,7 +7,7 @@ import * as PP from './paypal.js';
 const somma = (xs, f) => xs.reduce((a, x) => a + f(x), 0), pulito = v => String(v || '').trim().replace(/\s+/g, ' '), serve = (v, n, msg) => { const t = pulito(v); if (t.length < n) throw new Error(msg); return t; }, giornoOk = v => { if (!/^\d{4}-\d\d-\d\d$/.test(v || '')) throw new Error('Scegli la data.'); return v; };
 const eu = c => (c / 100).toLocaleString('it-IT', { style: 'currency', currency: 'EUR', useGrouping: 'always', minimumFractionDigits: c % 100 ? 2 : 0 }), pl = (n, a, b) => `${n} ${n === 1 ? a : b}`, corta = d => new Date(d + 'T12:00:00Z').toLocaleDateString('it-IT', { timeZone: 'UTC', day: 'numeric', month: 'short' }), lunga = d => new Date(d + 'T12:00:00Z').toLocaleDateString('it-IT', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' });
 /* un dato salvato prima che esistessero queste pagine riceve gli archivi vuoti */
-export function completa(s) { for (const k of ['attivita', 'guasti', 'controlliBus', 'passaggi', 'compensi', 'fornitori', 'costi']) s[k] ||= []; s.lette ||= {}; s.inviati ||= {}; s.avvisi ||= { prenotazioni: true, pagamenti: true, posti: true, scadenze: true, lavori: true }; return s; }
+export function completa(s) { for (const k of ['attivita', 'guasti', 'controlliBus', 'passaggi', 'compensi', 'fornitori', 'costi', 'piante', 'archivio']) s[k] ||= []; s.lette ||= {}; s.inviati ||= {}; s.avvisi ||= { prenotazioni: true, pagamenti: true, posti: true, scadenze: true, lavori: true }; return s; }
 
 /* ---------- notifiche ---------- */
 export const TIPI_AVVISO = { prenotazioni: 'Prenotazioni dal sito', pagamenti: 'Pagamenti e rimborsi online', posti: 'Posti liberi per chi è in attesa', scadenze: 'Scadenze e guasti dei bus', lavori: 'Preventivi e attività' };
@@ -113,7 +113,7 @@ export function archivio(s, k) {
 
 /* ---------- dati finti per provare ---------- */
 export function provaUfficio(s, oggi) {
-  if (s.ufficioProva) return s; const n = completa(structuredClone(s)), g = k => R.piuGiorni(oggi, k), o = (k, h) => g(k) + `T${h}:00Z`; n.ufficioProva = true;
+  if (s.ufficioProva) return completa(s); const n = completa(structuredClone(s)), g = k => R.piuGiorni(oggi, k), o = (k, h) => g(k) + `T${h}:00Z`; n.ufficioProva = true;
   for (const t of PP.conto(n)) if (t.pren) { const p = n.prenotazioni.find(p => p.id === t.pren); if (p) p.fonte = 'sito'; } for (const m of n.scadenze.slice(4)) n.lette[`s:${m.id}:${m.data}:lontana`] = 1;
   n.attivita.push({ id: 'at1', testo: 'Richiamare la scuola per Matera', data: g(0), urgente: true, di: 'Nicola', fatta: '', chi: 'Nicola' }, { id: 'at2', testo: 'Confermare il parcheggio a Napoli', data: g(1), urgente: false, di: 'Raffaele', fatta: '', chi: 'Nicola' }, { id: 'at3', testo: 'Ordinare le locandine di Venezia', data: g(6), urgente: false, di: '', fatta: '', chi: 'Raffaele' });
   n.guasti.push({ id: 'gu1', mezzo: 'bianco', testo: 'Tergicristallo destro da cambiare', grave: false, ora: o(-2, '17:40'), chi: 'Raffaele', risolto: '' });
