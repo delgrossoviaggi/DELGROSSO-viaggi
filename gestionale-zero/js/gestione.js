@@ -77,14 +77,14 @@ const giornoContabile = (d, ctx) => { const g = d.giorno || giornoDi(ctx.ora); d
 export const registra = (s, d, ctx) => esegui(s, ctx, '', n => {
   const entra = d.tipo === 'entrata'; if (!(entra ? ENTRATE : USCITE).includes(d.categoria)) throw new Error('Scegli la voce.');
   if (d.gita) aperta(R.gitaDi(n, d.gita)); if (d.mezzo) R.mezzoDi(n, d);
-  n.movimenti.push({ id: ctx.id, tipo: entra ? 'entrata' : 'spesa', categoria: d.categoria, cent: importo(d.cent), metodo: metodo(d.metodo), nota: String(d.nota || '').trim(), ...(d.gita ? { gita: d.gita } : {}), ...(d.mezzo ? { mezzo: d.mezzo } : {}), giorno: giornoContabile(d, ctx), chi: ctx.chi, ora: ctx.ora });
+  n.movimenti.push({ id: ctx.id, tipo: entra ? 'entrata' : 'spesa', categoria: d.categoria, cent: importo(d.cent), metodo: metodo(d.metodo), nota: String(d.nota || '').trim(), ...(d.gita ? { gita: d.gita } : {}), ...(d.mezzo ? { mezzo: d.mezzo } : {}), giorno: giornoContabile(d, ctx), ...([4, 5, 10, 22].includes(+d.iva) ? { iva: +d.iva } : {}), chi: ctx.chi, ora: ctx.ora });
   return `${entra ? 'Entrata' : 'Spesa'} ${d.categoria.toLowerCase()}`;
 });
 /* un errore non si cancella: il movimento resta nel registro come annullato e non conta più */
 export const annullaMovimento = (s, d, ctx) => esegui(s, ctx, '', n => { const m = trova(n.movimenti, d.id, 'Registrazione'); if (m.tipo === 'annullato') throw new Error('È già annullata.'); if (m.tipo === 'consegna') throw new Error('Per correggere una consegna, registra la consegna al contrario.'); m.era = m.tipo; m.tipo = 'annullato'; return `Annullata la registrazione: ${descrivi(s, trova(s.movimenti, d.id, 'Registrazione')).titolo}`; });
 export const contoGite = s => s.gite.filter(g => !g.annullata).map(g => ({ g, ...R.contoGita(s, g.id), costi: Math.max(g.costi || 0, R.contoGita(s, g.id).spese) })).sort((a, b) => b.g.data.localeCompare(a.g.data));
 /* foglio per il commercialista: punto e virgola e virgola decimale, come lo vuole Excel in italiano */
-export const csv = (s, da, a) => ['Data;Tipo;Voce;Descrizione;Riferimento;Pagamento;Operatore;Importo', ...periodo(s, da, a).lista.slice().reverse().map(m => { const x = descrivi(s, m), q = v => { let t = String(v ?? ''); if (/^[=+\-@\t]/.test(t)) t = "'" + t; return /[;"\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; }; return [giornoMov(m).split('-').reverse().join('/'), segno(m) > 0 ? 'Entrata' : 'Uscita', x.voce, x.titolo, x.sotto, m.metodo, m.chi].map(q).join(';') + ';' + (segno(m) * m.cent / 100).toFixed(2).replace('.', ','); })].join('\r\n');
+export const csv = (s, da, a) => ['Data;Tipo;Voce;Descrizione;Riferimento;Pagamento;Operatore;IVA %;Importo', ...periodo(s, da, a).lista.slice().reverse().map(m => { const x = descrivi(s, m), q = v => { let t = String(v ?? ''); if (/^[=+\-@\t]/.test(t)) t = "'" + t; return /[;"\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; }; return [giornoMov(m).split('-').reverse().join('/'), segno(m) > 0 ? 'Entrata' : 'Uscita', x.voce, x.titolo, x.sotto, m.metodo, m.chi, m.iva || ''].map(q).join(';') + ';' + (segno(m) * m.cent / 100).toFixed(2).replace('.', ','); })].join('\r\n');
 
 /* ---------- noleggi ---------- */
 export const incassatoNoleggio = (s, id) => s.movimenti.reduce((a, m) => a + (m.noleggio === id ? segno(m) * m.cent : 0), 0);
@@ -106,7 +106,7 @@ export function rischio(s, x, oggi) {
   return v.sort((a, b) => a.data.localeCompare(b.data))[0] || null;
 }
 export const scadenze = (s, oggi) => s.scadenze.map(x => { const g = R.giorniTra(oggi, x.data); return { ...x, giorni: g, titolo: titoloScadenza(s, x), stato: g < 0 ? 'scaduta' : g <= 30 ? 'vicina' : 'lontana', rischio: rischio(s, x, oggi) }; }).sort((a, b) => a.data.localeCompare(b.data));
-export const nuovaScadenza = (s, d, ctx) => esegui(s, ctx, '', n => { if (!(d.tipo in TIPI_SCADENZA)) throw new Error('Scegli il tipo di scadenza.'); if (['Altro', 'Pagamento'].includes(d.tipo)) testo(d.nota, 2, 'Scrivi di che cosa si tratta.'); const x = { id: ctx.id, tipo: d.tipo, ...(d.mezzo ? { mezzo: d.mezzo } : d.autista ? { autista: d.autista } : {}), data: data(d.data), ogni: d.ogni || 0, nota: String(d.nota || '').trim(), storico: [] }; const t = titoloScadenza(n, x); n.scadenze.push(x); return `Nuova scadenza: ${t}`; });
+export const nuovaScadenza = (s, d, ctx) => esegui(s, ctx, '', n => { if (!(d.tipo in TIPI_SCADENZA)) throw new Error('Scegli il tipo di scadenza.'); if (['Altro', 'Pagamento'].includes(d.tipo)) testo(d.nota, 2, 'Scrivi di che cosa si tratta.'); const x = { id: ctx.id, tipo: d.tipo, ...(d.mezzo ? { mezzo: d.mezzo } : d.autista ? { autista: d.autista } : {}), data: data(d.data), ogni: d.ogni || 0, nota: String(d.nota || '').trim(), ...(d.importo ? { importo: importo(d.importo) } : {}), storico: [] }; const t = titoloScadenza(n, x); n.scadenze.push(x); return `Nuova scadenza: ${t}`; });
 /* fatta: se si ripete passa da sola alla data dopo, altrimenti esce dall'elenco. Il costo, se scritto, va nei conti */
 export const scadenzaFatta = (s, d, ctx) => esegui(s, ctx, '', n => {
   const x = trova(n.scadenze, d.id, 'Scadenza'), t = titoloScadenza(n, x), oggi = giornoDi(ctx.ora);

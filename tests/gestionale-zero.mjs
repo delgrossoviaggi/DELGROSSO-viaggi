@@ -151,3 +151,34 @@ test('locandina: momento, prezzi per fermata e testo senza dati inventati', () =
   s = R.prenota(s, { gita: x.id, bus: 'b1', nome: 'Tutti', fermata: 'Foggia', posti: [1, 2, 3, 4, 5, 6] }, c()); assert.match(M.testoPost(s, x.id), /completo/);
 });
 test('la demo completa si costruisce in ogni giorno dell’anno', () => { for (const d of ['2027-01-01', '2027-02-28', '2027-07-15', '2027-12-31']) { const s = crea(d); assert.ok(M.scadenze(s, d).length > 5); assert.ok(M.periodo(s, R.piuGiorni(d, -30), d).lista.length); } });
+
+/* ---------- economia e assistente ---------- */
+const E = await import('../gestionale-zero/js/economia.js'), AI = await import('../gestionale-zero/js/assistente.js');
+test('quadro della gita: ricavi, previsto e speso, margine', () => {
+  const x = c(); let s = M.salvaGita(piena(), { ...G0, previsti: { Carburante: 10000, Autista: 5000 } }, x); [s] = pren(s, { gita: x.id, posti: [1, 2, 3, 4] }); s = M.registra(s, { tipo: 'spesa', categoria: 'Carburante', cent: 12000, metodo: 'POS', gita: x.id }, c());
+  let q = E.quadroGita(s, x.id, '2027-01-10'); assert.deepEqual([q.ricavi, q.costi, q.utile, q.aTesta], [20000, 17000, 3000, 4250]); assert.equal(q.margine, .15);
+  s = M.registra(s, { tipo: 'spesa', categoria: 'Autista', cent: 4000, metodo: 'POS', gita: x.id }, c()); assert.equal(E.quadroGita(s, x.id, '2027-03-01').costi, 16000); assert.match(E.controlli(s, '2027-01-10').esito.map(v => v.d).join(), /Carburante: spesi 120\s€/);
+  assert.equal(E.prezzoConsigliato(80000, 40, .2), 2500); assert.equal(E.prezzoConsigliato(80364, 40, .25), 2700);
+});
+test('conta di cassa: la differenza riallinea i contanti e resta scritta', () => {
+  let [s, id] = pren(piena()); s = R.incassa(s, { pren: id, cent: 5000, metodo: 'Contanti' }, c()); s = E.contaCassa(s, { contati: 4750 }, c()); assert.equal(R.cassa(s, 'Nicola'), 4750); assert.equal(s.conte[0].diff, -250); s = E.contaCassa(s, { contati: 4750 }, c()); assert.equal(s.movimenti.length, 2);
+});
+test('IVA, soldi in arrivo e doppioni', () => {
+  assert.deepEqual([E.scorpora(12200, 22), E.scorpora(11000, 10), E.scorpora(999, 22)], [2200, 1000, 180]); let s = piena(); const o = { tipo: 'spesa', categoria: 'Officina', cent: 12200, metodo: 'POS', iva: '22' }; s = M.registra(s, o, c()); s = M.registra(s, o, c());
+  assert.deepEqual(E.ivaPeriodo(s, '2027-01-01', '2027-01-31'), [{ segno: -1, aliquota: 22, totale: 24400, iva: 4400 }]); assert.match(E.controlli(s, '2027-01-10').esito[0].t, /due volte/);
+  s = M.nuovaScadenza(s, { tipo: 'Bollo', mezzo: 'm1', data: '2027-01-30', importo: 30000 }, c()); [s] = pren(s); const z = E.soldiInArrivo(s, '2027-01-10'); assert.deepEqual([z.entrano, z.escono, z.saldo], [10000, 30000, -20000]);
+});
+test('i conti quadrano su tutta la demo: voci, metodi, casse e mesi danno lo stesso totale', () => {
+  const g = '2026-12-27', s = crea(g), p = M.periodo(s, '2000-01-01', g), som = (xs, f) => xs.reduce((a, x) => a + f(x), 0); assert.equal(som(p.voci, v => v.segno * v.cent), p.utile); const me = E.perMetodo(s, '2000-01-01', g); assert.equal(som(me, m => m.entrate - m.uscite), p.utile);
+  assert.equal(som(s.operatori, o => R.cassa(s, o)), me[0].entrate - me[0].uscite); assert.equal(som(M.mesi(s, '2026-12', 24), m => m.utile), p.utile); assert.ok(!E.controlli(s, g).esito.some(x => x.grave));
+});
+test('assistente: capisce le frasi comuni e non inventa', () => {
+  const g = '2026-12-27', s = crea(g), k = t => AI.capisci(t, s, g);
+  assert.deepEqual(k('Prenota Anna Neri, 2 posti per Roma da Foggia, acconto 20 euro in contanti').d, { gita: 'roma', nome: 'Anna Neri', tel: '', quanti: 2, fermata: 'Foggia', cent: 2000, metodo: 'Contanti' });
+  assert.deepEqual(k('Buongiorno sono Lucia De Santis, vorrei prenotare tre posti per Campitello da San Severo. 333 1234567').d, { gita: 'neve', nome: 'Lucia De Santis', tel: '333 1234567', quanti: 3, fermata: 'San Severo', cent: 0, metodo: '' });
+  let x = k('Spesa 1.250,50 euro gasolio con il bus rosso pagato con carta'); assert.deepEqual([x.k, x.d.cent, x.d.categoria, x.d.mezzo, x.d.metodo], ['spesa', 125050, 'Carburante', 'rosso', 'POS']);
+  x = k('nuova gita a Matera il 13 marzo 45 euro'); assert.deepEqual([x.k, x.d.nome, x.d.data, x.d.prezzo], ['gita', 'Matera', '2027-03-13', 4500]);
+  const p = s.prenotazioni.find(p => p.gita === 'napoli' && R.residuo(s, p) > 0); x = k(`incassa ${p.nome} Napoli`); assert.deepEqual([x.k, x.d.id, x.d.cent], ['incassa', p.id, R.residuo(s, p)]);
+  assert.match(k('Chi deve ancora pagare?').t, /da \d+ prenotazioni/); assert.match(k('Quanto ho guadagnato questo mese?').t, /dicembre 2026: entrate/); assert.equal(k('scrivi una poesia'), null); assert.equal(k('Quale gita rende meno e cosa faresti?'), null);
+  assert.throws(() => AI.pulisci('cancella', {}, s), /non prevista/); assert.deepEqual(AI.pulisci('spesa', { euro: '12.5', voce: 'Inventata', bus: 'x', data: 'ieri' }, s).d, { cent: 1250, categoria: 'Altro', nota: '', giorno: '', metodo: '', gita: '', mezzo: '', iva: '' });
+});
