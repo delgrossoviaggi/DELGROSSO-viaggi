@@ -50,5 +50,5 @@ export function crea(oggi) {
 }
 const K = 'dg-zero-demo-5';
 export function apri(oggi) { try { const x = JSON.parse(localStorage.getItem(K)); if (x?.s?.noleggi) { for (const m of x.s.mezzi) m.davanti ??= MEZZI.find(z => z.id === m.id)?.davanti; return x.s; } } catch {} return crea(oggi); }
-export function salva(oggi, s) { try { localStorage.setItem(K, JSON.stringify({ oggi, s })); } catch {} }
+export function salva(oggi, s) { try { localStorage.setItem(K, JSON.stringify({ oggi, s })); return true; } catch { return false; } }
 export const azzera = () => { try { localStorage.removeItem(K); } catch {} };

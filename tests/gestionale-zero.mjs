@@ -162,6 +162,13 @@ test('locandine: ogni bus ha la sua scena, di giorno e di notte, con i file al l
   assert.deepEqual(scenaDi(['rossa'], false), { a: 'rosso-g', b: null }); assert.deepEqual(scenaDi(['bianca'], true), { a: 'bianco-n', b: null }); assert.equal(scenaDi([], false), null);
   for (const n of [false, true]) for (const a of L) for (const b of L) { const x = scenaDi([a, b], n); for (const [p, k] of [['scena', x.a], x.b && ['solo', x.a], x.b && ['solo', x.b]].filter(Boolean)) { assert.ok(SCENE[k], k); assert.ok((await stat(new URL(`../gestionale-zero/sfondi/${p}-${k}.webp`, import.meta.url))).size > 9000); } }
 });
+test('locandina allegata: resta alla sua gita, avvisa quando cambiano i dati, si toglie', async () => {
+  const { crea } = await import('../gestionale-zero/js/demo.js'), c = () => ({ id: String(Math.random()), chi: 'Nicola', ora: '2026-12-27T10:00:00Z' }), s0 = crea('2026-12-27'), id = s0.gite.find(g => /Venezia/.test(g.nome)).id;
+  let s = M.allegaLocandina(s0, { gita: id, foto: 'data:image/jpeg;base64,AA' }, c()); assert.equal(s.gite.find(g => g.id === id).allegata, 'data:image/jpeg;base64,AA'); assert.equal(s.gite.filter(g => g.allegata).length, 1); assert.equal(M.allegataSuperata(s, id), false);
+  s = M.sfondoGita(s, { gita: id, sfondo: 'roma' }, c()); assert.equal(M.allegataSuperata(s, id), false);
+  const v = structuredClone(s), g = v.gite.find(g => g.id === id); g.fermate[0].prezzo = 9900; g.prezzo = 9900; assert.equal(M.allegataSuperata(v, id), true);
+  s = M.allegaLocandina(s, { gita: id, foto: '' }, c()); assert.equal(M.allegataSuperata(s, id), false); assert.ok(!s.gite.find(g => g.id === id).allegata);
+});
 test('locandina: momento, prezzi per fermata e testo senza dati inventati', () => {
   const x = c(); let s = M.salvaGita(piena(), { ...G0, nome: 'Campitello sulla neve' }, x); assert.equal(M.momento(s, x.id).k, 'ultimi'); const t = M.testoPost(s, x.id);
   assert.match(t, /restano 6 posti/); assert.match(t, /50 € a persona da Foggia/); assert.match(t, /60 € a persona da Rotondo/); assert.match(t, /05:10 Rotondo/); assert.equal(M.tema('Campitello sulla neve'), 'neve');

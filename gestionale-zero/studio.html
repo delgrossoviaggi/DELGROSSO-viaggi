@@ -100,7 +100,7 @@ function scegli(id) { if (id === g.id && !vet) return; vet = null; g = R.gitaDi(
 /* uscendo dalla vetrina torna il bus della gita */
 const esci = () => { if (vet) { vet = null; aperto = false; B?.apri(false); vai(); } };
 const A = { oggi, chi: 'Nicola', get s() { return s; }, gita: () => g, id: nuovoId, avviso, scegli,
-  prova(ops, msg) { const era = s; let n = s; for (let i = 0; i < ops.length; i += 3) n = ops[i](n, ops[i + 1], { id: ops[i + 2] || nuovoId(), chi: A.chi, ora: new Date().toISOString() }); s = n; DB.salva(oggi, s); ridisegna(); avviso(msg || 'Salvato', era); return true; },
+  prova(ops, msg) { const era = s; let n = s; for (let i = 0; i < ops.length; i += 3) n = ops[i](n, ops[i + 1], { id: ops[i + 2] || nuovoId(), chi: A.chi, ora: new Date().toISOString() }); s = n; const ok = DB.salva(oggi, s); ridisegna(); avviso(ok ? msg || 'Salvato' : 'Memoria piena: resta solo finché tieni aperta la pagina. Togli qualche immagine dalle locandine.', era); return true; },
   fai(ops, msg) { try { return A.prova(ops, msg); } catch (e) { avviso(e.message); return false; } },
   vetrina(id) { vet = id; aperto = false; vai(); A.vai('bus', true); },
   vai(k, guarda) { if (!guarda) esci(k); if ($('#foglio').open) $('#foglio').close(); S.mostra(k); if (k === 'bus') mettiFoto(false); if (location.hash.slice(1) !== k) location.hash = k; },
