@@ -110,6 +110,8 @@ for bx in((0,60,215,300),(0,0,290,66),(0,430,135,505),(780,0,1024,66)): t=fondi(
 def tondo(t,cx,cy,r,rag=50):
     a=c[cy-r:cy+r,cx-r:cx+r] if cx>512 else c[cy-r:cy+r,N-cx-r:N-cx+r][:,::-1];yy,xx=np.mgrid[-r:r,-r:r];m=1-s01(np.hypot(xx,yy),r*.45,r*.95);t=t.copy();t[cy-r:cy+r,cx-r:cx+r]=fondi(t[cy-r:cy+r,cx-r:cx+r],a,m);return t
 c=v2;t=tondo(t,820,38,36);t=tondo(t,204,38,36);t=tondo(t,866,955,28);t=tondo(t,158,955,28)
+# scritta della vecchia collaborazione: tolta su richiesta di Nicola
+t=fondi(t,np.ones_like(t)*NERO,m1(402,257,702,304))
 salva('limo-coda',t,np.ones((N,N)),88);cv2.imwrite('lim/f_coda.png',t)
 luci=[[916,662,974,722,'f'],[50,662,108,722,'f'],[790,8,850,68,'f'],[174,8,234,68,'f'],[840,929,892,981,'f'],[132,929,184,981,'f'],[475,756,535,786,'f'],[612,756,668,786,'f']]
 esporta('limo',b,dict(ruote=RU,luci=luci,insegna=[2.72,.9],frecce=[],fari=[[118,766,318,878],[706,766,906,878],[212,914,244,956],[780,914,812,956]]))
