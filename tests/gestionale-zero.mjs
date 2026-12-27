@@ -157,6 +157,11 @@ test('locandine: lo sfondo è quello del posto, il ripiego viene segnalato, ogni
   assert.deepEqual(q('Campitello sulla neve'), ['neve', false]); assert.deepEqual(q('Loreto'), ['toscana', false]); assert.deepEqual(q('Loreto', 'roma'), ['roma', true]);
   for (const [k, x] of Object.entries(SFONDI)) { assert.ok(x.autore && x.titolo && x.url.startsWith('https://www.flickr.com/'), k); for (const p of ['', 'mini-']) assert.ok((await stat(new URL(`../gestionale-zero/sfondi/${p}${k}.webp`, import.meta.url))).size > 1500); }
 });
+test('locandine: ogni bus ha la sua scena, di giorno e di notte, con i file al loro posto', async () => {
+  const { SCENE, scenaDi } = await import('../gestionale-zero/js/scene.js'), { stat } = await import('node:fs/promises'), L = ['rossa', 'bianca', 'grigia', 'limo'];
+  assert.deepEqual(scenaDi(['rossa'], false), { a: 'rosso-g', b: null }); assert.deepEqual(scenaDi(['bianca'], true), { a: 'bianco-n', b: null }); assert.equal(scenaDi([], false), null);
+  for (const n of [false, true]) for (const a of L) for (const b of L) { const x = scenaDi([a, b], n); for (const [p, k] of [['scena', x.a], x.b && ['solo', x.a], x.b && ['solo', x.b]].filter(Boolean)) { assert.ok(SCENE[k], k); assert.ok((await stat(new URL(`../gestionale-zero/sfondi/${p}-${k}.webp`, import.meta.url))).size > 9000); } }
+});
 test('locandina: momento, prezzi per fermata e testo senza dati inventati', () => {
   const x = c(); let s = M.salvaGita(piena(), { ...G0, nome: 'Campitello sulla neve' }, x); assert.equal(M.momento(s, x.id).k, 'ultimi'); const t = M.testoPost(s, x.id);
   assert.match(t, /restano 6 posti/); assert.match(t, /50 € a persona da Foggia/); assert.match(t, /60 € a persona da Rotondo/); assert.match(t, /05:10 Rotondo/); assert.equal(M.tema('Campitello sulla neve'), 'neve');
