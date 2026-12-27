@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import * as TB from '../gestionale-zero/js/tabelle.js';
 import * as PO from '../gestionale-zero/js/posti.js';
 import * as R from '../gestionale-zero/js/regole.js';
 import { crea } from '../gestionale-zero/js/demo.js';
@@ -269,3 +270,18 @@ test('pagamento dal link: salda il residuo una volta sola, con la commissione, e
   assert.equal(R.residuo(q, R.prenDi(q, p.id)), 0); assert.ok(PP.quadratura(q).torna); assert.throws(() => PO.pagaOnline(q, { pren: p.id, fonte: 'card' }, cx()), /già tutto pagato/); assert.equal(PO.pagaOnline(q, { pren: p.id, fonte: 'card' }, x), q);
 });
 test('archivio: solo foto e PDF piccoli', () => { const s = bp(), d = { nome: 'Fattura gasolio', cartella: 'Fatture', dati: 'data:application/pdf;base64,AAAA' }, q = PO.archivia(s, d, cx()); assert.equal(q.archivio.length, s.archivio.length + 1); assert.throws(() => PO.archivia(s, { ...d, dati: 'data:text/html;base64,AAAA' }, cx()), /foto e PDF/); assert.throws(() => PO.archivia(s, { ...d, dati: d.dati + 'A'.repeat(2e6) }, cx()), /troppo grande/); });
+test('versione web: le tabelle danno gli stessi numeri dell’app', () => {
+  const s = bp(), G = TB.righeGite(s, OGGI); for (const r of G) { const c = R.contoGita(s, r.id); assert.deepEqual([r.persone, r.incassato, r.spese, r.margine], [c.persone, c.incassato, c.spese, c.margine]); }
+  const P = TB.righePren(s); for (const r of P) assert.equal(r.resta, r.p.annullata ? 0 : R.residuo(s, r.p));
+  const tutto = TB.primaNota(s, '0000', '9999'), somma = tutto.righe.reduce((a, r) => a + r.entrata - r.uscita, 0); assert.equal(tutto.fine, somma); const mezza = TB.primaNota(s, OGGI.slice(0, 8) + '01', '9999'); assert.equal(mezza.inizio + mezza.righe.reduce((a, r) => a + r.entrata - r.uscita, 0), somma);
+  assert.match(TB.csv([{ t: 'Nome', v: r => r.n }, { t: 'Soldi', v: r => r.c, soldi: 1 }], [{ n: '=1+1', c: -1250 }]), /'=1\+1;-12,50$/);
+});
+test('versione web: trascinare un posto lo sposta o scambia, e la gita chiusa non si tocca', () => {
+  const s = bp(), g = s.gite.find(g => !g.chiusa && R.sulBus(s, g.id, g.bus[0].id).length > 1 && R.postiLiberi(s, g.id, g.bus[0].id).length), b = g.bus[0], [p, q] = R.sulBus(s, g.id, b.id), lib = R.postiLiberi(s, g.id, b.id)[0], d = { gita: g.id, bus: b.id, da: p.posti[0] };
+  const x = TB.muoviPosto(s, { ...d, a: lib }, cx()); assert.equal(R.occupante(x, g.id, b.id, lib).id, p.id); assert.ok(R.postiLiberi(x, g.id, b.id).includes(p.posti[0]));
+  const y = TB.muoviPosto(s, { ...d, a: q.posti[0] }, cx()); assert.equal(R.occupante(y, g.id, b.id, q.posti[0]).id, p.id); assert.equal(R.occupante(y, g.id, b.id, p.posti[0]).id, q.id); assert.equal(R.contoGita(y, g.id).persone, R.contoGita(s, g.id).persone);
+  assert.throws(() => TB.muoviPosto(s, { ...d, da: lib, a: p.posti[0] }, cx()), /libero/); assert.throws(() => TB.muoviPosto(s, { ...d, a: 99 }, cx()), /non si può/); assert.throws(() => TB.muoviPosto(PO.riserva(s, { gita: g.id, bus: b.id, posti: [lib] }, cx()), { ...d, a: lib }, cx()), /non si può/); assert.throws(() => TB.muoviPosto(R.chiudiGita(s, { gita: g.id }, cx()), { ...d, a: lib }, cx()));
+});
+test('planning: ogni impegno è una barra dentro il periodo, senza sovrapporsi sulla stessa riga', () => {
+  for (const r of TB.planning(bp(), OGGI, 31)) for (const v of r.voci) { assert.ok(v.col >= 0 && v.lung > 0 && v.col + v.lung <= 31 && v.spazio >= 0); for (const w of r.voci) if (w !== v && w.pista === v.pista) assert.ok(w.col >= v.col + v.lung || v.col >= w.col + w.lung); }
+});
