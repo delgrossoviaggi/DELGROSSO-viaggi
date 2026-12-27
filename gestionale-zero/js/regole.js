@@ -12,10 +12,27 @@ const trova = (lista, id, nome) => { const x = lista.find(v => v.id === id); if 
 export const gitaDi = (s, id) => trova(s.gite, id, 'Gita');
 export const prenDi = (s, id) => trova(s.prenotazioni, id, 'Prenotazione');
 export const attive = (s, gitaId) => s.prenotazioni.filter(p => p.gita === gitaId && !p.annullata);
-export const occupante = (s, gitaId, posto) => attive(s, gitaId).find(p => p.posti.includes(posto)) || null;
-export function postiLiberi(s, gitaId, tranne = '') {
-  const g = gitaDi(s, gitaId), presi = new Set(attive(s, gitaId).filter(p => p.id !== tranne).flatMap(p => p.posti));
-  return Array.from({ length: g.posti }, (_, i) => i + 1).filter(n => !presi.has(n));
+/* ogni gita ha uno o più bus (il secondo è il BIS); un posto è sempre «bus + numero» */
+export const busDi = (g, id) => trova(g.bus, id, 'Corsa del bus');
+export const mezzoDi = (s, b) => trova(s.mezzi, b.mezzo, 'Mezzo');
+export const postiMezzo = m => m.file.flat().filter(n => Number.isInteger(n) && n > 0).sort((a, b) => a - b);
+export const sulBus = (s, gitaId, bus) => attive(s, gitaId).filter(p => p.bus === bus);
+export const occupante = (s, gitaId, bus, posto) => sulBus(s, gitaId, bus).find(p => p.posti.includes(posto)) || null;
+export function postiLiberi(s, gitaId, bus, tranne = '') {
+  const m = mezzoDi(s, busDi(gitaDi(s, gitaId), bus)), presi = new Set(sulBus(s, gitaId, bus).filter(p => p.id !== tranne).flatMap(p => p.posti));
+  return postiMezzo(m).filter(n => !presi.has(n));
+}
+export const capienza = (s, g) => g.bus.reduce((a, b) => a + postiMezzo(mezzoDi(s, b)).length, 0);
+/* i posti migliori per stare insieme: si cerca il gruppo più raccolto guardando fila e colonna vere della piantina */
+export function vicini(s, gitaId, bus, quanti, tranne = '') {
+  const liberi = new Set(postiLiberi(s, gitaId, bus, tranne)); if (!(quanti > 0) || liberi.size < quanti) return [];
+  const punti = []; mezzoDi(s, busDi(gitaDi(s, gitaId), bus)).file.forEach((f, r) => f.forEach((n, c) => { if (liberi.has(n)) punti.push({ n, r, c }); }));
+  let best = null;
+  for (const p of punti) {
+    const d = q => Math.abs(q.r - p.r) * 2.2 + Math.abs(q.c - p.c), g = [...punti].sort((a, b) => d(a) - d(b) || a.n - b.n).slice(0, quanti);
+    const costo = g.reduce((a, q) => a + d(q), 0) + p.r * .01; if (!best || costo < best.costo - 1e-9) best = { costo, g };
+  }
+  return best.g.map(q => q.n).sort((a, b) => a - b);
 }
 /* il pagato non è un numero salvato: si ricava sempre dai movimenti, quindi non può essere diverso dalla cassa */
 export const pagato = (s, prenId) => s.movimenti.reduce((a, m) => a + (m.pren !== prenId ? 0 : m.tipo === 'incasso' ? m.cent : m.tipo === 'rimborso' ? -m.cent : 0), 0);
@@ -35,6 +52,31 @@ export function contoGita(s, gitaId) {
   const spese = somma(m => m.tipo === 'spesa' && m.gita === gitaId);
   return { persone: ps.reduce((a, p) => a + p.posti.length, 0), incassato, spese, margine: incassato - spese, daIncassare: ps.reduce((a, p) => a + residuo(s, p), 0) };
 }
+/* quante persone servono per coprire i costi: valgono i costi previsti, o le spese vere se sono già di più */
+export function pareggio(s, gitaId) { const g = gitaDi(s, gitaId), c = Math.max(g.costi || 0, contoGita(s, gitaId).spese); return c > 0 ? Math.ceil(c / g.prezzo) : 0; }
+/* posti venduti giorno per giorno, dalla prima prenotazione a oggi (o alla partenza); chi ha annullato non conta */
+export function andamento(s, gitaId, oggi) {
+  const ps = attive(s, gitaId).map(p => [giornoDi(p.creata), p.posti.length]).sort((a, b) => a[0].localeCompare(b[0])); if (!ps.length) return [];
+  const g = gitaDi(s, gitaId), fine = g.data < oggi ? g.data : oggi, out = []; let tot = 0, i = 0;
+  for (let d = ps[0][0]; d <= fine; d = piuGiorni(d, 1)) { while (i < ps.length && ps[i][0] <= d) tot += ps[i++][1]; out.push({ giorno: d, tot }); }
+  return out;
+}
+export const incassiPerGiorno = (s, da, a) => { const out = []; for (let d = da; d <= a; d = piuGiorni(d, 1)) out.push({ giorno: d, cent: s.movimenti.reduce((t, m) => t + (giornoDi(m.ora) !== d ? 0 : m.tipo === 'incasso' ? m.cent : m.tipo === 'rimborso' ? -m.cent : 0), 0) }); return out; };
+/* un cliente è il suo numero di telefono; senza numero, il nome */
+export function clienti(s) {
+  const by = new Map();
+  for (const p of s.prenotazioni) { const k = p.tel.replace(/\D/g, '') || p.nome.toLowerCase(); if (!by.has(k)) by.set(k, { k, nome: p.nome, tel: p.tel, lista: [], gite: 0, speso: 0, residuo: 0 });
+    const c = by.get(k); c.lista.push(p); if (!p.annullata) c.gite++; c.speso += pagato(s, p.id); c.residuo += residuo(s, p); }
+  return [...by.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'it'));
+}
+/* la gita è pronta a partire? quattro controlli chiari */
+export function pronta(s, gitaId) {
+  const g = gitaDi(s, gitaId), c = contoGita(s, gitaId), ps = attive(s, gitaId), min = g.minimo || 0;
+  return [{ k: 'minimo', ok: c.persone >= min, t: c.persone >= min ? 'Minimo raggiunto' : `Mancano ${min - c.persone} persone al minimo` },
+    { k: 'saldi', ok: !c.daIncassare, t: c.daIncassare ? `${ps.filter(p => residuo(s, p)).length} saldi da incassare` : 'Tutti hanno pagato' },
+    { k: 'telefoni', ok: ps.every(p => p.tel), t: ps.every(p => p.tel) ? 'Tutti raggiungibili' : `${ps.filter(p => !p.tel).length} senza telefono` },
+    { k: 'orari', ok: g.fermate.every(f => f.ora), t: g.fermate.every(f => f.ora) ? 'Orari delle fermate completi' : 'Mancano orari alle fermate' }];
+}
 /* contanti in mano a un operatore: solo contanti, comprese le consegne tra colleghi. I pagamenti online non passano dalle casse */
 export const cassa = (s, op) => s.movimenti.reduce((a, m) => {
   if (m.tipo === 'consegna') return a + (m.a === op ? m.cent : 0) - (m.chi === op ? m.cent : 0);
@@ -52,7 +94,8 @@ export function daFare(s, oggi) {
     else if (k <= 3 && residuo(s, p) > 0) out.push({ tipo: 'saldo', p, g, cent: residuo(s, p) });
   }
   for (const g of s.gite) if (!g.chiusa && g.data < oggi) out.push({ tipo: 'chiudi', g });
-  return out;
+  const peso = { rimborso: 0, scaduta: 1, saldo: 2, chiudi: 3 };
+  return out.sort((a, b) => peso[a.tipo] - peso[b.tipo] || a.g.data.localeCompare(b.g.data));
 }
 
 /* ---------- operazioni ---------- */
@@ -60,10 +103,10 @@ const importo = c => { if (!Number.isInteger(c) || c <= 0) throw new Error('Scri
 const metodo = m => { if (!METODI.includes(m)) throw new Error('Scegli come sono stati pagati.'); return m; };
 const operatore = (s, o) => { if (!s.operatori.includes(o)) throw new Error('Operatore non riconosciuto.'); return o; };
 const aperta = g => { if (g.chiusa) throw new Error('La gita è chiusa: riaprila per modificarla.'); return g; };
-function controllaPosti(s, g, posti, tranne) {
+function controllaPosti(s, g, bus, posti, tranne) {
   if (!posti.length) throw new Error('Scegli almeno un posto.');
   if (new Set(posti).size !== posti.length) throw new Error('Un posto è stato scelto due volte.');
-  const liberi = new Set(postiLiberi(s, g.id, tranne)), no = posti.filter(n => !liberi.has(n));
+  const liberi = new Set(postiLiberi(s, g.id, bus, tranne)), no = posti.filter(n => !liberi.has(n));
   if (no.length) throw new Error('Posto già occupato o inesistente: ' + no.join(', ') + '.');
   return [...posti].sort((a, b) => a - b);
 }
@@ -79,8 +122,8 @@ export const prenota = (s, d, ctx) => esegui(s, ctx, '', n => {
   const g = aperta(gitaDi(n, d.gita)), nome = String(d.nome || '').trim().replace(/\s+/g, ' ');
   if (nome.length < 2) throw new Error('Scrivi il nome del cliente.');
   if (!g.fermate.some(f => f.nome === d.fermata)) throw new Error('Scegli la fermata.');
-  const posti = controllaPosti(n, g, d.posti);
-  n.prenotazioni.push({ id: ctx.id, gita: g.id, nome, tel: String(d.tel || '').trim(), fermata: d.fermata, posti, totale: prezzoDi(g, d.fermata) * posti.length, creata: ctx.ora, annullata: false, salito: false });
+  const posti = controllaPosti(n, g, d.bus, d.posti);
+  n.prenotazioni.push({ id: ctx.id, gita: g.id, bus: d.bus, nome, tel: String(d.tel || '').trim(), fermata: d.fermata, posti, totale: prezzoDi(g, d.fermata) * posti.length, creata: ctx.ora, annullata: false, salito: false });
   return `Prenotazione di ${nome}, ${g.nome}, posti ${posti.join(', ')}`;
 });
 export const incassa = (s, d, ctx) => esegui(s, ctx, '', n => {
@@ -103,21 +146,20 @@ export const annulla = (s, d, ctx) => esegui(s, ctx, '', n => {
 export const cambiaPosti = (s, d, ctx) => esegui(s, ctx, '', n => {
   const p = prenDi(n, d.pren), g = aperta(gitaDi(n, p.gita)); if (p.annullata) throw new Error('La prenotazione è annullata.');
   if (d.posti.length !== p.posti.length) throw new Error(`Scegli ${p.posti.length} posti.`);
-  const prima = p.posti; p.posti = controllaPosti(n, g, d.posti, p.id);
+  const prima = p.posti, bus = d.bus || p.bus; p.posti = controllaPosti(n, g, bus, d.posti, p.id); p.bus = bus;
   return `${p.nome}: posti da ${prima.join(', ')} a ${p.posti.join(', ')}`;
 });
-/* sposta su un'altra gita: tiene gli stessi posti se liberi, altrimenti i primi vicini; i pagamenti seguono la prenotazione */
+/* sposta su un'altra gita: tiene gli stessi posti se liberi, altrimenti sceglie quelli più vicini tra loro; i pagamenti seguono la prenotazione */
 export const sposta = (s, d, ctx) => esegui(s, ctx, '', n => {
   const p = prenDi(n, d.pren), da = aperta(gitaDi(n, p.gita)), a = aperta(gitaDi(n, d.gita)); if (p.annullata) throw new Error('La prenotazione è annullata.');
   if (da.id === a.id) throw new Error('È già su questa gita.');
   if (!a.fermate.some(f => f.nome === d.fermata)) throw new Error('Scegli la fermata della nuova gita.');
   const nuovo = prezzoDi(a, d.fermata) * p.posti.length;
   if (nuovo < pagato(n, p.id)) throw new Error('Ha già pagato più del prezzo della nuova gita: registra prima il rimborso.');
-  const lib = postiLiberi(n, a.id), k = p.posti.length;
-  if (lib.length < k) throw new Error('Non ci sono abbastanza posti liberi.');
-  let posti = p.posti.every(x => lib.includes(x)) ? p.posti : lib.slice(0, k);
-  if (posti !== p.posti) for (let i = 0; i + k <= lib.length; i++) if (lib[i + k - 1] - lib[i] === k - 1) { posti = lib.slice(i, i + k); break; }
-  Object.assign(p, { gita: a.id, fermata: d.fermata, posti: [...posti], totale: nuovo, salito: false });
+  const k = p.posti.length, b = a.bus.find(x => postiLiberi(n, a.id, x.id).length >= k);
+  if (!b) throw new Error('Non ci sono abbastanza posti liberi.');
+  const lib = postiLiberi(n, a.id, b.id), posti = p.posti.every(x => lib.includes(x)) ? p.posti : vicini(n, a.id, b.id, k);
+  Object.assign(p, { gita: a.id, bus: b.id, fermata: d.fermata, posti: [...posti], totale: nuovo, salito: false });
   return `${p.nome} spostato da ${da.nome} a ${a.nome}, posti ${posti.join(', ')}`;
 });
 export const segnaSalito = (s, d, ctx) => esegui(s, ctx, '', n => { const p = prenDi(n, d.pren); aperta(gitaDi(n, p.gita)); if (p.annullata) throw new Error('La prenotazione è annullata.'); p.salito = !p.salito; return `${p.nome}: ${p.salito ? 'salito' : 'non ancora salito'}`; });
@@ -133,14 +175,35 @@ export const consegna = (s, d, ctx) => esegui(s, ctx, '', n => {
   return `Contanti consegnati a ${d.a}`;
 });
 export const nuovaGita = (s, d, ctx) => esegui(s, ctx, '', n => {
-  const nome = String(d.nome || '').trim(), fermate = d.fermate.map(f => String(f).trim()).filter(Boolean);
+  const nome = String(d.nome || '').trim(), fermate = d.fermate.map(f => ({ nome: String(f.nome).trim(), ora: f.ora || '', luogo: f.luogo || '' })).filter(f => f.nome);
   if (nome.length < 2) throw new Error('Scrivi la destinazione.');
   if (!/^\d{4}-\d\d-\d\d$/.test(d.data) || d.data < giornoDi(ctx.ora)) throw new Error('Scegli una data da oggi in poi.');
   if (!fermate.length) throw new Error('Scrivi almeno una fermata.');
-  if (!(Number.isInteger(d.posti) && d.posti > 0 && d.posti <= 90)) throw new Error('Numero di posti non valido.');
-  n.gite.push({ id: ctx.id, nome, data: d.data, prezzo: importo(d.prezzo), posti: d.posti, fermate: [...new Set(fermate)].map(f => ({ nome: f })), pagamentoIntero: !!d.pagamentoIntero, chiusa: false });
+  if (new Set(fermate.map(f => f.nome.toLowerCase())).size !== fermate.length) throw new Error('Una fermata è scritta due volte.');
+  mezzoDi(n, { mezzo: d.mezzo });
+  n.gite.push({ id: ctx.id, nome, data: d.data, prezzo: importo(d.prezzo), costi: d.costi || 0, minimo: d.minimo || 0, fermate, bus: [{ id: 'b1', mezzo: d.mezzo }], pagamentoIntero: !!d.pagamentoIntero, chiusa: false });
   return `Nuova gita: ${nome}`;
 });
+/* bus BIS: si aggiunge quando il primo è quasi pieno; si toglie solo se è vuoto */
+export const aggiungiBus = (s, d, ctx) => esegui(s, ctx, '', n => {
+  const g = aperta(gitaDi(n, d.gita)), m = mezzoDi(n, { mezzo: d.mezzo });
+  if (g.bus.some(b => b.mezzo === d.mezzo)) throw new Error('Questo bus è già sulla gita.');
+  if (n.gite.some(x => x.id !== g.id && x.data === g.data && x.bus.some(b => b.mezzo === d.mezzo))) throw new Error('Quel giorno il bus è già impegnato.');
+  g.bus.push({ id: 'b' + (Math.max(...g.bus.map(b => +b.id.slice(1))) + 1), mezzo: m.id }); return `${m.nome} aggiunto a ${g.nome}`;
+});
+export const togliBus = (s, d, ctx) => esegui(s, ctx, '', n => {
+  const g = aperta(gitaDi(n, d.gita)), b = busDi(g, d.bus);
+  if (g.bus.length === 1) throw new Error('La gita deve avere almeno un bus.');
+  if (sulBus(n, g.id, b.id).length) throw new Error('Sul bus ci sono ancora prenotazioni: spostale prima.');
+  g.bus = g.bus.filter(x => x !== b); return `Tolto un bus da ${g.nome}`;
+});
+export const inAttesa = (s, d, ctx) => esegui(s, ctx, '', n => {
+  const g = aperta(gitaDi(n, d.gita)), nome = String(d.nome || '').trim(), tel = String(d.tel || '').trim();
+  if (nome.length < 2) throw new Error('Scrivi il nome.'); if (!tel) throw new Error('Scrivi il telefono, serve per richiamare.');
+  if (!(Number.isInteger(d.quanti) && d.quanti > 0)) throw new Error('Quante persone?');
+  n.attesa.push({ id: ctx.id, gita: g.id, nome, tel, quanti: d.quanti, ora: ctx.ora }); return `${nome} in lista d’attesa per ${g.nome}`;
+});
+export const togliAttesa = (s, d, ctx) => esegui(s, ctx, '', n => { const a = trova(n.attesa, d.id, 'Richiesta'); n.attesa = n.attesa.filter(x => x !== a); return `${a.nome} tolto dalla lista d’attesa`; });
 export const chiudiGita = (s, d, ctx) => esegui(s, ctx, '', n => { const g = aperta(gitaDi(n, d.gita)); g.chiusa = true; return `Chiusa la gita ${g.nome}`; });
 export const riapriGita = (s, d, ctx) => esegui(s, ctx, '', n => {
   const g = gitaDi(n, d.gita), m = String(d.motivo || '').trim(); if (!g.chiusa) throw new Error('La gita è già aperta.');

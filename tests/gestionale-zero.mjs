@@ -6,8 +6,9 @@ import * as R from '../gestionale-zero/js/regole.js';
 import { crea } from '../gestionale-zero/js/demo.js';
 let k = 0;
 const T = '2027-01-10T10:00:00Z', c = (chi = 'Nicola', ora = T) => ({ id: 'x' + (++k), chi, ora });
-const base = () => ({ operatori: ['Nicola', 'Raffaele'], prenotazioni: [], movimenti: [], registro: [], gite: ['a', 'b'].map(id => ({ id, nome: id, data: '2027-01-20', prezzo: 5000, posti: 6, fermate: [{ nome: 'Foggia' }, { nome: 'Rotondo', prezzo: 6000 }], chiusa: false })) });
-const pren = (s, o = {}, x = c()) => [R.prenota(s, { gita: 'a', nome: 'Prova Uno', fermata: 'Foggia', posti: [1, 2], ...o }, x), x.id];
+const MEZZI = [{ id: 'm1', nome: 'Uno', file: [[1, 2, 'aisle', 3, 4], [5, 6, 'empty', 'empty', 'door']] }, { id: 'm2', nome: 'Due', file: [[1, 2, 'aisle', 3, 4]] }];
+const base = () => ({ operatori: ['Nicola', 'Raffaele'], mezzi: MEZZI, attesa: [], prenotazioni: [], movimenti: [], registro: [], gite: ['a', 'b'].map(id => ({ id, nome: id, data: '2027-01-20', prezzo: 5000, bus: [{ id: 'b1', mezzo: 'm1' }], fermate: [{ nome: 'Foggia' }, { nome: 'Rotondo', prezzo: 6000 }], chiusa: false })) });
+const pren = (s, o = {}, x = c()) => [R.prenota(s, { gita: 'a', bus: 'b1', nome: 'Prova Uno', fermata: 'Foggia', posti: [1, 2], ...o }, x), x.id];
 
 test('prenotazione: prezzo della fermata, posti occupati rifiutati', () => {
   let [s, id] = pren(base(), { fermata: 'Rotondo' });
@@ -39,7 +40,7 @@ test('cassa: solo contanti, rimborsi, spese e consegne', () => {
 });
 test('annullata: posti liberi, soldi restano e compare il rimborso da fare', () => {
   let [s, id] = pren(base()); s = R.incassa(s, { pren: id, cent: 2000, metodo: 'POS' }, c()); s = R.annulla(s, { pren: id }, c());
-  assert.equal(R.postiLiberi(s, 'a').length, 6); assert.equal(R.contoGita(s, 'a').incassato, 2000);
+  assert.equal(R.postiLiberi(s, 'a', 'b1').length, 6); assert.equal(R.contoGita(s, 'a').incassato, 2000);
   assert.equal(R.daFare(s, '2027-01-10')[0].tipo, 'rimborso');
   s = R.rimborsa(s, { pren: id, cent: 2000, metodo: 'POS' }, c()); assert.equal(R.daFare(s, '2027-01-10').length, 0);
 });
@@ -51,7 +52,7 @@ test('acconto scaduto dopo 2 giorni, dopo 1 con pagamento intero', () => {
 test('sposta: pagamenti seguono, posti ricalcolati se occupati', () => {
   let [s, id] = pren(base()); s = R.incassa(s, { pren: id, cent: 3000, metodo: 'POS' }, c()); [s] = pren(s, { gita: 'b', posti: [1] });
   s = R.sposta(s, { pren: id, gita: 'b', fermata: 'Rotondo' }, c()); const p = R.prenDi(s, id);
-  assert.deepEqual(p.posti, [2, 3]); assert.equal(p.totale, 12000); assert.equal(R.residuo(s, p), 9000); assert.equal(R.contoGita(s, 'a').incassato, 0);
+  assert.deepEqual(p.posti, [3, 4]); assert.equal(p.totale, 12000); assert.equal(R.residuo(s, p), 9000); assert.equal(R.contoGita(s, 'a').incassato, 0);
 });
 test('cambia posti: stesso numero, anche riusando i propri', () => {
   let [s, id] = pren(base()); s = R.cambiaPosti(s, { pren: id, posti: [2, 3] }, c()); assert.deepEqual(R.prenDi(s, id).posti, [2, 3]);
@@ -61,11 +62,27 @@ test('gita chiusa bloccata, si riapre solo con un motivo', () => {
   let s = R.chiudiGita(base(), { gita: 'a' }, c()); assert.throws(() => pren(s), /chiusa/); assert.throws(() => R.riapriGita(s, { gita: 'a', motivo: '' }, c()), /motivo/);
   s = R.riapriGita(s, { gita: 'a', motivo: 'errore' }, c()); pren(s);
 });
+test('bus BIS: stesso numero su bus diversi, mezzo impegnato rifiutato, si toglie solo vuoto', () => {
+  let [s] = pren(base()); s = R.aggiungiBus(s, { gita: 'a', mezzo: 'm2' }, c()); let id; [s, id] = pren(s, { bus: 'b2' });
+  assert.equal(R.capienza(s, s.gite[0]), 10); assert.throws(() => R.aggiungiBus(s, { gita: 'a', mezzo: 'm2' }, c()), /già sulla gita/);
+  assert.throws(() => R.aggiungiBus(s, { gita: 'b', mezzo: 'm2' }, c()), /impegnato/); assert.throws(() => R.togliBus(s, { gita: 'a', bus: 'b2' }, c()), /prenotazioni/);
+  s = R.cambiaPosti(s, { pren: id, bus: 'b1', posti: [3, 4] }, c()); assert.equal(R.prenDi(s, id).bus, 'b1'); s = R.togliBus(s, { gita: 'a', bus: 'b2' }, c()); assert.equal(s.gite[0].bus.length, 1);
+});
+test('posti vicini: preferisce la coppia accanto e non propone posti occupati', () => {
+  let s = base(); assert.deepEqual(R.vicini(s, 'a', 'b1', 2), [1, 2]); [s] = pren(s, { posti: [1] });
+  assert.deepEqual(R.vicini(s, 'a', 'b1', 2), [3, 4]); assert.deepEqual(R.vicini(s, 'a', 'b1', 6), []); assert.equal(R.vicini(s, 'a', 'b1', 5).length, 5);
+});
+test('lista d’attesa, pareggio, andamento e clienti', () => {
+  let s = R.inAttesa(base(), { gita: 'a', nome: 'Anna', tel: '555', quanti: 2 }, c()); s = R.togliAttesa(s, { id: s.attesa[0].id }, c()); assert.equal(s.attesa.length, 0);
+  s.gite[0].costi = 12000; assert.equal(R.pareggio(s, 'a'), 3);
+  [s] = pren(s, { tel: '555 1' }); [s] = pren(s, { tel: '5551', posti: [3] }, c('Nicola', '2027-01-12T10:00:00Z'));
+  assert.deepEqual(R.andamento(s, 'a', '2027-01-12').map(x => x.tot), [2, 2, 3]); assert.equal(R.clienti(s).length, 1); assert.equal(R.clienti(s)[0].gite, 2);
+});
 test('dati finti: nessun posto doppio, nessun pagato oltre il totale', () => {
   const s = crea('2026-12-27');
-  for (const g of s.gite) { const v = R.attive(s, g.id).flatMap(p => p.posti); assert.equal(new Set(v).size, v.length); }
+  for (const g of s.gite) { const v = R.attive(s, g.id).flatMap(p => p.posti.map(n => p.bus + ':' + n)); assert.equal(new Set(v).size, v.length); }
   for (const p of s.prenotazioni) assert(R.pagato(s, p.id) <= p.totale);
 });
 test('separato dal gestionale attuale: nessun indirizzo o chiave del database', () => {
-  for (const f of ['index.html', 'js/regole.js', 'js/demo.js', 'js/app.js']) assert.doesNotMatch(fs.readFileSync(new URL('../gestionale-zero/' + f, import.meta.url), 'utf8'), /supabase\.co|sb_publishable|fetch\(|\.\.\/GESTIONALE/);
+  for (const f of ['index.html', 'js/regole.js', 'js/demo.js', 'js/viste.js', 'js/ui.js', 'js/app.js']) assert.doesNotMatch(fs.readFileSync(new URL('../gestionale-zero/' + f, import.meta.url), 'utf8'), /supabase\.co|sb_publishable|fetch\(|\.\.\/GESTIONALE/);
 });
