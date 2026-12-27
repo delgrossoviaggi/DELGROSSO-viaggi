@@ -8,11 +8,20 @@
 <meta name="robots" content="noindex,nofollow">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:dark;--bg:#0a0c10;--ink:#f4f5f7;--sof:#a4abb6;--v:#ff6a3d;--riga:#ffffff1f}[data-l=bianca]{--v:#f7b733}[data-l=notte]{--v:#8fc7d9}
+:root{color-scheme:dark;--bg:#0a0c10;--ink:#f4f5f7;--sof:#a4abb6;--v:#ff6a3d;--riga:#ffffff1f}[data-l=bianca]{--v:#f7b733}[data-l=grigia]{--v:#f08fb4}
 *{box-sizing:border-box;min-width:0;margin:0;-webkit-tap-highlight-color:transparent}body{font:16px/1.35 Archivo,system-ui,sans-serif;background:var(--bg);color:var(--ink);overflow:hidden}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-action:manipulation}ul{list-style:none;padding:0}:focus-visible{outline:3px solid var(--v);outline-offset:2px}
 #app{position:relative;height:100dvh;min-height:580px;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto auto}
 canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}#app>:not(canvas){position:relative}
+#tela{transition:opacity .55s}.conf #tela{opacity:0;pointer-events:none}
+#foto{position:absolute!important;inset:0;overflow:hidden;opacity:0;visibility:hidden;transition:opacity .5s,visibility .5s;background:radial-gradient(70% 34% at 50% var(--py,58%),#252b35 0,#12151b 48%,var(--bg) 100%)}.conf #foto{opacity:1;visibility:visible}
+#foto .b{position:absolute;left:0;top:0;transform-origin:50% 90%;cursor:pointer}#foto img{position:relative;z-index:1;display:block;width:100%;height:100%;user-select:none;-webkit-user-drag:none}
+#foto .omb{position:absolute;left:3%;right:3%;height:15%;bottom:-1%;background:radial-gradient(closest-side,#000 30%,#0000);transform:rotate(var(--rot))}
+#foto .luce{position:absolute;z-index:2;inset:0;mix-blend-mode:soft-light;background:linear-gradient(105deg,#0000 38%,#fff 50%,#0000 62%) 160% 0/260% 100% no-repeat;-webkit-mask:var(--m) 0 0/100% 100%;mask:var(--m) 0 0/100% 100%}
+#foto .faro{position:absolute;z-index:3;width:var(--d);aspect-ratio:1;translate:-50% -50%;border-radius:50%;background:radial-gradient(closest-side,#fff 0,#dfeaffcc 12%,#9dbdff55 34%,#0000);mix-blend-mode:screen}
+#foto.entra .b{animation:entra 1.5s cubic-bezier(.12,.75,.2,1) both}#foto.entra .luce{animation:luce 1.7s .75s ease-in-out both}#foto.entra .faro{animation:faro .5s .1s both}#foto.esce .b{animation:esce .5s cubic-bezier(.6,0,.9,.4) both}#foto.apre .b{animation:apre .6s ease-in both}
+@keyframes entra{from{transform:translate(calc(var(--v0)*-1*105vw),-6%) scale(.62)}}@keyframes esce{to{transform:translate(calc(var(--v0)*115vw),9%) scale(1.35)}}@keyframes apre{to{transform:scale(1.07)}}@keyframes luce{from{background-position:160% 0}to{background-position:-60% 0}}@keyframes faro{from{opacity:0;scale:.3}}
+@media(prefers-reduced-motion:reduce){#foto *{animation:none!important}#tela,#foto{transition:none}}
 header{display:flex;justify-content:space-between;align-items:center;padding:calc(16px + env(safe-area-inset-top)) 20px 0;color:var(--sof);font-size:14px;pointer-events:none}header img{width:134px;display:block}
 .titolo{padding:16px 20px 0;pointer-events:none}h1{font-stretch:118%;font-weight:800;font-size:clamp(29px,8.3vw,38px);line-height:1;letter-spacing:-.03em;text-wrap:balance}.titolo p{color:var(--sof);font-weight:500;margin-top:8px;font-size:17px}
 #zona{pointer-events:none}
@@ -32,6 +41,7 @@ header{display:flex;justify-content:space-between;align-items:center;padding:cal
 </head>
 <body>
 <div id="app"><canvas id="tela" aria-label="Il bus della gita in 3D: trascina per girarlo, tocca un sedile per vedere chi c'è"></canvas>
+<div id="foto" aria-hidden="true"></div>
 <header><img src="img/logo.png" alt="DELGROSSO Viaggi"><span>Dati di prova</span></header><div class="titolo"></div><div id="zona"></div>
 <section class="sotto"><div class="numeri"></div><div id="chiuso"><button class="az" id="apri">Apri il bus</button></div><div id="aperto" hidden><div class="filtri"></div><div class="dice" role="status"></div></div></section>
 <nav class="gite" aria-label="Gite"></nav><div id="nome"></div></div><dialog id="foglio"></dialog>
@@ -43,6 +53,8 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};
 const dt = (g, o) => new Date(g + 'T12:00:00Z').toLocaleDateString('it-IT', { timeZone: 'UTC', ...o }), pl = (n, a, b) => `${n} ${n === 1 ? a : b}`, G = s.gite.filter(g => g.data >= oggi).sort((a, b) => a.data.localeCompare(b.data)), tra = g => { const n = R.giorniTra(oggi, g.data); return n === 0 ? 'oggi' : n === 1 ? 'domani' : `tra ${n} giorni`; };
 const COL = { pagato: '#1fa463', acconto: '#ff9d14', dapagare: '#e0202c' }, FERM = ['#2f86ff', '#ff7a2e', '#12b897', '#f4c022', '#f071ad', '#9a7bff'], LIBERO = '#cfd4dc', SPENTO = '#3a3f48';
 const FILTRI = [['paga', 'Pagamenti'], ['deve', 'Chi deve pagare'], ['liberi', 'Posti liberi'], ['ferm', 'Fermate']], META = { napoli: 'NAPOLI', roma: 'ROMA', neve: 'CAMPITELLO', venezia: 'VENEZIA' };
+/* la foto vera di ogni bus: misure, verso di marcia (1 = va a destra), fari in % e pendenza dell'appoggio a terra */
+const FOTO = { rossa: { src: 'img/bus-rosso.webp', w: 1500, h: 906, verso: 1, fari: [[71.5, 83, 17], [92.6, 81, 10]], rot: '8deg' }, bianca: { src: 'img/bus-bianco.webp', w: 1500, h: 1059, verso: -1, fari: [[37, 81, 19], [8.8, 78, 11]], rot: '-11deg' } };
 let g = G[0], nb = 0, f = 'paga', aperto = false, sel = null, B = null; const bus = () => g.bus[nb], chi = n => R.occupante(s, g.id, bus().id, n);
 const veste = p => { if (!aperto) return { col: '#262a31' }; const x = chi(p.n), st = x && R.statoPag(s, x); if (f === 'deve') return st && st !== 'pagato' ? { col: COL[st], su: .28 + Math.min(.75, R.residuo(s, x) / x.posti.length / g.prezzo * .75) } : { col: SPENTO }; if (f === 'liberi') return x ? { col: SPENTO } : { col: '#ffffff', su: .55 }; if (f === 'ferm') return { col: x ? FERM[g.fermate.findIndex(y => y.nome === x.fermata)] : LIBERO }; return { col: x ? COL[st] : LIBERO }; };
 const leg = xs => `<div class="leg">${xs.map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join('')}</div>`;
@@ -56,20 +68,28 @@ function testi() {
   const x = sel && chi(sel.n), r = x && R.residuo(s, x); $('.dice').innerHTML = sel ? x ? `<p><b>${esc(x.nome)}</b>${pl(x.posti.length, 'posto', 'posti')} (${x.posti.join(', ')}), ${esc(x.fermata)}${r ? '' : ', pagato'}</p>${r ? `<button class="az" data-incassa="${esc(x.id)}">Incassa ${eur(r)}</button>` : ''}` : `<p><b>Posto ${sel.n}, libero</b>Costa ${eur(g.prezzo)}</p>`
     : f === 'deve' ? `<p><b>${deve.length ? `Mancano ${eur(c.daIncassare)}` : 'Hanno pagato tutti'}</b>${deve.length ? `Da ${pl(deve.length, 'cliente', 'clienti')}. Più il sedile è alto, più deve.` : ''}</p>${deve.length ? '<button class="az" data-elenco>Elenco</button>' : ''}` : f === 'liberi' ? `<p><b>${pl(lib, 'posto libero', 'posti liberi')}</b>Su questo bus</p>` : f === 'ferm' ? leg(g.fermate.map((y, i) => [FERM[i], `${y.ora} ${esc(y.nome)}`]).sort((a, b) => a[1].localeCompare(b[1]))) : leg([[COL.pagato, `Pagati ${posti('pagato')}`], [COL.acconto, `Acconto ${posti('acconto')}`], [COL.dapagare, `Da pagare ${posti('dapagare')}`], [LIBERO, `Liberi ${lib}`]]);
 }
-function vai(entra = true) { sel = null; $('#nome').classList.remove('su'); testi(); if (!B) return; const m = R.mezzoDi(s, bus()); if (entra) B.monta({ livrea: m.livrea, file: m.file, meta: META[g.id] || g.nome.toUpperCase().slice(0, 16), pronto: () => { B.vesti(veste); if (aperto) setTimeout(() => aperto && B.apri(true), 1500); } }); }
-const apri = si => { aperto = si; sel = null; if (si) f = 'paga'; $('#nome').classList.remove('su'); testi(); B?.vesti(veste); B?.apri(si); };
+const vera = () => FOTO[R.mezzoDi(s, bus()).livrea];
+/* mette la foto nella zona libera, con riflesso, fari e una lama di luce; rifatta solo se cambia bus o schermo */
+function mettiFoto(anima) { const f = vera(), box = $('#foto'); if (!f) return; const r = $('#zona').getBoundingClientRect(), a = $('#app').getBoundingClientRect(), st = innerWidth < 900, k = Math.min((r.width - (st ? 14 : 120)) / f.w, (r.height - 20) / f.h * (st ? 1 : 1.08)), w = f.w * k, h = f.h * k, x = r.left - a.left + (r.width - w) / 2, y = r.top - a.top + (r.height - h) * (st ? .5 : .35), b = `left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
+  box.style.setProperty('--py', (y + h * .82) / a.height * 100 + '%'); box.style.setProperty('--v0', f.verso); box.innerHTML = `<div class="b" style="${b};--rot:${f.rot}"><div class="omb"></div><img src="${f.src}" alt=""><div class="luce" style="--m:url(${f.src})"></div>${f.fari.map(([x, y, d]) => `<i class="faro" style="left:${x}%;top:${y}%;--d:${d}%"></i>`).join('')}</div>`; box.classList.remove('entra', 'esce', 'apre'); if (anima) { void box.offsetWidth; box.classList.add('entra'); } }
+const vista = () => $('#app').classList.toggle('conf', !aperto && !!vera());
+let giroFoto = 0;
+function vai(entra = true) { const id = ++giroFoto, era = $('#app').classList.contains('conf'); if (!aperto && era && $('#foto .b')) { $('#foto').classList.remove('entra'); $('#foto').classList.add('esce'); testi(); setTimeout(() => { if (id !== giroFoto) return; vista(); mettiFoto(true); }, 430); } else { vista(); mettiFoto(!aperto); } vaiBus(entra); }
+function vaiBus(entra) { sel = null; $('#nome').classList.remove('su'); testi(); if (!B) return; const m = R.mezzoDi(s, bus()); if (entra) B.monta({ livrea: m.livrea, file: m.file, assi: m.assi || 3, lato: vera() ? -vera().verso : 1, meta: META[g.id] || g.nome.toUpperCase().slice(0, 16), pronto: () => { B.vesti(veste); if (aperto) setTimeout(() => aperto && B.apri(true), 1500); } }); }
+const apri = si => { if (si && vera()) { B?.apriSubito(); $('#foto').classList.add('apre'); } aperto = si; vista(); if (!si) setTimeout(() => mettiFoto(false), 500); sel = null; if (si) f = 'paga'; $('#nome').classList.remove('su'); testi(); B?.vesti(veste); B?.apri(si); };
 const elenco = () => { $('#foglio').innerHTML = `<h2>Chi deve pagare</h2><p>${esc(g.nome)}</p><ul>${R.attive(s, g.id).map(p => [p, R.residuo(s, p)]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).map(([p, r]) => `<li><span>${esc(p.nome)}<small>${pl(p.posti.length, 'posto', 'posti')}, ${esc(p.fermata)}</small></span><b>${eur(r)}</b></li>`).join('')}</ul><button class="az" data-via style="width:100%">Chiudi</button>`; $('#foglio').showModal(); $('#foglio').scrollTop = 0; };
 document.addEventListener('click', e => { if (e.target === $('#foglio')) return $('#foglio').close(); const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
   if (d.g && d.g !== g.id) { g = G.find(x => x.id === d.g); nb = 0; vai(); } else if (b.id === 'apri') apri(true); else if ('chiudi' in d) apri(false); else if (d.f) { f = d.f; sel = null; $('#nome').classList.remove('su'); B?.segna(null); testi(); B?.vesti(veste); } else if (d.bus) { nb = +d.bus; vai(); } else if ('elenco' in d) elenco(); else if ('via' in d) $('#foglio').close();
   else if (d.incassa) { const p = R.prenDi(s, d.incassa); s = R.incassa(s, { pren: p.id, cent: R.residuo(s, p), metodo: 'Contanti' }, { id: crypto.randomUUID?.() || String(Date.now()), chi: 'Nicola', ora: new Date().toISOString() }); testi(); B?.vesti(veste); } });
+$('#foto').addEventListener('click', e => { if (e.target.closest('.b')) apri(true); }); addEventListener('resize', () => mettiFoto(false));
 document.addEventListener('keydown', e => { if ($('#foglio').open || !/^Arrow(Left|Right)$/.test(e.key)) return; const x = G[G.indexOf(g) + (e.key === 'ArrowRight' ? 1 : -1)]; if (x) { g = x; nb = 0; vai(); } });
-testi();
+testi(); vista(); mettiFoto(true);
 const carica = src => new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok({ width: 0, height: 0 }); i.src = src; });
 try {
-  const [{ bus3d }, bianco, arte] = await Promise.all([import('./js/bus3d.js'), carica('img/logo.png'), carica('img/fiancata-bianca.webp'), document.fonts?.load('800 20px Archivo').catch(() => 0)]); const blu = document.createElement('canvas'); blu.width = bianco.width; blu.height = bianco.height; { const c = blu.getContext('2d'); if (bianco.width) { c.drawImage(bianco, 0, 0); c.globalCompositeOperation = 'source-in'; c.fillStyle = '#1a3f97'; c.fillRect(0, 0, blu.width, blu.height); } }
-  B = bus3d($('#tela'), { immagini: () => ({ bianco, blu, arte }), zona: () => { const r = $('#zona').getBoundingClientRect(), m = innerWidth < 900 ? 12 : 60; return { x: r.left + m, y: r.top + 8, w: r.width - m * 2, h: Math.max(80, r.height - 14) }; },
+  const [{ bus3d }, bianco, arte, fr, fb] = await Promise.all([import('./js/bus3d.js'), carica('img/logo.png'), carica('img/fiancata-bianca.webp'), carica('img/fianco-rosso.webp'), carica('img/fianco-bianco.webp'), document.fonts?.load('800 20px Archivo').catch(() => 0)]); const blu = document.createElement('canvas'); blu.width = bianco.width; blu.height = bianco.height; { const c = blu.getContext('2d'); if (bianco.width) { c.drawImage(bianco, 0, 0); c.globalCompositeOperation = 'source-in'; c.fillStyle = '#1a3f97'; c.fillRect(0, 0, blu.width, blu.height); } }
+  B = bus3d($('#tela'), { immagini: () => ({ bianco, blu, arte, fianchi: { rossa: { im: fr, destro: true }, bianca: { im: fb, destro: false } } }), zona: () => { const r = $('#zona').getBoundingClientRect(), m = innerWidth < 900 ? 12 : 60; return { x: r.left + m, y: r.top + 8, w: r.width - m * 2, h: Math.max(80, r.height - 14) }; },
     tocco: p => { if (!aperto) return apri(true); sel = p; if (!p) $('#nome').classList.remove('su'); testi(); }, tocca: (p, q) => { const n = $('#nome'), x = chi(p.n); n.textContent = x ? `Posto ${p.n}` : `Posto ${p.n}, libero`; n.classList.add('su'); n.style.transform = `translate(${Math.max(8, Math.min(innerWidth - n.offsetWidth - 8, q[0] - n.offsetWidth / 2))}px,${q[1] - n.offsetHeight - 10}px)`; } });
-  if (location.hash === '#prova') window.B = B; vai();
+  if (location.hash === '#prova') window.B = B; vaiBus(true);
 } catch (e) { console.error(e); $('#zona').innerHTML = '<p style="padding:30px 20px;color:var(--sof)">Il bus in 3D non parte su questo dispositivo. I numeri qui sotto funzionano lo stesso.</p>'; }
 </script>
 </body>

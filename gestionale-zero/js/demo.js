@@ -6,7 +6,7 @@ const file = (prima, resto) => { const out = []; let n = 1; const f = k => Array
 export const MEZZI = [
   { id: 'rosso', nome: 'GT 63 rosso', breve: 'Rosso', livrea: 'rossa', foto: 'img/rosso.jpg', file: file(false, 7) },
   { id: 'bianco', nome: 'GT 63 bianco', breve: 'Bianco', livrea: 'bianca', foto: 'img/bianco.jpg', file: file(false, 7) },
-  { id: 'gt53', nome: 'GT 53', breve: 'GT 53', livrea: 'notte', foto: '', file: file(true, 4) }
+  { id: 'gt53', nome: 'GT 53', breve: 'GT 53', livrea: 'grigia', assi: 2, foto: '', file: file(true, 4) }
 ];
 const NOMI = 'Marta Colasante,Luca Ferrante,Sara Montuori,Piero Lombardi,Elena Rinaldi,Dario Santoro,Rita Palmieri,Ugo Marchetti,Carla Benedetti,Nino Caputo,Ada Fontana,Leo Martelli,Gina Orlando,Aldo Pellegrini,Teresa Villani,Mimmo Grieco,Ilaria Sforza,Rocco De Santis,Bianca Moretti,Franco Leone,Nadia Costa,Vito Gentile,Lucia Serra,Paolo Riva,Dora Bassi,Enzo Greco'.split(',');
 export function crea(oggi) {
@@ -37,6 +37,6 @@ export function crea(oggi) {
   const c = Math.floor(R.cassa(s, 'Raffaele') / 20000) * 10000; if (c > 0) s = R.consegna(s, { a: 'Nicola', cent: c }, ctx(0, 'Raffaele'));
   return s;
 }
-const K = 'dg-zero-demo-3';
+const K = 'dg-zero-demo-4';
 export function apri(oggi) { try { const x = JSON.parse(localStorage.getItem(K)); if (x && x.oggi === oggi) return x.s; } catch {} return crea(oggi); }
 export function salva(oggi, s) { try { localStorage.setItem(K, JSON.stringify({ oggi, s })); } catch {} }

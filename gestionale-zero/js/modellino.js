@@ -2,7 +2,7 @@
    La vista è senza prospettiva: così basta ordinare i pezzi dal più lontano al più vicino e il logo si appoggia alla fiancata con una sola trasformazione. */
 const LARGO = 5.9, TESTA = 3.1, CODA = .7, mix = (a, b, k) => a + (b - a) * k;
 const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), tinta = (c, k, a = 1) => `rgba(${c.map(v => Math.round(k <= 1 ? v * k : mix(v, 255, k - 1))).join()},${a})`;
-const CORPO = { rossa: '#c5401f', bianca: '#f6f8fc', notte: '#2f4858' }, FASCIA = { rossa: '#f08a2c', bianca: '#1546b0', notte: '#8fc7d9' };
+const CORPO = { rossa: '#c5401f', bianca: '#f6f8fc', grigia: '#8b9199' }, FASCIA = { rossa: '#f08a2c', bianca: '#1546b0', grigia: '#e58ab0' };
 const tondo = (x0, y0, x1, y1, r, k = 6) => { const p = []; [[x1 - r, y1 - r, 0], [x0 + r, y1 - r, 1], [x0 + r, y0 + r, 2], [x1 - r, y0 + r, 3]].forEach(([cx, cy, q]) => { for (let i = 0; i <= k; i++) { const a = (q + i / k) * Math.PI / 2; p.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]); } }); return p; };
 const quadro = (x0, y0, x1, y1) => [[x1, y1], [x0, y1], [x0, y0], [x1, y0]];
 
@@ -38,7 +38,7 @@ export function modellino(tela, { logo, tocca, gira }) {
     for (let i = 5; i > 0; i--) sopra(tondo(b.x0 - i * .16, Y0 - i * .16, b.x1 + i * .16, Y1 + i * .16, 1.2), -1.95, [10, 20, 40], 1, .055);
     lati(b.corpo, -1.5, .1, col);
     /* fianco visibile: ruote, fascia, logo */
-    for (const x of [b.x0 + 3.1, b.x1 - 5.1, b.x1 - 3.7]) for (const [r, f] of [[.82, tinta([24, 26, 30], 1)], [.42, tinta([205, 210, 216], 1)]]) forma(Array.from({ length: 28 }, (_, i) => { const t = i / 14 * Math.PI; return pr(x + Math.cos(t) * r, vicino, -1.16 + Math.sin(t) * r); }), f);
+    for (const x of b.assi === 2 ? [b.x0 + 3.1, b.x1 - 4.2] : [b.x0 + 3.1, b.x1 - 5.1, b.x1 - 3.7]) for (const [r, f] of [[.82, tinta([24, 26, 30], 1)], [.42, tinta([205, 210, 216], 1)]]) forma(Array.from({ length: 28 }, (_, i) => { const t = i / 14 * Math.PI; return pr(x + Math.cos(t) * r, vicino, -1.16 + Math.sin(t) * r); }), f);
     if (Math.abs(cy) > .12) { const da = b.x0 + 4.5, al = b.x1 - 6.5, lu = Math.min(al - da, 6.6), alt = lu * logo.height / logo.width, m = (da + al) / 2, x = cy > 0 ? m - lu / 2 : m + lu / 2, v = cy > 0 ? 1 : -1;
       if (b.livrea === 'bianca') forma([[m - lu / 2 - .5, -1.42], [m + lu / 2 + .5, -1.42], [m + lu / 2 + .5, .06], [m - lu / 2 - .5, .06]].map(p => pr(p[0], vicino, p[1])), tinta(fa, .95));
       if (logo.width) { const o = pr(x, vicino, -.68 + alt / 2), u = pr(x + v * lu, vicino, -.68 + alt / 2), w = pr(x, vicino, -.68 - alt / 2); g.save(); g.transform((u[0] - o[0]) / logo.width, (u[1] - o[1]) / logo.width, (w[0] - o[0]) / logo.height, (w[1] - o[1]) / logo.height, o[0], o[1]); g.drawImage(logo, 0, 0); g.restore(); } }

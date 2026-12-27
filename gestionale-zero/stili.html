@@ -17,10 +17,10 @@ main{min-height:100dvh}
 #scelta{position:fixed;z-index:9;left:50%;translate:-50% 0;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;gap:2px;padding:5px;border-radius:18px;background:#17181bf2;color:#fff;box-shadow:0 8px 30px #0006,0 0 0 1px #ffffff26;width:min(500px,calc(100% - 16px))}
 #scelta button{flex:1;min-height:46px;border-radius:13px;font-weight:600;font-size:clamp(13px,3.6vw,15px);transition:background .2s}#scelta button[aria-pressed=true]{background:#fff;color:#17181b}
 .az{min-height:50px;padding:0 20px;border-radius:14px;font-weight:700;display:inline-flex;align-items:center;justify-content:center}
-[data-l=rossa]{--c:#b8391d;--s:#8d2510;--o:#ffb27a}[data-l=bianca]{--c:#1546b0;--s:#0d2f7c;--o:#ffc861}[data-l=notte]{--c:#2f4858;--s:#1e313e;--o:#9fdcee}
+[data-l=rossa]{--c:#b8391d;--s:#8d2510;--o:#ffb27a}[data-l=bianca]{--c:#1546b0;--s:#0d2f7c;--o:#ffc861}[data-l=grigia]{--c:#2f4858;--s:#1e313e;--o:#9fdcee}
 
 /* 0 modellino */
-.o{--f:#ffd3bf;--i:#5e1c0b;background:var(--f);color:var(--i);height:100dvh;min-height:600px;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto auto;padding-bottom:var(--giu);transition:background .6s;font-family:Archivo,sans-serif;position:relative;overflow:hidden}.o[data-l=bianca]{--f:#c9dbff;--i:#0d2f7c}.o[data-l=notte]{--f:#c6e2ea;--i:#1e313e}
+.o{--f:#ffd3bf;--i:#5e1c0b;background:var(--f);color:var(--i);height:100dvh;min-height:600px;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto auto;padding-bottom:var(--giu);transition:background .6s;font-family:Archivo,sans-serif;position:relative;overflow:hidden}.o[data-l=bianca]{--f:#c9dbff;--i:#0d2f7c}.o[data-l=grigia]{--f:#c6e2ea;--i:#1e313e}
 .o header{background:#17181b;padding:14px 18px}.o header img{width:128px}
 .date{display:flex;gap:8px;padding:12px 14px 0;overflow-x:auto;scrollbar-width:none}.date button{flex:1 0 74px;min-height:54px;border-radius:15px;font-weight:600;font-size:14px;line-height:1.1;background:#ffffff73}.date b{display:block;font-size:21px;font-weight:850}.date [aria-pressed=true]{background:var(--i);color:#fff}
 .scena{position:relative;min-height:0}.scena canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}.scena canvas:active{cursor:grabbing}
@@ -140,7 +140,7 @@ const mod = () => { const g = trova(V.mod); return `<div class="o" data-l="${g.m
 function accendi() { const g = trova(V.mod), nome = $('#nome');
   mod3 = modellino($('.scena canvas'), { logo, tocca: (p, q) => { if (!p) return nome.classList.remove('su'); const x = chi(trova(V.mod), p), r = x && R.residuo(s, x), h = x ? `<b>${esc(x.nome)}</b>Posto ${p.n}, ${esc(x.fermata)}, ${r ? 'deve ' + eur(r) : 'pagato'}` : `<b>Posto ${p.n}</b>Libero`; if (nome.dataset.h !== h) { nome.innerHTML = h; nome.dataset.h = h; } nome.classList.add('su'); const w = nome.offsetWidth, W = nome.parentNode.clientWidth; nome.style.transform = `translate(${Math.max(8, Math.min(W - w - 8, q[0] - w / 2))}px,${Math.max(4, q[1] - nome.offsetHeight - 26)}px)`; } });
   carica(g); }
-function carica(g) { mod3.monta(g.bus.map(b => ({ id: b.id, ...(({ file, livrea }) => ({ file, livrea }))(R.mezzoDi(s, b)) }))); mod3.vesti(p => veste(g, p)); }
+function carica(g) { mod3.monta(g.bus.map(b => ({ id: b.id, ...(({ file, livrea, assi }) => ({ file, livrea, assi }))(R.mezzoDi(s, b)) }))); mod3.vesti(p => veste(g, p)); }
 const STILI = { modellino: ['Modellino', mod],  vetrina: ['Vetrina', vetrina], giornale: ['Giornale', giornale], biglietti: ['Biglietti', biglietti], chat: ['Chat', chat] };
 function disegna() { mod3?.chiudi(); mod3 = null; $('#main').innerHTML = STILI[V.stile][1](); $('#scelta').innerHTML = Object.entries(STILI).map(([k, x]) => `<button data-a="stile" data-k="${k}" aria-pressed="${k === V.stile}">${x[0]}</button>`).join(''); const m = $('.msgs'); if (m) m.scrollTop = m.scrollHeight; if (V.stile === 'modellino') accendi(); }
 const vai = () => { const k = location.hash.slice(1); V.stile = STILI[k] ? k : 'modellino'; V.dentro = 0; disegna(); scrollTo(0, 0); };
