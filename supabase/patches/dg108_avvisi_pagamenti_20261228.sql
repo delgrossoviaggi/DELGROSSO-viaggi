@@ -1,4 +1,4 @@
--- 28/12/2026 - AVVISI SUL TELEFONO PER OGNI PRENOTAZIONE DAL SITO E PER OGNI PAGAMENTO. NON ANCORA ESEGUITA.
+-- 28/12/2026 - AVVISI SUL TELEFONO PER OGNI PRENOTAZIONE DAL SITO E PER OGNI PAGAMENTO. ESEGUITA il 28/12/2026, funzione dg108-avvisi versione 4 attiva. Non rieseguire.
 -- Prima l'avviso partiva solo se il browser del cliente restava aperto; ora lo chiede il database.
 -- Ordine: 1) questa patch, 2) nuova versione della funzione dg108-avvisi. Tra i due passi non si rompe niente.
 -- Non cambia prenotazioni né pagamenti: aggiunge una tabella e due inneschi. Se l'avviso fallisce, il dato si salva comunque.
