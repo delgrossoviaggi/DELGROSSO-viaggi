@@ -111,6 +111,14 @@ async function record(orderId: string, order: R, fallbackFonte = "") {
   }
   const d = await rpc("dg_paypal_complete", { p_order_id: orderId, p_capture_id: c.id, p_importo: c.amount, p_fonte: fonteOf(order, fallbackFonte), p_stato: c.status });
   if (d?.ok) return { success: true, importo: Number(d.importo), ricevuta: d.ricevuta || "", gia: !!d.gia, fonte: fonteOf(order, fallbackFonte) };
+  if (/^(DECLINED|FAILED)$/.test(T(c.status))) {
+    // carta rifiutata: si salva il codice della banca e l'esito della verifica, mai i dati della carta
+    const cap = order?.purchase_units?.[0]?.payments?.captures?.[0], r = cap?.processor_response || {}, a = order?.payment_source?.card?.authentication_result;
+    const perche = `${c.status} / banca ${T(r.response_code) || "-"} cvv ${T(r.cvv_code) || "-"} avs ${T(r.avs_code) || "-"} avviso ${T(r.payment_advice_code) || "-"} / verifica ${a ? `${T(a.three_d_secure?.enrollment_status) || "-"}/${T(a.three_d_secure?.authentication_status) || "-"}/${T(a.liability_shift) || "-"}` : "non fatta"} / motivo ${T(cap?.status_details?.reason) || "-"}`;
+    await rpc("dg_paypal_fail", { p_order_id: orderId, p_stato: "RIFIUTATO", p_errore: perche });
+    console.warn("diario carta-rifiutata", "ordine", orderId, perche);
+    return { success: false, retry: true, error: "La carta è stata rifiutata: il pagamento non è avvenuto. Riprova con un’altra carta, oppure usa uno degli altri pulsanti." };
+  }
   return { success: false, attesa: d?.motivo === "IN_ATTESA", error: msg(d?.motivo) };
 }
 
@@ -284,7 +292,7 @@ export async function handle(req: Request): Promise<Response> {
         ...(p.pagina === true
           ? { payment_source: { paypal: { experience_context: { brand_name: "DELGROSSO VIAGGI", locale: "it-IT", landing_page: "GUEST_CHECKOUT", shipping_preference: "NO_SHIPPING", user_action: "PAY_NOW", return_url: `${SITO}/paga.html?ritorno=1`, cancel_url: `${SITO}/paga.html?annullato=1` } } } }
           : p.carta === true
-          ? { payment_source: { card: { attributes: { verification: { method: "SCA_WHEN_REQUIRED" } }, experience_context: { shipping_preference: "NO_SHIPPING", return_url: "https://www.delgrossoviaggi.it/prenota.html", cancel_url: "https://www.delgrossoviaggi.it/prenota.html" } } } }
+          ? { payment_source: { card: { attributes: { verification: { method: "SCA_ALWAYS" } }, experience_context: { shipping_preference: "NO_SHIPPING", return_url: "https://www.delgrossoviaggi.it/prenota.html", cancel_url: "https://www.delgrossoviaggi.it/prenota.html" } } } }
           : { application_context: { brand_name: "DELGROSSO VIAGGI", locale: "it-IT", shipping_preference: "NO_SHIPPING", user_action: "PAY_NOW" } }),
       }, `dgord-${b}-${crypto.randomUUID()}`);
       if (!o.ok || !ORDER.test(T(o.data.id))) { console.error("create", o.status, JSON.stringify(o.data).slice(0, 400)); return J({ success: false, error: "PayPal non risponde. Riprova tra poco." }, 502); }

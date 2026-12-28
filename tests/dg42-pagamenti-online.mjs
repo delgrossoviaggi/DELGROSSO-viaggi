@@ -48,7 +48,7 @@ const rpcs = {
   dg_paypal_open_orders: () => [],
   dg_paypal_credentials: () => ({ client_id: '', secret: '', obbligatorio: true, minuti: 20 }),
 };
-const pp = new Map(); let senzaLink = false, declineNext = false, refuseNext = '', auth3ds = null, ultimoOrdine = null, n = 0;
+const pp = new Map(); let senzaLink = false, rifiutaBanca = false, declineNext = false, refuseNext = '', auth3ds = null, ultimoOrdine = null, n = 0;
 globalThis.fetch = async (url, init = {}) => {
   url = String(url); const body = init.body && String(init.body).startsWith('{') ? JSON.parse(init.body) : {};
   const R = (d, s = 200) => new Response(JSON.stringify(d), { status: s });
@@ -57,7 +57,7 @@ globalThis.fetch = async (url, init = {}) => {
   assert.ok(url.startsWith('https://api-m.sandbox.paypal.com/'), 'Ambiente sandbox: ' + url);
   if (url.endsWith('/v2/checkout/orders')) { ultimoOrdine = body; const id = 'ORD' + String(++n).padStart(10, '0'); const pag = body.payment_source?.paypal; pp.set(id, { status: pag ? 'PAYER_ACTION_REQUIRED' : 'APPROVED', amount: body.purchase_units[0].amount }); return R({ id, links: pag && !senzaLink ? [{ rel: 'payer-action', href: 'https://www.paypal.com/checkoutnow?token=' + id }] : [] }, 201); }
   const m = url.match(/orders\/([A-Z0-9]+)(\/capture)?$/), o = pp.get(m[1]);
-  const full = () => ({ id: m[1], status: o.status, payment_source: { card: auth3ds ? { authentication_result: auth3ds } : {} }, purchase_units: [{ payments: { captures: o.status === 'COMPLETED' ? [{ id: 'CAP', status: 'COMPLETED', amount: o.amount }] : [] } }] });
+  const full = () => ({ id: m[1], status: o.status, payment_source: { card: auth3ds ? { authentication_result: auth3ds } : {} }, purchase_units: [{ payments: { captures: o.status === 'COMPLETED' ? [{ id: 'CAP', status: rifiutaBanca ? 'DECLINED' : 'COMPLETED', amount: o.amount, ...(rifiutaBanca ? { processor_response: { response_code: '5650' } } : {}) }] : [] } }] });
   if (m[2]) { if (refuseNext) { const issue = refuseNext; refuseNext = ''; o.status = 'CREATED'; return R({ debug_id: 'dbg123', details: [{ issue }] }, 422); } if (declineNext) { declineNext = false; return R({ details: [{ issue: 'INSTRUMENT_DECLINED' }] }, 422); } o.status = 'COMPLETED'; return R(full(), 201); }
   return R(full());
 };
@@ -85,6 +85,12 @@ assert.ok(d.success, 'errore del browser segnalato');
 [s, d] = await call({ action: 'report', bookingId: B, token: 'sbagliato', source: 'card' });
 assert.equal(s, 404, 'segnalazione solo con il codice della prenotazione');
 
+{
+  // Carta rifiutata dalla banca: nessun pagamento, codice salvato, si può riprovare
+  const o = (await call({ action: 'create', bookingId: B, token: 'tok', source: 'card', carta: true }))[1].orderId; rifiutaBanca = true;
+  const r = (await call({ action: 'capture', bookingId: B, token: 'tok', orderId: o, source: 'card' }))[1]; rifiutaBanca = false;
+  assert.ok(!r.success && r.retry && /carta è stata rifiutata/.test(r.error) && !db.pays.length && db.orders.get(o).stato === 'RIFIUTATO' && db.orders.get(o).errore.includes('banca 5650'), 'carta rifiutata: codice salvato ' + JSON.stringify([r, db.orders.get(o), db.pays]));
+}
 [s, d] = await call({ action: 'capture', bookingId: B, token: 'tok', orderId: id });
 assert.ok(d.success && d.importo === 110 && d.fonte === 'card', 'pagamento registrato');
 [s, d] = await call({ action: 'capture', bookingId: B, token: 'tok', orderId: id });
@@ -149,7 +155,7 @@ assert.equal(s, 400, 'ordine non valido');
   auth3ds = { liability_shift: 'NO', three_d_secure: { enrollment_status: 'Y', authentication_status: 'N' } };
   await vai();
   assert.ok(/banca non ha confermato/.test(p.nodi['#dgPayMsg'].textContent) && !db.pays.length && !p.st.pagato && p.nodi['#dgCardVai'].disabled === false, 'banca non conferma: niente incasso, si può riprovare');
-  assert.equal(ultimoOrdine.payment_source.card.attributes.verification.method, 'SCA_WHEN_REQUIRED', 'verifica della banca');
+  assert.equal(ultimoOrdine.payment_source.card.attributes.verification.method, 'SCA_ALWAYS', 'conferma della banca sempre richiesta');
   assert.ok(!ultimoOrdine.application_context, 'ordine carta senza finestra PayPal');
   auth3ds = { liability_shift: 'POSSIBLE', three_d_secure: { enrollment_status: 'Y', authentication_status: 'Y' } };
   const prima = p.inviati.filter(x => x.action === 'create').length;
