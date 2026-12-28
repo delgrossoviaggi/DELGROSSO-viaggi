@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import * as TB from '../gestionale-zero/js/tabelle.js';
 import * as PO from '../gestionale-zero/js/posti.js';
 import * as R from '../gestionale-zero/js/regole.js';
+import * as VV from '../gestionale-zero/js/vivo.js';
 import { crea } from '../gestionale-zero/js/demo.js';
 let k = 0;
 const T = '2027-01-10T10:00:00Z', c = (chi = 'Nicola', ora = T) => ({ id: 'x' + (++k), chi, ora });
@@ -299,4 +300,18 @@ test('note, clienti bloccati, doppie prenotazioni e fine settimana', () => {
   const z = U.blocca(s, { tel: '333 0000001', nome: 'Prova Doppia', motivo: 'Non paga' }, cx()); assert.throws(() => R.prenota(z, dati(0), cx()), /bloccati: Non paga/); assert.ok(R.prenota(U.sblocca(z, { tel: '3330000001' }, cx()), dati(0), cx()));
   const W = U.fineSettimana(s, OGGI); assert.equal(W.length, 12); assert.ok(W.every((w, i) => !i || w.da > W[i - 1].fine)); const I = W.map(w => w.idea?.g.id).filter(Boolean); assert.ok(I.length); assert.equal(new Set(I).size, I.length);
   const inv = U.daInvitare(s, 'roma'), su = R.attive(s, 'roma').map(p => R.telKey(p.tel)); assert.ok(inv.length && inv.every(c => c.consenso && !su.includes(R.telKey(c.tel)))); assert.equal(U.daInvitare(U.blocca(s, { tel: inv[0].tel, nome: inv[0].nome, motivo: 'prova' }, cx()), 'roma').some(c => c.k === inv[0].k), false); assert.match(U.testoPosti(s, 'roma', 'Prova Uno'), /^Ciao Prova! Roma.*posti/);
+});
+test('posto accanto all’autista: in vendita, chiuso o nascosto', () => {
+  const s = pronto(), g = s.gite.find(g => g.data > OGGI && !g.chiusa && s.mezzi.find(m => m.id === g.bus[0].mezzo).davanti && !R.occupante(s, g.id, g.bus[0].id, 64)), b = g.bus[0].id, lib = R.postiLiberi(s, g.id, b), cap = R.capienza(s, g); assert.ok(lib.includes(64));
+  for (const stato of ['chiuso', 'nascosto']) { const n = PO.fronte(s, { gita: g.id, bus: b, stato }, cx()), x = R.gitaDi(n, g.id); assert.equal(R.postiLiberi(n, g.id, b).includes(64), false); assert.equal(R.capienza(n, x), cap - 1); assert.equal(R.mezzoDi(n, x.bus[0]).davanti, stato === 'chiuso' ? 64 : 0); assert.throws(() => R.prenota(n, { gita: g.id, bus: b, nome: 'Prova Davanti', tel: '', fermata: g.fermate[0].nome, posti: [64] }, cx()), /occupato o inesistente/); assert.deepEqual(R.postiLiberi(PO.fronte(n, { gita: g.id, bus: b, stato: '' }, cx()), g.id, b), lib); }
+  const c = cx(), p = R.prenota(s, { gita: g.id, bus: b, nome: 'Prova Davanti', tel: '', fermata: g.fermate[0].nome, posti: [64] }, c); assert.throws(() => PO.fronte(p, { gita: g.id, bus: b, stato: 'chiuso' }, cx()), /già di Prova Davanti/);
+  /* dal bus: chi ha già il posto lo tiene, le gite finite non cambiano, le altre si chiudono */
+  const fin = s.gite.filter(x => x.data < OGGI || x.chiusa).map(x => [x.id, R.capienza(p, x)]), n = PO.fronte(p, { mezzo: g.bus[0].mezzo, stato: 'chiuso' }, cx()); assert.equal(R.capienza(n, R.gitaDi(n, g.id)), cap); for (const [id, k] of fin) assert.equal(R.capienza(n, R.gitaDi(n, id)), k);
+  const m = PO.fronte(s, { mezzo: g.bus[0].mezzo, stato: 'chiuso' }, cx()); assert.equal(R.postiLiberi(m, g.id, b).includes(64), false); assert.ok(R.postiLiberi(PO.fronte(m, { gita: g.id, bus: b, stato: 'vendita' }, cx()), g.id, b).includes(64)); assert.equal(m.mezzi.find(x => x.id === g.bus[0].mezzo).davanti, 64);
+  const r = PO.fronte(PO.riserva(s, { gita: g.id, bus: b, posti: [lib[0]], nota: '' }, cx()), { gita: g.id, bus: b, stato: 'nascosto' }, cx()); assert.equal(R.capienza(r, R.gitaDi(r, g.id)), cap - 2);
+});
+test('tabellone, traguardo del mese e festa', () => {
+  const s = pronto(), X = VV.righeTabellone(s, OGGI); assert.ok(X.length && X.every((x, i) => !i || x.data >= X[i - 1].data)); assert.deepEqual(Object.keys(X[0]), ['id', 'nome', 'data', 'ora', 'liberi', 'stato']); assert.equal(VV.corto('Carnevale di Venezia', 14), 'CARNEVALE'); assert.equal(VV.corto('Napoli e San Gregorio', 14), 'NAPOLI');
+  const t = VV.traguardo(s, OGGI); assert.equal(t.fatto, M.periodo(s, OGGI.slice(0, 7) + '-01', OGGI.slice(0, 7) + '-31').utile); const u = VV.traguardo(VV.scegliTraguardo(s, { cent: t.fatto * 2 }, cx()), OGGI); assert.equal(u.quota, .5); assert.equal(u.manca, t.fatto);
+  const g = R.gitaDi(s, 'roma'), b = g.bus[0].id, tutti = R.postiLiberi(s, 'roma', b), d = { gita: 'roma', bus: b, nome: 'Prova Gruppo', tel: '', fermata: g.fermate[0].nome }; assert.match(VV.daFesteggiare(s, R.prenota(s, { ...d, posti: tutti }, cx())), /tutto pieno/); assert.equal(VV.daFesteggiare(s, s), '');
 });

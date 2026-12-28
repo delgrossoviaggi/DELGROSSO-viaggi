@@ -33,6 +33,17 @@ export const pubblica = (s, d, ctx) => R.esegui(s, ctx, '', n => {
 });
 export const togliPianta = (s, d, ctx) => R.esegui(s, ctx, '', n => { const g = R.aperta(R.gitaDi(n, d.gita)), b = R.busDi(g, d.bus); if (!b.pianta) throw new Error('Questa gita usa già la piantina del bus.'); const e = effetti(n, { gita: g.id, bus: b.id, pianta: pianta(R.mezzoDi(n, { mezzo: b.mezzo })) }); if (e.senza.length) throw new Error(`${e.senza[0].p.nome} ha un posto che sulla piantina del bus non c’è.`); delete b.pianta; return `${g.nome}: torna la piantina del bus`; });
 
+/* ---------- posto accanto all'autista ---------- */
+export const FRONTE = { vendita: ['In vendita', 'I clienti lo possono prenotare'], chiuso: ['Chiuso', 'Si vede sulla piantina, ma non si prenota'], nascosto: ['Nascosto', 'Non compare: il bus conta un posto in meno'] };
+export const fronte = (s, d, ctx) => R.esegui(s, ctx, '', n => {
+  if (d.stato && !FRONTE[d.stato]) throw new Error('Scelta non valida.'); const oggi = R.giornoDi(ctx.ora), sua = (g, b) => { const m = R.trova(n.mezzi, b.mezzo, 'Mezzo'); return b.pianta ? { ...m, ...b.pianta } : m; }, chi = (g, b, posto) => R.occupante(n, g.id, b.id, posto)?.nome || (b.riservati?.some(r => r.n === posto) ? 'DELGROSSO' : '');
+  if (d.gita) { const g = R.aperta(R.gitaDi(n, d.gita)), b = R.busDi(g, d.bus), m = sua(g, b); if (!m.davanti) throw new Error('Su questo bus non c’è un posto accanto all’autista.'); const nuovo = d.stato || m.fronte || 'vendita', c = chi(g, b, m.davanti); if (nuovo !== 'vendita' && c) throw new Error(`Il posto ${m.davanti} è già di ${c}: prima cambiagli posto.`); if (d.stato) b.fronte = d.stato; else delete b.fronte; return `${g.nome}, posto accanto all’autista: ${FRONTE[nuovo][0].toLowerCase()}`; }
+  const m = R.mezzoDi(n, { mezzo: d.mezzo }), era = m.fronte || 'vendita'; if (!m.davanti) throw new Error('Su questo bus non c’è un posto accanto all’autista.'); if (!d.stato) throw new Error('Scelta non valida.');
+  /* le gite finite, e quelle dove il posto è già di qualcuno, restano com'erano */
+  let ferme = 0; for (const g of n.gite) for (const b of g.bus) if (b.mezzo === m.id && !b.fronte) { const x = sua(g, b); if (!x.davanti) continue; const presa = d.stato !== 'vendita' && chi(g, b, x.davanti); if (g.chiusa || g.annullata || g.data < oggi || presa) { b.fronte = era; if (presa && !g.chiusa && !g.annullata && g.data >= oggi) ferme++; } }
+  m.fronte = d.stato; return `${m.nome}, posto accanto all’autista: ${FRONTE[d.stato][0].toLowerCase()}${ferme ? `. ${pl(ferme, 'gita resta', 'gite restano')} com’era: il posto è già preso` : ''}`;
+});
+
 /* ---------- posti riservati ---------- */
 export const riserva = (s, d, ctx) => R.esegui(s, ctx, '', n => { const g = R.aperta(R.gitaDi(n, d.gita)), b = R.busDi(g, d.bus), lib = new Set(R.postiLiberi(n, g.id, b.id)), v = [...new Set(d.posti)].sort((a, b) => a - b); if (!v.length) throw new Error('Tocca i posti da riservare.'); const no = v.filter(x => !lib.has(x)); if (no.length) throw new Error(`Non è libero: ${no.join(', ')}.`); b.riservati = [...(b.riservati || []), ...v.map(x => ({ n: x, nota: nome(d.nota) }))]; return `${g.nome}, riservati a DELGROSSO: ${v.join(', ')}`; });
 export const liberaRiservato = (s, d, ctx) => R.esegui(s, ctx, '', n => { const g = R.aperta(R.gitaDi(n, d.gita)), b = R.busDi(g, d.bus); if (!(b.riservati || []).some(r => r.n === d.posto)) throw new Error('Il posto non è riservato.'); b.riservati = b.riservati.filter(r => r.n !== d.posto); return `${g.nome}, il posto ${d.posto} torna in vendita`; });
