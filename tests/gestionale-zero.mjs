@@ -240,6 +240,13 @@ test('quote e compensi: passare la quota non muove contanti, pagare il compenso 
   const s = pronto(), q = U.quoteGita(s, 'napoli').q, n = U.passaQuota(s, { gita: 'napoli', a: 'Raffaele', cent: 1000 }, cx()), v = U.quoteGita(n, 'napoli').q; assert.equal(v.Nicola, q.Nicola - 1000); assert.equal(v.Raffaele, q.Raffaele + 1000); assert.equal(R.cassa(n, 'Nicola'), R.cassa(s, 'Nicola')); assert.throws(() => U.passaQuota(n, { gita: 'napoli', a: 'Raffaele', cent: v.Nicola + 1 }, cx()), /più bassa/);
   const p = U.pagaCompenso(s, { id: 'cm1' }, cx()); assert.equal(R.cassa(p, 'Nicola'), R.cassa(s, 'Nicola') + 5000); assert.equal(R.cassa(p, 'Raffaele'), R.cassa(s, 'Raffaele') - 5000); assert.throws(() => U.pagaCompenso(p, { id: 'cm1' }, cx()), /già pagato/);
 });
+test('notifiche: un avviso per chi prenota e uno per chi paga, dal sito e dal collega', async () => {
+  const P = await import('../gestionale-zero/js/posti.js'), di = (s, io) => U.notifiche(s, OGGI, io), ids = (s, io) => new Set(di(s, io).map(n => n.id)), nuovi = (a, b, io) => di(b, io).filter(n => !ids(a, io).has(n.id)).map(n => n.tipo).sort();
+  const s = pronto(), a = U.simulaSito(s, { paga: false }, cx()); assert.deepEqual(nuovi(s, a, 'Nicola'), ['prenotazioni']);
+  const p = U.chiPaga(a, OGGI); assert.equal(p.id, a.prenotazioni.at(-1).id); const b = P.pagaOnline(a, { pren: p.id, fonte: 'card' }, cx()); assert.deepEqual(nuovi(a, b, 'Nicola'), ['pagamenti']); assert.equal(R.residuo(b, R.prenDi(b, p.id)), 0);
+  assert.deepEqual(nuovi(s, U.simulaSito(s, {}, cx()), 'Raffaele'), ['pagamenti', 'prenotazioni']);
+  const c = { ...cx(), chi: 'Raffaele' }, i = R.incassa(a, { pren: p.id, cent: 1000, metodo: 'Contanti' }, c); assert.deepEqual(nuovi(a, i, 'Nicola'), ['pagamenti']); assert.deepEqual(nuovi(a, i, 'Raffaele'), []); assert.match(di(i, 'Nicola').find(n => n.id === 'm:' + c.id).d, /Contanti, registrato da Raffaele/);
+});
 test('notifiche: nascono dai dati, si leggono, e spariscono quando la cosa è risolta', () => {
   const s = pronto(), N = U.notifiche(s, OGGI); assert.ok(N.length > 5); assert.equal(new Set(N.map(n => n.id)).size, N.length); assert.equal(U.notifiche(U.segnaLette(s, N.map(n => n.id)), OGGI).filter(n => !n.letta).length, 0);
   assert.ok(!U.notifiche(U.risolviGuasto(s, { id: 'gu1' }, cx()), OGGI).some(n => n.id === 'g:gu1')); assert.ok(!U.notifiche(U.impostaAvviso(s, { tipo: 'pagamenti', si: false }, cx()), OGGI).some(n => n.tipo === 'pagamenti'));

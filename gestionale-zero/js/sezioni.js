@@ -277,5 +277,5 @@ export function sezioni(A) {
   D.addEventListener('change', e => { if (e.target.id === 'fotoAi' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; chiedi('Leggi questa foto. Se è uno scontrino o una fattura prepara la spesa; se è un messaggio di un cliente prepara la prenotazione.', f); } });
   D.addEventListener('keydown', e => { if (e.target.id === 'trova' && e.key === 'Enter' && e.target.value.trim()) { e.preventDefault(); assistente(e.target.value.trim()); } }); D.addEventListener('close', () => occupato?.abort());
   P.addEventListener('change', e => { if (e.target.id === 'fotoLoc' && e.target.files[0]) caricaFoto(e.target.files[0]); if (e.target.id === 'allegaLoc' && e.target.files[0]) allega(e.target.files[0]); if (e.target.id === 'finitaLoc' && e.target.files[0]) caricaFoto(e.target.files[0], true); });
-  return { piu, prossima, mostra, web: () => WB.AZ.versioneWeb(), aggiorna: () => mostra(ora, false), moduloPrenota, moduloGita, passeggero, get ora() { return ora; } };
+  return { piu, prossima, mostra, web: () => WB.AZ.versioneWeb(), aggiorna: () => { mostra(ora, false); UF.suona(); }, suona: () => UF.suona(), moduloPrenota, moduloGita, passeggero, get ora() { return ora; } };
 }
