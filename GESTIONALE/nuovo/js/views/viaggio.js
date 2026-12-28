@@ -15,9 +15,10 @@ import { stopIndex, onBoard, backOf, myName, isRefund, signed, extraOf, doublesO
 import { titleCase, dateShort, today } from '../util.js';
 import { patch, post, del, get, auth, fn } from '../api.js';
 import { openReceipt, openConfirmation } from '../pdf.js';
+import { attestazione } from '../attestazione.js';
 import { fillSheet, fillActions } from '../riempi.js';
 import { waitBanner, waitSheet, addWait, askRemove, removeWait, markContacted, waitFor } from '../attesa.js';
-import { needsBus, paceWords, onlineOf, onlinePaid } from '../data.js';
+import { needsBus, paceWords, onlineOf, onlinePaid, ppOrdersOf } from '../data.js';
 import { payLinkSheet, payLinkActions } from '../pagalink.js';
 import { contiTab, loadConti, spesaSheet, pickCat, pickMet, saveSpesa, quoteSheet, quoteDo, finePdf, chiusuraSheet, chiusuraOk } from '../gita.js';
 import { listaBusPdf, contiBusPdf } from '../buspdf.js';
@@ -419,6 +420,7 @@ function bookingSheet(id) {
     ${t && t.data_partenza >= today() && !/annull|cancel/i.test(String(b.stato || '')) ? `<button class="btn ghost wide-btn pay-online-btn" data-act="payLink" data-id="${b.id}">${ic('globe')} Link per pagare online: carta, PayPal, Apple Pay, Google Pay</button>` : ''}` : ''}
     <section class="bk-pays"><h3>Pagamenti e ricevute</h3><div id="bkPays"><p class="muted">Carico i pagamenti</p></div></section>
     <div class="row2 tight"><button class="btn ghost" data-act="biglietto" data-id="${b.id}">${ic('seat')} Biglietto</button><button class="btn ghost" data-act="conferma" data-id="${b.id}">${ic('doc')} Conferma in PDF</button></div>
+    ${b.request_id || ppOrdersOf(b).length ? `<button class="btn ghost wide-btn" data-act="attestaPP" data-id="${b.id}">${ic('doc')} Attestazione PayPal: pagato o non pagato</button>` : ''}
     ${t && !isClosed(t) && !b.riserva_aziendale ? manageButtons(b) : ''}
   </div>`, { title: nameOf(b) });
   loadPays(b); loadKnown(b);
@@ -502,7 +504,7 @@ export const actions = {
   listaSemplice() { const t = tripById(V.id); if (t) listaBusPdf(t); },
   contiBus(el) { const t = tripById(el.dataset.id || V.id); if (t) contiBusPdf(t); },
   contiReload(el, ctx) { loadConti(tripById(V.id), ctx, true); },
-  conferma(el) { return openConfirmation(el.dataset.id); },
+  conferma(el) { return openConfirmation(el.dataset.id); }, attestaPP(el) { return attestazione(el.dataset.id); },
   arrivo(el) { arrivoSheet(tripById(V.id), Number(el.dataset.v)); },
   minuti(el) { V.min = Number(el.dataset.v); arrivoSheet(tripById(V.id), Number(el.dataset.stop)); },
   tab(el, ctx) { V.tab = tabOf(el.dataset.v); if (V.tab === 'conti') loadConti(tripById(V.id), ctx, true); ctx.go('#/viaggio/' + V.id + '?tab=' + V.tab, { replace: true }); },

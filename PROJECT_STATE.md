@@ -28,6 +28,10 @@
 - Diario dei passaggi nei registri di `dg-paypal` (v8), righe che iniziano con «diario»: pagina-aperta, carta-inviata, banca-chiusa, carta-senza-esito, carta-approvata, finestra-chiusa, errore. Per i passaggi falliti c'è anche lo stato dell'ordine PayPal.
 - Aperto: 3 tentativi con carta su 3 fermati prima dell'incasso; causa non ancora provata, guardare il diario al prossimo tentativo.
 
+**Attestazione PayPal (28/12)**
+- PDF «pagato / non pagato / rimborsato / in verifica» letto da PayPal in quel momento: azione `attesta` di `dg-paypal` (solo operatori, sola lettura), `GESTIONALE/nuovo/js/attestazione.js`. Pulsante nella scheda prenotazione e in Soldi, riquadro PayPal, elenco «Prenotazioni dal sito». Test `tests/dg113-attestazione-paypal.mjs`.
+- Da fare: eliminare le 9 prenotazioni di prova di Nicola (autorizzato, ma la conferma di Supabase non arriva sul telefono).
+
 **Carta sul nostro sito (28/12)**
 - Pagina PayPal provata con carta vera il 28/12: funziona (21 €, commissione 1,06 = 3,4% + 0,35), ma PayPal fa registrare il cliente anche con «Conto PayPal opzionale» attivo.
 - Quindi `CARTA_SUL_SITO = true`: prima i 4 campi sul sito, la pagina PayPal compare sotto se qualcosa non va. Provata il 28/12 con carta vera: riuscita dopo `SCA_ALWAYS` (prima un rifiuto DECLINED). Il diario in `dg-paypal` dice dove si ferma e perché la banca rifiuta. Se si blocca dopo la banca: sospetto `X-Frame-Options` sulla pagina di ritorno.

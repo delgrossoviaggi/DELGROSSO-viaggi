@@ -184,6 +184,33 @@ function recupera() {
   try { (globalThis as any).EdgeRuntime?.waitUntil(lavoro); } catch { /* senza EdgeRuntime il lavoro continua da solo */ }
 }
 
+/* ATTESTAZIONE: cosa risulta a PayPal, adesso, per una prenotazione. Sola lettura: non incassa e non modifica niente.
+   Della carta solo circuito e ultime 4 cifre, come nelle ricevute. Se PayPal non risponde si dà errore: mai un esito indovinato. */
+async function attesta(bookingId: string) {
+  const q = await fetch(`${SB_URL}/rest/v1/paypal_ordini?select=order_id,capture_id,stato,errore,fonte,created_at,ambiente&prenotazione_id=eq.${bookingId}&order=created_at.asc&limit=50`, { headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` } });
+  const rows = await q.json().catch(() => null);
+  if (!q.ok || !Array.isArray(rows)) return { success: false, error: "Non riesco a leggere gli ordini: riprova." };
+  const soldi = (a: R) => ({ importo: Number(a?.value) || 0, valuta: T(a?.currency_code) });
+  const inc = (c: R) => ({ id: T(c.id), stato: T(c.status).toUpperCase(), ...soldi(c.amount), data: T(c.create_time), commissione: Number(c.seller_receivable_breakdown?.paypal_fee?.value) || 0, netto: Number(c.seller_receivable_breakdown?.net_amount?.value) || 0, codice: T(c.processor_response?.response_code), motivo: T(c.status_details?.reason) });
+  const ordini: R[] = [];
+  for (const o of rows) {
+    if (T(o.ambiente) !== PP_ENV || !ORDER.test(T(o.order_id))) continue;
+    const base = { ordine: o.order_id, creato: o.created_at, registrato: T(o.stato), nota: T(o.errore) };
+    const g = await pp("GET", `/v2/checkout/orders/${o.order_id}`);
+    if (g.ok) {
+      if (T(g.data.purchase_units?.[0]?.custom_id) !== bookingId) return { success: false, error: "Un ordine PayPal non corrisponde alla prenotazione: controlla in PayPal." };
+      const pay = g.data.purchase_units[0].payments || {}, card = g.data.payment_source?.card;
+      ordini.push({ ...base, stato: T(g.data.status), metodo: fonteOf(g.data, T(o.fonte)), carta: card?.last_digits ? `${T(card.brand)} ${T(card.last_digits)}`.trim() : "", incassi: (pay.captures || []).map(inc), rimborsi: (pay.refunds || []).map((x: R) => ({ id: T(x.id), stato: T(x.status), ...soldi(x.amount), data: T(x.create_time) })) });
+    } else if (g.status === 404 && T(o.capture_id)) {
+      const c = await pp("GET", `/v2/payments/captures/${encodeURIComponent(T(o.capture_id))}`);
+      if (!c.ok) return { success: false, error: "PayPal non risponde: riprova tra poco." };
+      ordini.push({ ...base, stato: "COMPLETED", metodo: T(o.fonte), carta: "", incassi: [inc(c.data)], rimborsi: [] });
+    } else if (g.status === 404) ordini.push({ ...base, stato: "SCADUTO", metodo: T(o.fonte), carta: "", incassi: [], rimborsi: [] });
+    else return { success: false, error: "PayPal non risponde: riprova tra poco." };
+  }
+  return { success: true, letto: new Date().toISOString(), ordini };
+}
+
 /* Controllo degli ordini rimasti a metà (cliente che chiude la pagina dopo aver approvato, rete che cade…). */
 async function sync() {
   const open: R[] = await rpc("dg_paypal_open_orders", {});
@@ -341,6 +368,11 @@ export async function handle(req: Request): Promise<Response> {
       // Solo operatori, dal gestionale (Soldi, Conti, «Attiva Apple Pay sul sito»).
       if (!await operatore(req)) return J({ success: false, error: "Riservato agli operatori." }, 403);
       return J(await wallet());
+    }
+    if (action === "attesta") {
+      if (!await operatore(req)) return J({ success: false, error: "Riservato agli operatori." }, 403);
+      if (!UUID.test(T(p.bookingId))) return J({ success: false, error: "Prenotazione non valida." }, 400);
+      return J(await attesta(T(p.bookingId)));
     }
     if (action === "sync") {
       if (!await operatore(req)) return J({ success: false, error: "Riservato agli operatori." }, 403);

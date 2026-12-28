@@ -12,7 +12,7 @@ import { ic, empty, sheet, closeSheet, toast } from '../ui.js';
 import { openReceipt } from '../pdf.js';
 import { ACC, loadAcc, isAdmin, transferSheet, transferOk, spesaGenSheet, sgPick, spesaGenOk, entrataSheet, enPick, entrataOk, quoteTab, compTab, compNewSheet, compOk, compLinkSheet, compLinkOk, compPaySheet, compPayOk, annoTab, Y, pickYear, other, excelAnno } from '../conti.js';
 import { sharedActions } from '../prenota.js';
-import { PP, loadPP, ppCard, ppSync, ppConnect, ppSave, ppObbl, ppWallet } from '../paypal.js';
+import { PP, loadPP, ppCard, ppSync, ppConnect, ppSave, ppObbl, ppWallet, ppAttesta, ppTutte } from '../paypal.js';
 
 const V = { counted: '', note: '', busy: false, tab: 'cassa', who: null, oc: null, ocLoading: false, ocErr: '', sum: null, sumAt: 0 };
 const TABS = [['cassa', 'Cassa'], ['passare', 'Da passare'], ['conti', 'Conti']];
@@ -148,7 +148,7 @@ export const actions = {
   ppConnect() { return ppConnect(); },
   ppSave(el, ctx) { return ppSave(el, ctx); },
   ppObbl(el, ctx) { return ppObbl(el, ctx); },
-  ppWallet(el) { return ppWallet(el); },
+  ppWallet(el) { return ppWallet(el); }, ppAttesta(el) { return ppAttesta(el); }, ppTutte(el, ctx) { return ppTutte(el, ctx); },
   who(el, ctx) { V.who = el.dataset.v || null; V.oc = null; V.sumAt = 0; V.ocErr = ''; V.counted = ''; V.note = ''; ctx.render(); },
   transferFrom() { const vo = viewOp(); if (vo) transferSheet(vo.user_id); },
   spesaFor() { const vo = viewOp(); if (vo) spesaGenSheet(vo.user_id); },
