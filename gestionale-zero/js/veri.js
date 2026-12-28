@@ -165,6 +165,8 @@ export function componi(d, oggi, lette = {}) {
   for (const x of d.dg2_layout_library || []) { const p = String(x.nome).startsWith(PUBBLICATA) ? null : piantina(x.configurazione); if (p) s.piante.push({ id: x.id, nome: pulisci(x.nome), davanti: 0, bloccati: [], ...p, ora: x.updated_at, chi: '' }); }
   for (const x of d.documenti_gestionali || []) if (x.storage_path) s.archivio.push({ id: x.id, nome: pulisci(x.titolo) || 'File', cartella: CARTELLE.includes(x.categoria) ? x.categoria : 'Altro', gita: gitaDi.get(x.viaggio_id) || '', mezzo: mezzi.has(x.flotta_id) ? x.flotta_id : '', dati: '', tipo: /^[a-z]+\/[\w.+-]+$/.test(x.mime_type || '') ? x.mime_type : '', via: `${x.storage_bucket || 'gestionale-documenti'}/${x.storage_path}`, ora: x.created_at, chi: chi(x.created_by) });
   applica(s, d.dg_zero_extra, pulisci);
+  /* regola di Nicola (28/12/2026): se la gita si è fatta, chi ha disdetto o non è venuto perde quanto ha pagato; si rende solo se la gita non parte */
+  for (const p of s.prenotazioni) if (p.annullata && !p.trattenuto) { const g = R.gitaDi(s, p.gita); if (!g.annullata && M.fineGita(g) < oggi && R.pagato(s, p.id) > 0) p.trattenuto = true; }
   return { s, chi: chi(d.io), confronto: confronta(s, d, { gitaDi, chi, note }) };
 }
 

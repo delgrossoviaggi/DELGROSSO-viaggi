@@ -1,4 +1,4 @@
--- 28/12/2026 - PAYPAL IN AUTOMATICO: commissioni nei conti, rimborsi chiesti dal gestionale o fatti su PayPal. ESEGUITA il 28/12/2026 (la regola contro i doppioni con la migrazione dg114_rimborso_senza_doppioni). Lettura automatica (cron ogni 5 minuti) ancora da accendere.
+-- 28/12/2026 - PAYPAL IN AUTOMATICO: commissioni nei conti, rimborsi chiesti dal gestionale o fatti su PayPal. ESEGUITA il 28/12/2026 (la regola contro i doppioni con la migrazione dg114_rimborso_senza_doppioni). Lettura automatica (cron ogni 5 minuti) accesa il 28/12/2026 alle 15:23.
 -- Va con la funzione dg114-paypal-conti: prima la patch, poi la funzione. Non tocca dg-paypal, che continua a incassare come prima.
 -- La commissione entra in economia_movimenti come uscita della gita; il rimborso in pagamenti, una volta sola per codice PayPal.
 
@@ -117,6 +117,6 @@ end $$;
 revoke all on function public.dg114_paypal_da_leggere(uuid,boolean), public.dg114_paypal_incasso(text,numeric,numeric), public.dg114_paypal_rimborso(text,text,numeric,text,numeric,timestamptz,uuid,text), dg_private.dg114_giro() from public, anon, authenticated;
 grant execute on function public.dg114_paypal_da_leggere(uuid,boolean), public.dg114_paypal_incasso(text,numeric,numeric), public.dg114_paypal_rimborso(text,text,numeric,text,numeric,timestamptz,uuid,text) to service_role;
 
--- DA ESEGUIRE per accendere la lettura automatica:
+-- eseguito il 28/12/2026 (lettura automatica accesa):
 -- select cron.schedule('dg114-paypal-conti', '*/5 * * * *', 'select dg_private.dg114_giro()');
 -- per spegnere: select cron.unschedule('dg114-paypal-conti');

@@ -37,3 +37,9 @@ test('i testi scritti dai clienti non diventano codice', () => {
 test('nessuna scrittura: le sole richieste POST sono accesso, rinnovo, lettura della cassa e lettura di PayPal', () => {
   const t = readFileSync(new URL('../gestionale-zero/js/veri.js', import.meta.url), 'utf8'); assert.doesNotMatch(t, /'(PATCH|PUT|DELETE)'/); assert.equal(t.match(/method: 'POST'/g).length, 4); assert.deepEqual(t.match(/action: '\w+'/g), ["action: 'attesta'"]); assert.equal(t.match(/fetch\(/g).length, 1);
 });
+test('gita fatta: chi ha disdetto perde quanto ha pagato; se la gita non parte, si rende', () => {
+  const prova = f => { const d = righe(), b = d.prenotazioni.find(p => p.id === 'p1'); b.stato = 'Annullata'; f(d.viaggi.find(v => v.id === b.viaggio_id)); const { s } = componi(d, OGGI); return { p: P(s, 'p1'), q: E.quadroGita(s, P(s, 'p1').gita, OGGI) }; };
+  const fatta = prova(v => { v.data_partenza = R.piuGiorni(OGGI, -5); }); assert.equal(fatta.p.trattenuto, true); assert.equal(fatta.q.daRendere, 0); assert.equal(fatta.q.trattenuto, 4000);
+  const dopo = prova(() => {}); assert.ok(!dopo.p.trattenuto); assert.equal(dopo.q.daRendere, 4000);
+  const saltata = prova(v => { v.data_partenza = R.piuGiorni(OGGI, -5); v.stato = 'Annullato'; }); assert.ok(!saltata.p.trattenuto); assert.equal(saltata.q.daRendere, 4000);
+});
