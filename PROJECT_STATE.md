@@ -30,14 +30,14 @@
 
 **Carta sul nostro sito (28/12)**
 - Pagina PayPal provata con carta vera il 28/12: funziona (21 €, commissione 1,06 = 3,4% + 0,35), ma PayPal fa registrare il cliente anche con «Conto PayPal opzionale» attivo.
-- Quindi `CARTA_SUL_SITO = true`: prima i 4 campi sul sito, la pagina PayPal compare sotto se qualcosa non va. Da provare con carta vera; il diario in `dg-paypal` dice dove si ferma. Se si blocca dopo la banca: sospetto `X-Frame-Options` sulla pagina di ritorno.
+- Quindi `CARTA_SUL_SITO = true`: prima i 4 campi sul sito, la pagina PayPal compare sotto se qualcosa non va. Provata il 28/12 con carta vera: riuscita dopo `SCA_ALWAYS` (prima un rifiuto DECLINED). Il diario in `dg-paypal` dice dove si ferma e perché la banca rifiuta. Se si blocca dopo la banca: sospetto `X-Frame-Options` sulla pagina di ritorno.
 
 **Carta sulla pagina intera di PayPal (27/12 sera)**
 - Pulsante «Paga … con la carta» → pagina PayPal (`landing_page: GUEST_CHECKOUT`) → ritorno su `paga.html?ritorno=1&token=<ordine>`; azione `ritorno` di `dg-paypal` incassa solo ordini nostri già approvati, anche da un altro browser. Interruttore `CARTA_PAGINA` in `js/pagamento-online.js`; i 4 campi sulla pagina restano come riserva.
 - Chi approva e non torna: si recupera riaprendo il link, o alla prima visita del sito (`recupera()`, al massimo ogni 2 minuti).
 - Da provare con una carta vera di un'altra persona; controllare anche la commissione applicata.
 
-**MANUTENZIONE pagamenti (dal 27/12 sera, chiesta da Nicola):** interruttore unico `MANUTENZIONE` in `js/ripresa.js` (mettere `false` e cambiare `?v=` per riaprire). Bloccate anche le nuove prenotazioni dal sito; contatti solo WhatsApp 366 212 7916 e 320 881 5899. Prova: `prenota.html?prova=pagamenti`, 24 ore su quel telefono.
+**Pagamenti riaperti il 28/12.** Per rimettere la manutenzione: `MANUTENZIONE = true` in `js/ripresa.js` e cambiare `?v=`. Contatti dell'avviso: solo WhatsApp 366 212 7916 e 320 881 5899.
 
 **Prezzi e locandine (26/12)**
 - +1 € su tutte le fermate: Campitello 3 e 10/1 a 21/31 €, Roma 6/1 a 51/61 €. Prenotazioni precedenti invariate.
