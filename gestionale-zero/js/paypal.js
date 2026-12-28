@@ -75,11 +75,12 @@ export function estratto(s, da, a) {
 export const commProva = cent => Math.round(cent * .012) + 35;
 export const incassoFinto = (p, ora, fonte) => ({ id: 'PROVA-' + p.id, tipo: 'incasso', stato: 'COMPLETATO', pren: p.id, lordo: p.totale, comm: commProva(p.totale), ora, nome: p.nome, fonte });
 /* conto PayPal finto, costruito sulle prenotazioni di prova. Commissione d'esempio: 1,20% + 0,35 € */
+const unTentativo = s => { if (s.pp.tentativi) return s; const n = structuredClone(s), p = n.prenotazioni.find(p => !p.annullata && R.residuo(n, p) > 0 && !conto(n).some(t => t.pren === p.id)); n.pp.tentativi = p ? [{ id: 'PROVA-NO-1', pren: p.id, lordo: R.residuo(n, p), ora: p.creata, fonte: 'card', codice: '5120' }] : []; return n; };
 export function prova(s, oggi) {
-  if (s.pp) return s; const n = structuredClone(s), T = [], alle = (g, h) => R.piuGiorni(oggi, g) + `T${h}:00Z`; n.pp = { partenza: 25000, conto: T, prova: true };
+  if (s.pp) return unTentativo(s); const n = structuredClone(s), T = [], alle = (g, h) => R.piuGiorni(oggi, g) + `T${h}:00Z`; n.pp = { partenza: 25000, conto: T, prova: true };
   const Q = n.prenotazioni.filter(p => R.residuo(n, p) > 0 && !R.gitaDi(n, p.gita).chiusa && R.gitaDi(n, p.gita).data > oggi).slice(-6), ore = ['08:12', '10:40', '13:05', '15:31', '17:20', '18:02'], F = ['card', 'paypal', 'applepay', 'card', 'googlepay', 'card'];
   Q.forEach((p, i) => { const l = R.residuo(n, p), g = Math.max(i - 6, R.giorniTra(oggi, R.giornoDi(p.creata))), attesa = i === 5; T.push({ id: `PROVA-${1001 + i * 37}`, tipo: 'incasso', stato: attesa ? 'IN_ATTESA' : 'COMPLETATO', pren: p.id, lordo: l, comm: attesa ? 0 : commProva(l), ora: alle(Math.min(g, -1), ore[i]), nome: p.nome, fonte: F[i] }); });
   T.push({ id: 'PROVA-2210', tipo: 'pagamento', stato: 'COMPLETATO', lordo: 4000, comm: 0, ora: alle(-3, '09:15'), nome: 'Stamperia di prova' }, { id: 'PROVA-2380', tipo: 'bonifico', stato: 'COMPLETATO', lordo: 10000, comm: 0, ora: alle(-2, '07:30'), nome: 'Conto in banca' });
   leggi(n); if (T[2]?.tipo === 'incasso') T.push({ id: 'PROVA-2901', tipo: 'rimborso', stato: 'COMPLETATO', rif: T[2].id, lordo: T[2].lordo, comm: 0, ora: alle(-1, '19:10'), nome: T[2].nome, fonte: T[2].fonte });
-  return n;
+  return unTentativo(n);
 }

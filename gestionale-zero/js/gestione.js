@@ -3,7 +3,7 @@ import * as R from './regole.js';
 const { esegui, importo, metodo, aperta, trova, piuGiorni, giornoDi } = R;
 export const USCITE = [...R.CATEGORIE.slice(0, -1), 'Officina', 'Assicurazione', 'Bollo', 'Stipendi', 'Pubblicità', 'Ufficio', 'Altro'], ENTRATE = ['Noleggio', 'Limousine Bus', 'Altro'];
 /* ogni quanti mesi si rinnova di solito: è solo il valore proposto, si cambia a mano */
-export const TIPI_SCADENZA = { Revisione: 12, Assicurazione: 12, Bollo: 12, Tachigrafo: 24, Estintori: 6, Tagliando: 12, Patente: 60, CQC: 60, Pagamento: 0, Altro: 0 };
+export const TIPI_SCADENZA = { Revisione: 12, Assicurazione: 12, Bollo: 12, Tachigrafo: 24, Estintori: 6, Tagliando: 12, Pagamento: 0, Altro: 0 };
 const testo = (v, min, msg) => { const t = String(v || '').trim().replace(/\s+/g, ' '); if (t.length < min) throw new Error(msg); return t; };
 const data = (v, msg = 'Scegli la data.') => { if (!/^\d{4}-\d\d-\d\d$/.test(v || '')) throw new Error(msg); return v; };
 export const piuMesi = (g, n) => { const [a, m, d] = g.split('-').map(Number), x = new Date(Date.UTC(a, m - 1 + n, 1, 12)), ult = new Date(Date.UTC(x.getUTCFullYear(), x.getUTCMonth() + 1, 0, 12)).getUTCDate(); x.setUTCDate(Math.min(d, ult)); return x.toISOString().slice(0, 10); };
@@ -33,7 +33,6 @@ export const giorniLiberi = (s, da, a) => { const out = []; for (let d = da; d <
 
 /* ---------- viaggi ---------- */
 export const costiPrevisti = p => Object.values(p || {}).reduce((a, c) => a + (c || 0), 0);
-export const stimaCarburante = (km, imp) => Math.round(km / imp.kmLitro * imp.gasolio);
 /* crea una gita o ne modifica una: le prenotazioni già fatte tengono prezzo e posti */
 export const salvaGita = (s, d, ctx) => esegui(s, ctx, '', n => {
   const nome = testo(d.nome, 2, 'Scrivi la destinazione.'), gia = d.id ? aperta(R.gitaDi(n, d.id)) : null; data(d.data);
@@ -44,7 +43,7 @@ export const salvaGita = (s, d, ctx) => esegui(s, ctx, '', n => {
   if (new Set(fermate.map(f => f.nome.toLowerCase())).size !== fermate.length) throw new Error('Una fermata è scritta due volte.');
   fermate.sort((a, b) => (a.ora || '99').localeCompare(b.ora || '99'));
   const m = mezzoLibero(n, d.mezzo, d.data, fine || d.data, d.id); if (m.soloNoleggio) throw new Error(`${m.nome} si usa solo per i noleggi.`);
-  const campi = { nome, data: d.data, fine, rientro: d.rientro || '', prezzo: importo(d.prezzo), previsti: d.previsti || {}, costi: costiPrevisti(d.previsti), minimo: d.minimo || 0, fermate, inclusi: (d.inclusi || []).map(x => String(x).trim()).filter(Boolean), autista: d.autista || '', pagamentoIntero: !!d.pagamentoIntero, foto: d.foto ?? gia?.foto ?? '' };
+  const campi = { nome, data: d.data, fine, rientro: d.rientro || '', prezzo: importo(d.prezzo), previsti: d.previsti || {}, costi: costiPrevisti(d.previsti), minimo: d.minimo || 0, fermate, inclusi: (d.inclusi || []).map(x => String(x).trim()).filter(Boolean), pagamentoIntero: !!d.pagamentoIntero, foto: d.foto ?? gia?.foto ?? '' };
   if (!gia) { n.gite.push({ id: ctx.id, ...campi, bus: [{ id: 'b1', mezzo: d.mezzo }], chiusa: false, online: false }); return `Nuova gita: ${nome}`; }
   const ps = R.attive(n, gia.id), via = ps.find(p => !fermate.some(f => f.nome === p.fermata)); if (via) throw new Error(`Alla fermata ${via.fermata} c’è già ${via.nome}: non si può togliere.`);
   for (const b of gia.bus.slice(1)) mezzoLibero(n, b.mezzo, d.data, fine || d.data, d.id);
@@ -106,16 +105,16 @@ export const statoNoleggio = (s, d, ctx) => esegui(s, ctx, '', n => { const x = 
 export const incassaNoleggio = (s, d, ctx) => esegui(s, ctx, '', n => { const x = trova(n.noleggi, d.id, 'Noleggio'), forse = x.stato === 'preventivo'; if (importo(d.cent) > (forse ? x.importo - incassatoNoleggio(n, x.id) : residuoNoleggio(n, x))) throw new Error('L’importo supera quanto resta da pagare.'); n.movimenti.push({ id: ctx.id, tipo: 'entrata', categoria: R.mezzoDi(n, x).soloNoleggio ? 'Limousine Bus' : 'Noleggio', noleggio: x.id, cent: d.cent, metodo: metodo(d.metodo), giorno: giornoDi(ctx.ora), chi: ctx.chi, ora: ctx.ora }); if (forse) { mezzoLibero(n, x.mezzo, x.da, x.a, x.id); x.stato = 'confermato'; } return `${forse ? 'Acconto e conferma del' : 'Incasso'} noleggio ${forse ? 'di' : 'da'} ${x.cliente}`; });
 
 /* ---------- flotta e scadenze ---------- */
-export const diChi = (s, x) => x.mezzo ? R.mezzoDi(s, x).nome : x.autista ? trova(s.autisti, x.autista, 'Persona').nome : 'Azienda';
+export const diChi = (s, x) => x.mezzo ? R.mezzoDi(s, x).nome : 'Azienda';
 export const titoloScadenza = (s, x) => `${x.tipo === 'Altro' || x.tipo === 'Pagamento' ? x.nota || x.tipo : x.tipo}, ${diChi(s, x)}`;
 /* la prima gita o il primo noleggio che partirebbe con il documento già scaduto */
 export function rischio(s, x, oggi) {
-  if (!x.mezzo && !x.autista) return null;
-  const v = [...s.gite.filter(g => !g.chiusa && fineGita(g) >= oggi && fineGita(g) > x.data && (x.mezzo ? g.bus.some(b => b.mezzo === x.mezzo) : g.autista === x.autista)).map(g => ({ nome: g.nome, data: g.data })), ...s.noleggi.filter(n => n.stato === 'confermato' && x.mezzo && n.mezzo === x.mezzo && n.a >= oggi && n.a > x.data).map(n => ({ nome: 'noleggio ' + n.cliente, data: n.da }))];
+  if (!x.mezzo) return null;
+  const v = [...s.gite.filter(g => !g.chiusa && fineGita(g) >= oggi && fineGita(g) > x.data && g.bus.some(b => b.mezzo === x.mezzo)).map(g => ({ nome: g.nome, data: g.data })), ...s.noleggi.filter(n => n.stato === 'confermato' && x.mezzo && n.mezzo === x.mezzo && n.a >= oggi && n.a > x.data).map(n => ({ nome: 'noleggio ' + n.cliente, data: n.da }))];
   return v.sort((a, b) => a.data.localeCompare(b.data))[0] || null;
 }
 export const scadenze = (s, oggi) => s.scadenze.map(x => { const g = R.giorniTra(oggi, x.data); return { ...x, giorni: g, titolo: titoloScadenza(s, x), stato: g < 0 ? 'scaduta' : g <= 30 ? 'vicina' : 'lontana', rischio: rischio(s, x, oggi) }; }).sort((a, b) => a.data.localeCompare(b.data));
-export const nuovaScadenza = (s, d, ctx) => esegui(s, ctx, '', n => { if (!(d.tipo in TIPI_SCADENZA)) throw new Error('Scegli il tipo di scadenza.'); if (['Altro', 'Pagamento'].includes(d.tipo)) testo(d.nota, 2, 'Scrivi di che cosa si tratta.'); const x = { id: ctx.id, tipo: d.tipo, ...(d.mezzo ? { mezzo: d.mezzo } : d.autista ? { autista: d.autista } : {}), data: data(d.data), ogni: d.ogni || 0, nota: String(d.nota || '').trim(), ...(d.importo ? { importo: importo(d.importo) } : {}), storico: [] }; const t = titoloScadenza(n, x); n.scadenze.push(x); return `Nuova scadenza: ${t}`; });
+export const nuovaScadenza = (s, d, ctx) => esegui(s, ctx, '', n => { if (!(d.tipo in TIPI_SCADENZA)) throw new Error('Scegli il tipo di scadenza.'); if (['Altro', 'Pagamento'].includes(d.tipo)) testo(d.nota, 2, 'Scrivi di che cosa si tratta.'); const x = { id: ctx.id, tipo: d.tipo, ...(d.mezzo ? { mezzo: d.mezzo } : {}), data: data(d.data), ogni: d.ogni || 0, nota: String(d.nota || '').trim(), ...(d.importo ? { importo: importo(d.importo) } : {}), storico: [] }; const t = titoloScadenza(n, x); n.scadenze.push(x); return `Nuova scadenza: ${t}`; });
 /* fatta: se si ripete passa da sola alla data dopo, altrimenti esce dall'elenco. Il costo, se scritto, va nei conti */
 export const scadenzaFatta = (s, d, ctx) => esegui(s, ctx, '', n => {
   const x = trova(n.scadenze, d.id, 'Scadenza'), t = titoloScadenza(n, x), oggi = giornoDi(ctx.ora);
@@ -126,8 +125,6 @@ export const scadenzaFatta = (s, d, ctx) => esegui(s, ctx, '', n => {
 export const togliScadenza = (s, d, ctx) => esegui(s, ctx, '', n => { const x = trova(n.scadenze, d.id, 'Scadenza'); n.scadenze = n.scadenze.filter(y => y !== x); return `Tolta la scadenza ${titoloScadenza(s, x)}`; });
 export const fermaMezzo = (s, d, ctx) => esegui(s, ctx, '', n => { const da = data(d.da), a = data(d.a || d.da), motivo = testo(d.motivo, 3, 'Scrivi il motivo.'); if (a < da) throw new Error('La fine è prima dell’inizio.'); const m = mezzoLibero(n, d.mezzo, da, a, ''); n.fermi.push({ id: ctx.id, mezzo: d.mezzo, da, a, motivo }); return `${m.nome} fermo: ${motivo}`; });
 export const riattivaMezzo = (s, d, ctx) => esegui(s, ctx, '', n => { const f = trova(n.fermi, d.id, 'Sosta'); n.fermi = n.fermi.filter(x => x !== f); return `${R.mezzoDi(n, f).nome} di nuovo disponibile`; });
-export const segnaKm = (s, d, ctx) => esegui(s, ctx, '', n => { const m = R.mezzoDi(n, d); if (!Number.isInteger(d.km) || d.km < (m.km || 0)) throw new Error('I km non possono diminuire.'); m.km = d.km; return `${m.nome}: ${d.km} km`; });
-export const consumi = (s, d, ctx) => esegui(s, ctx, '', n => { if (!(d.kmLitro > .5 && d.kmLitro < 20)) throw new Error('Scrivi quanti km fa con un litro, per esempio 3,3.'); n.imp = { kmLitro: d.kmLitro, gasolio: importo(d.gasolio) }; return 'Aggiornati consumo e prezzo del gasolio'; });
 export function schedaMezzo(s, id, oggi) {
   const anno = oggi.slice(0, 4), uscite = [...s.gite.filter(g => !g.annullata && g.bus.some(b => b.mezzo === id)).map(g => ({ nome: g.nome, data: g.data, fine: fineGita(g), gita: g.id })), ...s.noleggi.filter(n => n.stato === 'confermato' && n.mezzo === id).map(n => ({ nome: 'Noleggio ' + n.cliente, data: n.da, fine: n.a }))].sort((a, b) => a.data.localeCompare(b.data));
   return { prossima: uscite.find(u => u.fine >= oggi) || null, uscite: uscite.filter(u => u.data.startsWith(anno)).length, spese: s.movimenti.filter(m => m.tipo === 'spesa' && m.mezzo === id && giornoMov(m).startsWith(anno)).reduce((a, m) => a + m.cent, 0), fermo: s.fermi.find(f => f.mezzo === id && f.a >= oggi) || null, scadenze: scadenze(s, oggi).filter(x => x.mezzo === id) };

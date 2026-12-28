@@ -21,7 +21,7 @@ export function gestione({ ferma, cent, euro, VECCHIA, conto }) {
     catch { note.push('Controlla orari e prezzi delle fermate: qualcuno potrebbe non essere salvato'); }
     return note.join('. ');
   }
-  const nonSalvati = (g, era) => { const x = [g.fine && g.fine !== g.data && g.fine !== era?.fine ? 'ritorno in un altro giorno' : '', g.rientro && g.rientro !== era?.rientro ? 'ora di rientro' : '', g.autista && g.autista !== era?.autista ? 'autista' : '', g.foto && g.foto !== era?.foto ? 'foto' : ''].filter(Boolean); return x.length ? `Non si salva ancora: ${x.join(', ')}` : ''; };
+  const nonSalvati = (g, era) => { const x = [g.fine && g.fine !== g.data && g.fine !== era?.fine ? 'ritorno in un altro giorno' : '', g.rientro && g.rientro !== era?.rientro ? 'ora di rientro' : '', g.foto && g.foto !== era?.foto ? 'foto' : ''].filter(Boolean); return x.length ? `Non si salva ancora: ${x.join(', ')}` : ''; };
   const primaOra = F => F.map(f => ora5(f.ora ?? f.orario)).filter(Boolean).sort()[0] || null;
   const costo = async (L, id, c, era) => { if (c === era) return ''; try { await L.cambia('viaggi', id, { costo_totale: euro(c) }); return ''; } catch { return 'I costi previsti sono da riscrivere'; } };
 
@@ -80,7 +80,7 @@ export function gestione({ ferma, cent, euro, VECCHIA, conto }) {
 
     [M.fermaMezzo, ['La sosta', (L, { dopo, ctx }) => { const f = R.trova(dopo.fermi, ctx.id, 'Sosta'); return vuoto(L.metti('dg_blocchi_flotta', { id: f.id, flotta_id: f.mezzo, data_inizio: f.da, data_fine: f.a, motivo: f.motivo })); }]],
     [M.riattivaMezzo, ['La sosta', (L, { d }) => vuoto(L.togli('dg_blocchi_flotta', d.id))]],
-    [M.nuovaScadenza, ['La scadenza', (L, { dopo, ctx }) => { const x = scad(dopo, ctx.id); return vuoto(L.metti('scadenze_gestionale', { id: x.id, titolo: x.nota || x.tipo, tipo: x.tipo, stato: 'aperta', data_scadenza: x.data, descrizione: x.ogni ? `Si ripete ogni ${x.ogni} mesi` : null, importo: x.importo ? euro(x.importo) : null, ...(x.mezzo ? { riferimento_tipo: 'flotta', riferimento_id: x.mezzo } : {}) })); }, d => d.autista ? 'Le scadenze degli autisti non si salvano ancora.' : '']],
+    [M.nuovaScadenza, ['La scadenza', (L, { dopo, ctx }) => { const x = scad(dopo, ctx.id); return vuoto(L.metti('scadenze_gestionale', { id: x.id, titolo: x.nota || x.tipo, tipo: x.tipo, stato: 'aperta', data_scadenza: x.data, descrizione: x.ogni ? `Si ripete ogni ${x.ogni} mesi` : null, importo: x.importo ? euro(x.importo) : null, ...(x.mezzo ? { riferimento_tipo: 'flotta', riferimento_id: x.mezzo } : {}) })); }]],
     [M.scadenzaFatta, ['La scadenza', async (L, x) => {
       const era = scad(x.prima, x.d.id), y = x.dopo.scadenze.find(y => y.id === era.id); await L.cambia('scadenze_gestionale', era.id, y ? { data_scadenza: y.data } : { stato: 'completata', completata_at: x.ctx.ora });
       if (x.d.cent) try { await conto(L, x); } catch (e) { throw ferma(`La scadenza è segnata, la spesa no: ${e.message}`, { parziale: true }); }

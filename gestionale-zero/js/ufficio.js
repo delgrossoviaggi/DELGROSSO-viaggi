@@ -64,8 +64,7 @@ export const mancaControllo = c => Object.keys(CONTROLLO).filter(k => !c.ok.incl
 export function semaforo(s, g, oggi) {
   const ps = R.attive(s, g.id), d = R.giorniTra(oggi, g.data), rosso = [], giallo = [], c = R.contoGita(s, g.id), k = xs => pl(xs.length, 'cliente', 'clienti');
   for (const b of g.bus) { const f = s.guasti.filter(x => x.mezzo === b.mezzo && !x.risolto), nome = R.mezzoDi(s, b).nome; for (const x of f) (x.grave ? rosso : giallo).push(`${nome}: ${x.testo.toLowerCase()}`); if (d <= 1) { const v = s.controlliBus.find(x => x.gita === g.id && x.mezzo === b.mezzo); if (!v) rosso.push(`${nome}: controllo del bus da fare`); else if (mancaControllo(v).length) rosso.push(`${nome}, da vedere: ${mancaControllo(v).join(', ').toLowerCase()}`); } }
-  for (const x of M.scadenze(s, oggi)) if (x.data < M.fineGita(g) && (x.mezzo ? g.bus.some(b => b.mezzo === x.mezzo) : x.autista && x.autista === g.autista)) rosso.push(`${x.titolo}: scade prima della partenza`);
-  if (!g.autista) (d <= 2 ? rosso : giallo).push('Autista da decidere');
+  for (const x of M.scadenze(s, oggi)) if (x.data < M.fineGita(g) && g.bus.some(b => b.mezzo === x.mezzo)) rosso.push(`${x.titolo}: scade prima della partenza`);
   const senza = ps.filter(p => p.totale > 0 && !R.pagato(s, p.id)); if (senza.length) (d <= 2 ? rosso : giallo).push(`${k(senza)} senza acconto`);
   if (c.daIncassare) giallo.push(`${eu(c.daIncassare)} da incassare`); const tel = ps.filter(p => !p.tel); if (tel.length) giallo.push(`${k(tel)} senza telefono`);
   const pro = ps.filter(p => p.tel && !s.inviati[p.id]?.promemoria); if (d <= 3 && pro.length) (d <= 1 ? rosso : giallo).push(`${k(pro)} senza promemoria`); if (g.minimo && c.persone < g.minimo) giallo.push(`${c.persone} iscritti su un minimo di ${g.minimo}`);

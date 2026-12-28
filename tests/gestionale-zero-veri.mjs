@@ -34,6 +34,6 @@ test('i testi scritti dai clienti non diventano codice', () => {
   const d = righe(); for (const t of Object.values(d)) if (Array.isArray(t)) for (const r of t) for (const k of ['cliente', 'cliente_nome', 'telefono', 'fermata_partenza', 'nome', 'punto_incontro', 'note', 'descrizione', 'titolo', 'referente']) if (k in r && !(t === d.operatori_gestionale)) r[k] = brutto + (r[k] || '');
   assert.doesNotMatch(JSON.stringify(componi(d, OGGI).s.prenotazioni.concat(componi(d, OGGI).s.gite)).replace(/\\?"/g, ''), /[<>`]/);
 });
-test('nessuna scrittura: le sole richieste POST sono accesso, rinnovo e lettura della cassa', () => {
-  const t = readFileSync(new URL('../gestionale-zero/js/veri.js', import.meta.url), 'utf8'); assert.doesNotMatch(t, /'(PATCH|PUT|DELETE)'/); assert.equal(t.match(/method: 'POST'/g).length, 3); assert.equal(t.match(/fetch\(/g).length, 1);
+test('nessuna scrittura: le sole richieste POST sono accesso, rinnovo, lettura della cassa e lettura di PayPal', () => {
+  const t = readFileSync(new URL('../gestionale-zero/js/veri.js', import.meta.url), 'utf8'); assert.doesNotMatch(t, /'(PATCH|PUT|DELETE)'/); assert.equal(t.match(/method: 'POST'/g).length, 4); assert.deepEqual(t.match(/action: '\w+'/g), ["action: 'attesta'"]); assert.equal(t.match(/fetch\(/g).length, 1);
 });
