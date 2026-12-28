@@ -292,3 +292,11 @@ test('versione web: trascinare un posto lo sposta o scambia, e la gita chiusa no
 test('planning: ogni impegno è una barra dentro il periodo, senza sovrapporsi sulla stessa riga', () => {
   for (const r of TB.planning(bp(), OGGI, 31)) for (const v of r.voci) { assert.ok(v.col >= 0 && v.lung > 0 && v.col + v.lung <= 31 && v.spazio >= 0); for (const w of r.voci) if (w !== v && w.pista === v.pista) assert.ok(w.col >= v.col + v.lung || v.col >= w.col + w.lung); }
 });
+test('note, clienti bloccati, doppie prenotazioni e fine settimana', () => {
+  const s = pronto(), g = s.gite.find(g => g.id === 'roma'), b = g.bus[0].id, dati = (n, nota) => ({ gita: g.id, bus: b, nome: 'Prova Doppia', tel: '+39 333 000 0001', fermata: g.fermate[0].nome, posti: R.vicini(s, g.id, b, 4).slice(n, n + 1), nota });
+  const c1 = cx(), c2 = cx(), a = R.prenota(s, dati(0, 'Vuole stare davanti'), c1); assert.equal(R.prenDi(a, c1.id).nota, 'Vuole stare davanti'); assert.equal(R.prenDi(U.scriviNota(a, { pren: c1.id, nota: '' }, cx()), c1.id).nota, undefined);
+  const d = R.prenota(a, { ...dati(1), tel: '3330000001' }, c2), k = U.doppie(d, OGGI).filter(x => x.ps.some(p => p.id === c2.id)); assert.equal(k.length, 1); assert.equal(U.doppie(U.doppiaOk(d, { k: k[0].k }, cx()), OGGI).filter(x => x.k === k[0].k).length, 0);
+  const z = U.blocca(s, { tel: '333 0000001', nome: 'Prova Doppia', motivo: 'Non paga' }, cx()); assert.throws(() => R.prenota(z, dati(0), cx()), /bloccati: Non paga/); assert.ok(R.prenota(U.sblocca(z, { tel: '3330000001' }, cx()), dati(0), cx()));
+  const W = U.fineSettimana(s, OGGI); assert.equal(W.length, 12); assert.ok(W.every((w, i) => !i || w.da > W[i - 1].fine)); const I = W.map(w => w.idea?.g.id).filter(Boolean); assert.ok(I.length); assert.equal(new Set(I).size, I.length);
+  const inv = U.daInvitare(s, 'roma'), su = R.attive(s, 'roma').map(p => R.telKey(p.tel)); assert.ok(inv.length && inv.every(c => c.consenso && !su.includes(R.telKey(c.tel)))); assert.equal(U.daInvitare(U.blocca(s, { tel: inv[0].tel, nome: inv[0].nome, motivo: 'prova' }, cx()), 'roma').some(c => c.k === inv[0].k), false); assert.match(U.testoPosti(s, 'roma', 'Prova Uno'), /^Ciao Prova! Roma.*posti/);
+});

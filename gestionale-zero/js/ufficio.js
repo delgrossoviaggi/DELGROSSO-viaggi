@@ -7,7 +7,7 @@ import * as PP from './paypal.js';
 const somma = (xs, f) => xs.reduce((a, x) => a + f(x), 0), pulito = v => String(v || '').trim().replace(/\s+/g, ' '), serve = (v, n, msg) => { const t = pulito(v); if (t.length < n) throw new Error(msg); return t; }, giornoOk = v => { if (!/^\d{4}-\d\d-\d\d$/.test(v || '')) throw new Error('Scegli la data.'); return v; };
 const eu = c => (c / 100).toLocaleString('it-IT', { style: 'currency', currency: 'EUR', useGrouping: 'always', minimumFractionDigits: c % 100 ? 2 : 0 }), pl = (n, a, b) => `${n} ${n === 1 ? a : b}`, corta = d => new Date(d + 'T12:00:00Z').toLocaleDateString('it-IT', { timeZone: 'UTC', day: 'numeric', month: 'short' }), lunga = d => new Date(d + 'T12:00:00Z').toLocaleDateString('it-IT', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' });
 /* un dato salvato prima che esistessero queste pagine riceve gli archivi vuoti */
-export function completa(s) { for (const k of ['attivita', 'guasti', 'controlliBus', 'passaggi', 'compensi', 'fornitori', 'costi', 'piante', 'archivio']) s[k] ||= []; s.lette ||= {}; s.inviati ||= {}; s.avvisi ||= { prenotazioni: true, pagamenti: true, posti: true, scadenze: true, lavori: true }; return s; }
+export function completa(s) { for (const k of ['attivita', 'guasti', 'controlliBus', 'passaggi', 'compensi', 'fornitori', 'costi', 'piante', 'archivio', 'bloccati']) s[k] ||= []; s.doppieOk ||= {}; s.lette ||= {}; s.inviati ||= {}; s.avvisi ||= { prenotazioni: true, pagamenti: true, posti: true, scadenze: true, lavori: true }; return s; }
 
 /* ---------- notifiche ---------- */
 export const TIPI_AVVISO = { prenotazioni: 'Chi prenota', pagamenti: 'Chi paga e rimborsi', posti: 'Posti liberi per chi è in attesa', scadenze: 'Scadenze e guasti dei bus', lavori: 'Preventivi e attività' };
@@ -29,6 +29,24 @@ export function notifiche(s, oggi, io = '') {
 /* segnare letto non è un'operazione: niente registro, niente annulla */
 export const segnaLette = (s, ids) => { const n = structuredClone(s); for (const i of ids) n.lette[i] = 1; return n; };
 export const impostaAvviso = (s, d, ctx) => R.esegui(s, ctx, '', n => { if (!TIPI_AVVISO[d.tipo]) throw new Error('Avviso non valido.'); n.avvisi[d.tipo] = !!d.si; return `Avvisi, ${TIPI_AVVISO[d.tipo].toLowerCase()}: ${d.si ? 'accesi' : 'spenti'}`; });
+
+/* ---------- note, clienti bloccati, doppie prenotazioni, fine settimana ---------- */
+export const scriviNota = (s, d, ctx) => R.esegui(s, ctx, '', n => { const p = R.prenDi(n, d.pren), t = String(d.nota || '').trim().slice(0, 300); if (t) p.nota = t; else delete p.nota; return `${p.nome}: ${t ? 'nota scritta' : 'nota tolta'}`; });
+export const blocca = (s, d, ctx) => R.esegui(s, ctx, '', n => { const k = R.telKey(d.tel), m = String(d.motivo || '').trim(); if (!k) throw new Error('Senza telefono non si può bloccare.'); if (m.length < 3) throw new Error('Scrivi il motivo.'); if (R.bloccato(n, d.tel)) throw new Error('È già bloccato.'); n.bloccati.push({ k, nome: d.nome, motivo: m, ora: ctx.ora, chi: ctx.chi }); return `Bloccato ${d.nome}: ${m}`; });
+export const sblocca = (s, d, ctx) => R.esegui(s, ctx, '', n => { const b = R.bloccato(n, d.tel); if (!b) throw new Error('Non è bloccato.'); n.bloccati = n.bloccati.filter(x => x !== b); return `Sbloccato ${b.nome}`; });
+/* lo stesso telefono con più prenotazioni attive sulla stessa gita. «Va bene così» vale finché non se ne aggiunge un'altra */
+export function doppie(s, oggi) { const out = []; for (const g of s.gite) { if (g.annullata || g.chiusa || g.data < oggi) continue; const by = new Map(); for (const p of R.attive(s, g.id)) { const k = R.telKey(p.tel); if (k) by.set(k, [...(by.get(k) || []), p]); } for (const ps of by.values()) { const k = ps.map(p => p.id).sort().join(','); if (ps.length > 1 && !s.doppieOk[k]) out.push({ g, ps, k }); } } return out; }
+export const doppiaOk = (s, d, ctx) => R.esegui(s, ctx, '', n => { n.doppieOk[d.k] = ctx.ora; return 'Doppia prenotazione controllata: va bene così'; });
+/* i prossimi fine settimana e le feste, con quello che c'è; per i vuoti le gite già fatte che hanno reso di più, ognuna proposta una volta sola */
+export function fineSettimana(s, oggi, quanti = 12) {
+  const giro = classifica(s, oggi).filter(x => x.finita && x.utile > 0 && x.persone), nomi = new Set(), buone = giro.filter(x => !nomi.has(x.g.nome) && nomi.add(x.g.nome)), out = []; let d = oggi, k = 0;
+  while (out.length < quanti) { const w = new Date(d + 'T12:00:00Z').getUTCDay(), f = M.festa(d); if (w === 6 || f) { const fine = w === 6 ? R.piuGiorni(d, 1) : d, qui = s.gite.filter(g => !g.annullata && g.data <= fine && M.fineGita(g) >= d); if (!(w === 0 && out.at(-1)?.fine === d)) out.push({ da: d, fine, festa: f || M.festa(fine), gite: qui, idea: qui.length || !buone.length ? null : buone[k++] || null }); } d = R.piuGiorni(d, 1); }
+  return out;
+}
+
+/* chi si può invitare su una gita: ha detto sì alle novità, ha il telefono, non è bloccato e non è già a bordo. Prima chi viaggia di più */
+export function daInvitare(s, gita) { const su = new Set(R.attive(s, gita).map(p => R.telKey(p.tel)).filter(Boolean)); return R.clienti(s).filter(c => { const k = R.telKey(c.tel); return k && c.consenso && !su.has(k) && !R.bloccato(s, c.tel); }).sort((a, b) => b.gite - a.gite || a.nome.localeCompare(b.nome, 'it')); }
+export function testoPosti(s, gita, nome = '') { const g = R.gitaDi(s, gita), n = g.bus.reduce((t, b) => t + R.postiLiberi(s, gita, b.id).length, 0), da = Math.min(...g.fermate.map(f => R.prezzoDi(g, f.nome))); return `${nome ? `Ciao ${nome.split(' ')[0]}! ` : ''}${g.nome}, ${new Date(g.data + 'T12:00:00Z').toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })}: ${n === 1 ? 'è rimasto 1 posto' : `ci sono ancora ${n} posti`}. ${new Set(g.fermate.map(f => R.prezzoDi(g, f.nome))).size > 1 ? 'Da ' : ''}${(da / 100).toLocaleString('it-IT', { minimumFractionDigits: da % 100 ? 2 : 0 })} € a persona, si parte da ${g.fermate.map(f => f.nome).join(', ')}. Per prenotare rispondi qui. DELGROSSO Viaggi`; }
 
 /* ---------- attività ---------- */
 export const nuovaAttivita = (s, d, ctx) => R.esegui(s, ctx, '', n => { const t = serve(d.testo, 3, 'Scrivi che cosa c’è da fare.'); n.attivita.push({ id: ctx.id, testo: t, data: giornoOk(d.data), urgente: !!d.urgente, di: s.operatori.includes(d.di) ? d.di : '', fatta: '', chi: ctx.chi }); return `Da fare: ${t}`; });
@@ -123,6 +141,7 @@ export function provaUfficio(s, oggi) {
   n.noleggi.push({ id: 'nsito', cliente: 'Associazione di prova', tel: '555 0188', percorso: 'Apricena, Roma', da: g(30), a: g(30), mezzo: 'bianco', importo: 90000, stato: 'preventivo', fonte: 'sito', chiesto: o(-1, '11:25') });
   n.fornitori.push({ id: 'fo1', nome: 'Ristorante di prova', tipo: 'Ristorante', tel: '555 0181' }, { id: 'fo2', nome: 'Guida di prova', tipo: 'Guida', tel: '555 0182' }); n.costi.push({ id: 'co1', fornitore: 'fo2', gita: 'napoli', cent: 12000, entro: g(2), nota: 'Visita guidata', pagato: '' }, { id: 'co2', fornitore: 'fo1', gita: 'roma', cent: 24000, entro: g(9), nota: 'Acconto pranzo', pagato: '' });
   n.compensi.push({ id: 'cm1', per: 'Nicola', testo: 'Accompagnamento a Salerno', cent: 5000, data: g(-3), gita: 'salerno' });
+  for (const x of doppie(completa(n), oggi).slice(1)) n.doppieOk[x.k] = o(-1, '09:00');
   return n;
 }
 /* una prenotazione che arriva dal sito già pagata: per vedere tutto il giro, dalla notifica ai conti */

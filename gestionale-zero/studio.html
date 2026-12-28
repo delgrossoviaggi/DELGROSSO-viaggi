@@ -52,8 +52,9 @@ header{display:flex;justify-content:space-between;align-items:center;padding:cal
 import * as R from './js/regole.js';
 import * as DB from './js/demo.js';
 import * as AC from './js/accesso.js';
+import * as V from './js/veri.js';
 import { sezioni, esc, eur, dt, pl } from './js/sezioni.js';
-const $ = q => document.querySelector(q), oggi = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' }); let s = DB.apri(oggi);
+const $ = q => document.querySelector(q), oggi = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' }), VERO = new URLSearchParams(location.search).get('dati') === 'veri'; let vero = VERO ? await V.entra(document.querySelector('#accesso'), oggi) : null, s = vero ? vero.s : DB.apri(oggi); if (VERO) { document.documentElement.dataset.vero = '1'; document.querySelector('.prova').textContent = 'Sola lettura'; }
 const lista = () => s.gite.filter(g => !g.annullata && !g.chiusa && (g.fine || g.data) >= oggi).sort((a, b) => a.data.localeCompare(b.data)), tra = g => { const n = R.giorniTra(oggi, g.data); return n < 0 ? 'in viaggio' : n === 0 ? 'oggi' : n === 1 ? 'domani' : `tra ${n} giorni`; };
 const COL = { pagato: '#1fa463', acconto: '#ff9d14', dapagare: '#e0202c' }, FERM = ['#2f86ff', '#ff7a2e', '#12b897', '#f4c022', '#f071ad', '#9a7bff'], LIBERO = '#cfd4dc', SPENTO = '#3a3f48';
 const FILTRI = [['paga', 'Pagamenti'], ['deve', 'Chi deve pagare'], ['liberi', 'Posti liberi'], ['ferm', 'Fermate']], META = { napoli: 'NAPOLI', roma: 'ROMA', neve: 'CAMPITELLO', venezia: 'VENEZIA' };
@@ -66,7 +67,7 @@ function testi() {
   $('#app').classList.toggle('vetrina', !!vet); $('#chiuso').innerHTML = vet ? `<button class="az" id="apri">Apri il tetto</button><button class="bt" data-az="schedaBus" data-id="${esc(vet)}">Scheda</button><button class="bt" data-vai="flotta">Flotta</button>` : CHIUSO;
   if (vet) { const m = mezzoOra(); document.documentElement.dataset.l = m.livrea; $('.titolo').innerHTML = `<h1>${esc(m.nome)}</h1><p>${aperto ? m.soloNoleggio ? 'Il salotto' : `${R.postiMezzo(m).length} posti` : 'Trascina per girargli intorno'}</p>`; $('#chiuso').hidden = aperto; $('#aperto').hidden = !aperto; $('.filtri').innerHTML = '<button data-chiudi>Chiudi il tetto</button><button data-vai="flotta">Torna alla flotta</button>'; $('.dice').innerHTML = ''; return; }
   G = lista(); g = R.gitaDi(s, g.id); nb = Math.min(nb, g.bus.length - 1); const c = R.contoGita(s, g.id), ps = R.attive(s, g.id), qui = ps.filter(p => p.bus === bus().id), cap = R.capienza(s, g), deve = ps.filter(p => R.residuo(s, p) > 0), posti = k => qui.filter(p => R.statoPag(s, p) === k).reduce((a, p) => a + p.posti.length, 0), lib = R.postiLiberi(s, g.id, bus().id).length;
-  document.documentElement.dataset.l = R.mezzoDi(s, bus()).livrea; $('.titolo').innerHTML = `<h1>${esc(g.nome)}</h1><p>${dt(g.data, { weekday: 'long', day: 'numeric', month: 'long' })}, ${tra(g)}</p>`;
+  document.documentElement.dataset.l = R.mezzoDi(s, bus()).livrea; $('.titolo').innerHTML = `<h1>${esc(g.nome)}</h1><p>${dt(g.data, { weekday: 'long', day: 'numeric', month: 'long' })}, ${tra(g)}${R.mezzoDi(s, bus()).esterno ? `, ${esc(R.mezzoDi(s, bus()).nome.toLowerCase())}` : ''}</p>`;
   $('.numeri').innerHTML = `<div><b class="g">${c.persone}</b><span>prenotati</span></div><div><b>${cap - c.persone}</b><span>posti liberi</span></div><div><b>${eur(c.daIncassare)}</b><span>da incassare</span></div>`;
   $('.gite').innerHTML = G.map(x => `<button data-g="${x.id}" aria-pressed="${x.id === g.id}"><b>${dt(x.data, { day: 'numeric', month: 'short' })}</b>${esc(x.nome.split(/,| e | sulla | di V/)[0].replace('Carnevale', 'Venezia'))}</button>`).join('') + '<button data-az="nuovaGita"><b>+</b>Nuova</button>';
   { const n = $('.gite'), b = n.querySelector('[aria-pressed=true]'); if (b) n.scrollLeft = b.offsetLeft - (n.clientWidth - b.offsetWidth) / 2; }
@@ -76,16 +77,16 @@ function testi() {
     : f === 'deve' ? `<p><b>${deve.length ? `Mancano ${eur(c.daIncassare)}` : 'Hanno pagato tutti'}</b>${deve.length ? `Da ${pl(deve.length, 'cliente', 'clienti')}. Più il sedile è alto, più deve.` : ''}</p>${deve.length ? '<button class="az" data-elenco>Elenco</button>' : ''}` : f === 'liberi' ? `<p><b>${pl(lib, 'posto libero', 'posti liberi')}</b>Su questo bus</p>` : f === 'ferm' ? leg(g.fermate.map((y, i) => [FERM[i], `${y.ora} ${esc(y.nome)}`]).sort((a, b) => a[1].localeCompare(b[1]))) : leg([[COL.pagato, `Pagati ${posti('pagato')}`], [COL.acconto, `Acconto ${posti('acconto')}`], [COL.dapagare, `Da pagare ${posti('dapagare')}`], [LIBERO, `Liberi ${lib}`]]);
 }
 /* la foto fa da copertina finché il bus in 3D non è pronto, e resta se il 3D non parte */
-let tre = false; const fotoBus = () => FOTO[mezzoOra().livrea], vera = () => tre ? null : fotoBus();
+let tre = false; const fotoBus = () => FOTO[mezzoOra().livrea || 'grigia'], vera = () => tre ? null : fotoBus();
 /* mette la foto nella zona libera, con riflesso, fari e una lama di luce; rifatta solo se cambia bus o schermo */
 function mettiFoto(anima) { const f = vera(), box = $('#foto'); if (!f) return; const r = $('#zona').getBoundingClientRect(), a = $('#app').getBoundingClientRect(), st = innerWidth < 900, k = Math.min((r.width - (st ? 14 : 120)) / f.w, (r.height - 20) / f.h * (st ? 1 : 1.08)), w = f.w * k, h = f.h * k, x = r.left - a.left + (r.width - w) / 2, y = r.top - a.top + (r.height - h) * (st ? .5 : .35), b = `left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
   box.style.setProperty('--py', (y + h * .82) / a.height * 100 + '%'); box.style.setProperty('--v0', f.verso); box.innerHTML = `<div class="b" style="${b};--rot:${f.rot}"><div class="omb"></div><img src="${f.src}" alt=""><div class="luce" style="--m:url(${f.src})"></div>${f.fari.map(([x, y, d]) => `<i class="faro" style="left:${x}%;top:${y}%;--d:${d}%"></i>`).join('')}</div>`; box.classList.remove('entra', 'esce', 'apre'); if (anima) { void box.offsetWidth; box.classList.add('entra'); } }
 const vista = () => $('#app').classList.toggle('conf', !aperto && !!vera());
 let giroFoto = 0;
 function vai(entra = true) { const id = ++giroFoto, era = $('#app').classList.contains('conf'); if (!aperto && era && $('#foto .b')) { $('#foto').classList.remove('entra'); $('#foto').classList.add('esce'); testi(); setTimeout(() => { if (id !== giroFoto) return; vista(); mettiFoto(true); }, 430); } else { vista(); mettiFoto(!aperto); } vaiBus(entra); }
-function vaiBus(entra) { sel = null; $('#nome').classList.remove('su'); testi(); if (!B) return; const m = mezzoOra(); if (entra) B.monta({ livrea: m.livrea, file: m.file, davanti: m.davanti, lato: fotoBus() ? -fotoBus().verso : 1, meta: vet ? (m.soloNoleggio ? '' : 'DELGROSSO') : META[g.id] || g.nome.toUpperCase().slice(0, 16), pronto: () => { if (!tre) { tre = true; vista(); } B.vesti(veste); if (aperto) setTimeout(() => aperto && B.apri(true), 1500); } }).then(prepara).catch(e => { console.error(e); if (tre) { tre = false; vista(); mettiFoto(true); } }); }
+function vaiBus(entra) { sel = null; $('#nome').classList.remove('su'); testi(); if (!B) return; const m = mezzoOra(); if (entra) B.monta({ livrea: m.livrea || 'grigia', file: m.file, davanti: m.davanti, lato: fotoBus() ? -fotoBus().verso : 1, meta: vet ? (m.soloNoleggio ? '' : 'DELGROSSO') : META[g.id] || g.nome.toUpperCase().slice(0, 16), pronto: () => { if (!tre) { tre = true; vista(); } B.vesti(veste); if (aperto) setTimeout(() => aperto && B.apri(true), 1500); } }).then(prepara).catch(e => { console.error(e); if (tre) { tre = false; vista(); mettiFoto(true); } }); }
 /* gli altri bus delle prossime gite si scaricano con calma, così il cambio è immediato */
-const prepara = () => setTimeout(() => { for (const l of new Set(G.flatMap(x => x.bus.map(b => R.mezzoDi(s, b).livrea)))) B.scarica(l).catch(() => 0); }, 2500);
+const prepara = () => setTimeout(() => { for (const l of new Set(G.flatMap(x => x.bus.map(b => R.mezzoDi(s, b).livrea || 'grigia')))) B.scarica(l).catch(() => 0); }, 2500);
 const apri = si => { if (si && vera()) { B?.apriSubito(); $('#foto').classList.add('apre'); } aperto = si; vista(); if (!si) setTimeout(() => mettiFoto(false), 500); sel = null; if (si) f = 'paga'; $('#nome').classList.remove('su'); testi(); B?.vesti(veste); B?.apri(si); };
 const elenco = () => { $('#foglio').innerHTML = `<h2>Chi deve pagare</h2><p>${esc(g.nome)}</p><ul>${R.attive(s, g.id).map(p => [p, R.residuo(s, p)]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).map(([p, r]) => `<li><span>${esc(p.nome)}<small>${pl(p.posti.length, 'posto', 'posti')}, ${esc(p.fermata)}</small></span><b>${eur(r)}</b></li>`).join('')}</ul><button class="az" data-via style="width:100%">Chiudi</button>`; $('#foglio').showModal(); $('#foglio').scrollTop = 0; };
 document.addEventListener('click', e => { if (e.target === $('#foglio')) return $('#foglio').close(); const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
@@ -100,22 +101,24 @@ const ridisegna = () => { testi(); S.prossima(); B?.vesti(veste); S.aggiorna(); 
 function scegli(id) { if (id === g.id && !vet) return; vet = null; g = R.gitaDi(s, id); nb = 0; vai(); }
 /* uscendo dalla vetrina torna il bus della gita */
 const esci = () => { if (vet) { vet = null; aperto = false; B?.apri(false); vai(); } };
-const A = { oggi, chi: AC.dentro(s.operatori) || 'Nicola', get s() { return s; }, gita: () => g, id: nuovoId, avviso, scegli,
-  prova(ops, msg, definitivo) { const era = s; let n = s; for (let i = 0; i < ops.length; i += 3) n = ops[i](n, ops[i + 1], { id: ops[i + 2] || nuovoId(), chi: A.chi, ora: new Date().toISOString() }); s = n; const ok = DB.salva(oggi, s); ridisegna(); avviso(ok ? msg || 'Salvato' : 'Memoria piena: resta solo finché tieni aperta la pagina. Togli qualche immagine dalle locandine.', definitivo ? null : era); return true; },
+const A = { oggi, chi: vero?.chi || AC.dentro(s.operatori) || 'Nicola', get vero() { return vero; }, get s() { return s; }, gita: () => g, id: nuovoId, avviso, scegli,
+  prova(ops, msg, definitivo) { if (VERO) throw new Error('Sola lettura: qui i dati veri non si possono modificare. Fallo dal gestionale attuale.'); const era = s; let n = s; for (let i = 0; i < ops.length; i += 3) n = ops[i](n, ops[i + 1], { id: ops[i + 2] || nuovoId(), chi: A.chi, ora: new Date().toISOString() }); s = n; const ok = DB.salva(oggi, s); ridisegna(); avviso(ok ? msg || 'Salvato' : 'Memoria piena: resta solo finché tieni aperta la pagina. Togli qualche immagine dalle locandine.', definitivo ? null : era); return true; },
   fai(ops, msg) { try { return A.prova(ops, msg); } catch (e) { avviso(e.message); return false; } },
   /* il bus in 3D si rifà quando cambia la piantina */
   rimonta() { vaiBus(true); },
   /* cambi che non sono operazioni, come segnare letto: si salvano e basta */
-  zitto(n) { s = n; DB.salva(oggi, s); S.aggiorna(); },
-  esci() { AC.esci(); accedi(); },
+  zitto(n) { s = n; VERO ? V.salvaLette(s.lette) : DB.salva(oggi, s); S.aggiorna(); },
+  esci() { if (VERO) return V.esci(); AC.esci(); accedi(); },
   vetrina(id) { vet = id; aperto = false; vai(); A.vai('bus', true); },
   vai(k, guarda) { if (!guarda) esci(k); if ($('#foglio').open) $('#foglio').close(); S.mostra(k); if (k === 'bus') mettiFoto(false); if (location.hash.slice(1) !== k) location.hash = k; },
-  azzera() { DB.azzera(); s = DB.crea(oggi); g = lista()[0]; nb = 0; aperto = false; vai(); A.vai('bus'); S.mostra('bus'); avviso('Dati di prova ripristinati'); } };
+  azzera() { if (VERO) return; DB.azzera(); s = DB.crea(oggi); g = lista()[0]; nb = 0; aperto = false; vai(); A.vai('bus'); S.mostra('bus'); avviso('Dati di prova ripristinati'); } };
 const S = sezioni(A); addEventListener('hashchange', () => { const k = location.hash.slice(1); if (k === S.ora) return; esci(); S.mostra(k); if (S.ora === 'bus') mettiFoto(false); });
 document.addEventListener('keydown', e => { if (e.key === '/' && !$('#foglio').open && !document.documentElement.dataset.web && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); S.piu(); } });
 $('#avviso').addEventListener('click', e => { if (!e.target.closest('[data-indietro]') || !prima) return; s = prima; prima = null; if (!s.gite.some(x => x.id === g.id)) { g = lista()[0] || s.gite.at(-1); nb = 0; vai(); if (S.ora === 'gita') A.vai('bus'); } DB.salva(oggi, s); ridisegna(); avviso('Operazione annullata'); });
 function accedi() { document.body.classList.add('fuori'); AC.schermata($('#accesso'), s.operatori, (o, web) => { A.chi = o; S.suona(); document.body.classList.remove('fuori'); if (web) S.web(); else S.mostra(S.ora); avviso('Ciao ' + o); }); }
-if (!AC.dentro(s.operatori)) accedi();
+if (!VERO && !AC.dentro(s.operatori)) accedi();
+/* dati veri: si rileggono ogni minuto, e quando si torna sulla pagina, senza disturbare chi sta scrivendo */
+if (VERO) { let leggo = false, ultima = Date.now(); const rileggi = async (subito) => { if (leggo || document.hidden || $('#foglio').open || (!subito && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))) return; leggo = true; try { const x = await V.carica(oggi); if (!$('#foglio').open) { vero = x; s = x.s; ultima = Date.now(); if (!s.gite.some(y => y.id === g.id)) { g = lista()[0] || s.gite.at(-1); nb = 0; vai(); } ridisegna(); } if (subito === 1) avviso('Dati aggiornati'); } catch (e) { if (e.fuori) return V.esci(); if (subito === 1) avviso(e.message); } finally { leggo = false; } }; A.rileggi = () => rileggi(1); setInterval(rileggi, 60000); document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - ultima > 20000) rileggi(2); }); }
 testi(); S.prossima(); vista(); mettiFoto(true); S.mostra(location.hash.slice(1)); S.suona();
 try {
   const [{ bus3d }] = await Promise.all([import('./js/bus3d.js'), document.fonts?.load('800 20px Archivo').catch(() => 0)]);

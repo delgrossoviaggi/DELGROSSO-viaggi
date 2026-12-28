@@ -5,7 +5,7 @@ import * as PP from './paypal.js';
 import * as U from './ufficio.js';
 import { pdf } from './pdf.js';
 export function postiPagine(K) {
-  const { A, st, bott, lista, foglio, chiudi, mostra, scarica, campo, scelta, piede, wa, esc, eur, dt, pl, breve, T, im } = K, s = () => A.s, oggi = A.oggi, D = document.querySelector('#foglio'), num = Number.isInteger, mezzi = () => s().mezzi.filter(m => !m.soloNoleggio), gita = id => R.gitaDi(s(), id), aperte = () => s().gite.filter(g => !g.chiusa && g.data >= oggi).sort((a, b) => a.data.localeCompare(b.data));
+  const { A, st, bott, lista, foglio, chiudi, mostra, scarica, campo, scelta, piede, wa, esc, eur, dt, pl, breve, T, im } = K, s = () => A.s, oggi = A.oggi, D = document.querySelector('#foglio'), num = Number.isInteger, mezzi = () => s().mezzi.filter(m => !m.soloNoleggio && !m.esterno), gita = id => R.gitaDi(s(), id), aperte = () => s().gite.filter(g => !g.chiusa && g.data >= oggi).sort((a, b) => a.data.localeCompare(b.data));
   Object.assign(st, { pi: null, autG: '', autV: 'andata', paga: '', pagaFatto: '', cart: '' });
 
   /* ---------- PIANTINE ---------- */

@@ -145,13 +145,17 @@ export function esegui(s, ctx, testo, fn) {
   n.registro.unshift({ id: ctx.id, ora: ctx.ora, chi: ctx.chi, testo: t || testo });
   return n;
 }
+/* stesso telefono scritto in modi diversi (+39, spazi): la stessa persona. Senza telefono non si può dire */
+export const telKey = t => { const x = String(t || '').replace(/\D/g, '').replace(/^(00)?39(?=\d{9,10}$)/, ''); return x.length >= 6 ? x : ''; };
+export const bloccato = (s, tel) => { const k = telKey(tel); return k ? s.bloccati?.find(b => b.k === k) || null : null; };
 export const prenota = (s, d, ctx) => esegui(s, ctx, '', n => {
   const g = aperta(gitaDi(n, d.gita)), nome = String(d.nome || '').trim().replace(/\s+/g, ' ');
   if (nome.length < 2) throw new Error('Scrivi il nome del cliente.');
   if (!g.fermate.some(f => f.nome === d.fermata)) throw new Error('Scegli la fermata.');
-  const posti = controllaPosti(n, g, d.bus, d.posti);
+  const no = bloccato(n, d.tel); if (no) throw new Error(`${no.nome} è tra i clienti bloccati: ${no.motivo}.`);
+  const posti = controllaPosti(n, g, d.bus, d.posti), nota = String(d.nota || '').trim().slice(0, 300);
   if (d.consenso) n.consensi[chiave(nome, d.tel)] = { si: true, ora: ctx.ora, chi: ctx.chi };
-  n.prenotazioni.push({ id: ctx.id, gita: g.id, bus: d.bus, nome, tel: String(d.tel || '').trim(), fermata: d.fermata, posti, totale: prezzoDi(g, d.fermata) * posti.length, creata: ctx.ora, annullata: false, salito: false });
+  n.prenotazioni.push({ id: ctx.id, gita: g.id, bus: d.bus, nome, tel: String(d.tel || '').trim(), fermata: d.fermata, posti, totale: prezzoDi(g, d.fermata) * posti.length, creata: ctx.ora, annullata: false, salito: false, ...(nota ? { nota } : {}) });
   return `Prenotazione di ${nome}, ${g.nome}, posti ${posti.join(', ')}`;
 });
 export const incassa = (s, d, ctx) => esegui(s, ctx, '', n => {
