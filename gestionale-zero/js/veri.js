@@ -74,7 +74,7 @@ const spezza = n => /\s-|-\s|\|/.test(String(n || '')) ? String(n).split(/\s*\|\
 export const nomeOperatore = o => bello(o.nome || o.username).split(' ')[0];
 /* una riga può contenere più fermate: come si leggono qui e come sono scritte nel database */
 export const partiFermata = nome => { const X = spezza(nome); return X.map(x => ({ nome: bello(x), scritta: x, sola: X.length === 1 })); };
-const METODO = x => /contant/i.test(x || '') ? 'Contanti' : /paypal/i.test(x || '') ? 'PayPal' : /pos|carta/i.test(x || '') ? 'POS' : /bonif/i.test(x || '') ? 'Bonifico' : 'Contanti';
+const METODO = x => /contant/i.test(x || '') ? 'Contanti' : /paypal/i.test(x || '') ? 'PayPal' : /pos|carta/i.test(x || '') ? 'POS' : /bonif/i.test(x || '') ? 'Bonifico' : /^altro$/i.test(x || '') ? 'Non indicato' : 'Contanti';
 export function piantina(conf) {
   const file = [], bloccati = []; for (const r of conf?.rows || []) file.push((r.cells || []).slice(0, 5).map(c => { if (c.type !== 'seat') return ['aisle', 'door', 'wc', 'table'].includes(c.type) ? c.type : 'empty'; const n = parseInt(c.label || c.id, 10); if (!(n > 0)) return 'empty'; if (c.status && c.status !== 'available') bloccati.push(n); return n; }));
   return file.length ? { file, ...(num(conf.davanti) ? { davanti: num(conf.davanti) } : {}), ...(bloccati.length ? { bloccati } : {}) } : null;
