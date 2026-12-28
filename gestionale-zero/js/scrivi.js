@@ -5,6 +5,7 @@ import * as R from './regole.js';
 import * as M from './gestione.js';
 import * as U from './ufficio.js';
 import * as AT from './attesa.js';
+import * as PP from './paypal.js';
 import { gestione } from './scrivi-gestione.js';
 import { altro } from './scrivi-altro.js';
 import { cambiate } from './extra.js';
@@ -31,10 +32,10 @@ export const spiega = m => { const s = String(m || ''), k = Object.keys(DETTI).f
 
 /* ---------- linea: una richiesta alla volta, mai ripetuta ---------- */
 export function linea({ fetch: f = (...a) => globalThis.fetch(...a), token = entrato, attesa = 20000 } = {}) {
-  async function manda(via, metodo, corpo, tipo = 'application/json') {
+  async function manda(via, metodo, corpo, tipo = 'application/json', volte = corpo instanceof Blob ? 6 : 1) {
     const scrive = metodo !== 'GET', t = await token();
     if (scrive && globalThis.navigator?.onLine === false) throw ferma('Sei senza linea: non è stato registrato niente.', { rete: true });
-    const c = new AbortController(), o = setTimeout(() => c.abort(), corpo instanceof Blob ? attesa * 6 : attesa); let r, d = null;
+    const c = new AbortController(), o = setTimeout(() => c.abort(), attesa * volte); let r, d = null;
     try { r = await f(API + via, { method: metodo, signal: c.signal, cache: 'no-store', headers: { apikey: CHIAVE, Accept: 'application/json', Authorization: 'Bearer ' + t, ...(corpo ? { 'Content-Type': tipo } : {}), ...(scrive && via.startsWith('/rest/') && !via.includes('/rpc/') ? { Prefer: 'return=representation' } : {}) }, ...(corpo ? { body: corpo instanceof Blob ? corpo : JSON.stringify(corpo) } : {}) }); const x = await r.text(); try { d = x ? JSON.parse(x) : null; } catch { d = null; } }
     catch { throw scrive ? ferma(INCERTO, { incerto: true, rete: true }) : ferma('Nessuna connessione, o linea lenta: non è stato registrato niente.', { rete: true }); } finally { clearTimeout(o); }
     if (r.ok) return d; const detto = d?.message || d?.error;
@@ -44,7 +45,7 @@ export function linea({ fetch: f = (...a) => globalThis.fetch(...a), token = ent
   const q = o => '?' + new URLSearchParams(o);
   /* un file: data URL → deposito. Restituisce dove sta */
   const carica = async (deposito, dove, dati) => { const [t, x] = dati.split(','), tipo = t.slice(5).split(';')[0], b = new Blob([Uint8Array.from(atob(x), c => c.charCodeAt(0))], { type: tipo }), via = `${dove}.${{ 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'application/pdf': 'pdf' }[tipo]}`; await manda(`/storage/v1/object/${deposito}/${via}`, 'POST', b, tipo); return { via, tipo, peso: b.size, pubblico: `${API}/storage/v1/object/public/${deposito}/${via}` }; };
-  return { carica, via: x => manda('/storage/v1/object/' + x, 'DELETE'), togli: async (tab, id, col = 'id') => { const x = await manda(`/rest/v1/${tab}${q({ [col]: 'eq.' + id })}`, 'DELETE'); if (!x?.length) throw ferma('Non c’era più: aggiorna.'); }, leggi: (tab, o) => manda(`/rest/v1/${tab}${q(o)}`, 'GET'), rpc: (nome, d) => manda('/rest/v1/rpc/' + nome, 'POST', d), metti: (tab, d) => manda('/rest/v1/' + tab, 'POST', d), cambia: async (tab, id, d) => { const x = await manda(`/rest/v1/${tab}${q({ id: 'eq.' + id })}`, 'PATCH', d); if (!x?.length) throw ferma('Non è stato modificato niente: aggiorna e riprova.'); return x[0]; } };
+  return { carica, via: x => manda('/storage/v1/object/' + x, 'DELETE'), togli: async (tab, id, col = 'id') => { const x = await manda(`/rest/v1/${tab}${q({ [col]: 'eq.' + id })}`, 'DELETE'); if (!x?.length) throw ferma('Non c’era più: aggiorna.'); }, leggi: (tab, o) => manda(`/rest/v1/${tab}${q(o)}`, 'GET'), rpc: (nome, d) => manda('/rest/v1/rpc/' + nome, 'POST', d), funzione: (nome, d) => manda('/functions/v1/' + nome, 'POST', d, undefined, 3), metti: (tab, d) => manda('/rest/v1/' + tab, 'POST', d), cambia: async (tab, id, d) => { const x = await manda(`/rest/v1/${tab}${q({ id: 'eq.' + id })}`, 'PATCH', d); if (!x?.length) throw ferma('Non è stato modificato niente: aggiorna e riprova.'); return x[0]; } };
 }
 
 /* ---------- la prenotazione com'è adesso nel database ---------- */
@@ -93,6 +94,13 @@ const SA = new Map([
   }]],
   [R.incassa, ['L’incasso', (L, x) => paga(L, x, false)]],
   [R.rimborsa, ['Il rimborso', (L, x) => paga(L, x, true)]],
+  /* soldi veri: la cifra la ricontrolla la funzione su PayPal, il rimborso entra nei conti solo quando PayPal lo conferma */
+  [PP.rimborsaTutto, ['Il rimborso PayPal', async (L, { d, prima }) => {
+    let r; try { r = await L.funzione('dg114-paypal-conti', { action: 'rimborsa', bookingId: d.pren, cent: d.cent }); } catch (e) { throw Object.assign(e, { rileggi: true }); } if (!r?.success) throw ferma(r?.error || INCERTO, { rileggi: true });
+    if (d.annulla && !pren(prima, d.pren).annullata) try { await disdici(L, prima, d.pren); } catch (e) { throw ferma(`Il rimborso è fatto. La prenotazione non è stata annullata: ${e.message}`, { parziale: true, fuori: e.fuori }); }
+    return r.attesa ? 'PayPal lo sta completando: entra nei conti appena è finito' : '';
+  }, d => d.cent > 0 ? '' : 'Riapri il rimborso: manca l’importo.']],
+  [PP.aggiorna, ['La lettura di PayPal', async L => { const r = await L.funzione('dg114-paypal-conti', { action: 'aggiorna' }); if (!r?.success) throw ferma(r?.error || 'PayPal non risponde.'); return r.problemi ? 'Alcuni pagamenti non si leggono: guarda «In contatto con PayPal»' : ''; }]],
   [R.annulla, ['L’annullamento', (L, x) => disdici(L, x.prima, x.d.pren), (d, s) => d.trattieni && !s.extra ? 'Annullare tenendo i soldi non si salva ancora sui dati veri: annulla senza la spunta.' : '']],
   [U.liberaScaduti, ['L’annullamento', async (L, x) => { let k = 0; for (const id of x.d.ids) try { await disdici(L, x.prima, id); k++; } catch (e) { throw k ? ferma(`${k} annullate su ${x.d.ids.length}. ${e.message}`, { parziale: true }) : e; } }]],
   [R.cambiaPosti, ['Il cambio di posto', trasferisci]],
