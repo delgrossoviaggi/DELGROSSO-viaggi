@@ -43,3 +43,7 @@ test('gita fatta: chi ha disdetto perde quanto ha pagato; se la gita non parte, 
   const dopo = prova(() => {}); assert.ok(!dopo.p.trattenuto); assert.equal(dopo.q.daRendere, 4000);
   const saltata = prova(v => { v.data_partenza = R.piuGiorni(OGGI, -5); v.stato = 'Annullato'; }); assert.ok(!saltata.p.trattenuto); assert.equal(saltata.q.daRendere, 4000);
 });
+test('una prova PayPal chiusa con metodo Altro va a zero senza toccare cassa e conto PayPal', () => {
+  const prima = di().s, d = righe(); d.pagamenti.push({ id: 'chiusura', prenotazione_id: 'p3', viaggio_id: 'v2', importo: -20, tipo: 'Rimborso', stato: 'Registrato', metodo: 'Altro', data_pagamento: OGGI, created_at: OGGI + 'T10:00:00Z', incassato_da_user_id: d.pagamenti[0].incassato_da_user_id });
+  const { s } = componi(d, OGGI); assert.equal(R.pagato(s, 'p3'), 0); assert.equal(PP.saldo(s), PP.saldo(prima)); for (const c of ['Nicola', 'Raffaele']) assert.equal(R.cassa(s, c), R.cassa(prima, c));
+});
