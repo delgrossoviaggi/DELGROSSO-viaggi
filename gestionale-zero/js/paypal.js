@@ -1,4 +1,4 @@
-/* PAYPAL. `s.pp.conto` è l'estratto del conto PayPal: qui è finto, nel gestionale vero arriverà da PayPal. `s.movimenti` è la contabilità.
+/* PAYPAL. `s.pp.conto` è l'estratto del conto PayPal: nella prova è finto, con i dati veri lo compone veri.js da incassi, commissioni e rimborsi letti da PayPal (funzione dg114-paypal-conti). `s.movimenti` è la contabilità.
    Ogni transazione dell'estratto diventa registrazioni collegate (campo tx): l'incasso intero, la commissione come spesa, il rimborso.
    Commissioni e importi si leggono sempre da PayPal, non si calcolano. I due lati si confrontano in `quadratura`. */
 import * as R from './regole.js';
@@ -39,7 +39,7 @@ export const classifica = (s, d, ctx) => R.esegui(s, ctx, '', n => {
 /* RIMBORSO TOTALE: restituisce al cliente tutto quanto ha pagato con PayPal. Prima si controlla, poi si chiede a PayPal, poi si registra ciò che PayPal ha fatto */
 export function preparaRimborso(s, pren, oggi) {
   const p = R.prenDi(s, pren), q = incassiDi(s, pren).filter(t => t.lordo > rimborsato(s, t.id)), cent = rimborsabile(s, pren), perso = somma(q, t => t.comm), disp = saldo(s);
-  const no = !cent ? (incassiDi(s, pren).length ? 'È già stato rimborsato tutto.' : 'Questo cliente non ha pagato con PayPal.') : q.some(t => R.giorniTra(R.giornoDi(t.ora), oggi) > GIORNI_RIMBORSO) ? `Sono passati più di ${GIORNI_RIMBORSO} giorni: PayPal non accetta più il rimborso. Restituisci con un bonifico.` : disp < cent ? 'Il saldo PayPal non basta per questo rimborso.' : '';
+  const no = !cent ? (incassiDi(s, pren).length ? 'È già stato rimborsato tutto.' : 'Questo cliente non ha pagato con PayPal.') : q.some(t => R.giorniTra(R.giornoDi(t.ora), oggi) > GIORNI_RIMBORSO) ? `Sono passati più di ${GIORNI_RIMBORSO} giorni: PayPal non accetta più il rimborso. Restituisci con un bonifico.` : !s.pp?.vero && disp < cent ? 'Il saldo PayPal non basta per questo rimborso.' : '';
   return { p, incassi: q, cent, perso, prima: disp, dopo: disp - cent, no, altro: R.pagatoAltrove(s, pren) };
 }
 export const rimborsaTutto = (s, d, ctx) => R.esegui(s, ctx, '', n => {
