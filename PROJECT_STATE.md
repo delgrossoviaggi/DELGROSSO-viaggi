@@ -23,7 +23,7 @@
 
 **Niente prenotazioni perse (27/12)**
 - `js/ripresa.js`: chi ricarica o riapre il sito ritrova la prenotazione da pagare (barra «Paga ora», link da copiare o mandare su WhatsApp, avviso dentro Instagram/Facebook/TikTok). Dopo la prenotazione l'indirizzo diventa `paga.html#…`.
-- Avvisi (`dg108-avvisi`): «DA PAGARE» appena prenota, «Pagati online» quando paga. Dal 28/12 li chiede il database (inneschi `dg108_avvisa_*`, patch `dg108_avvisi_pagamenti_20261228.sql` ESEGUITA): un avviso per ogni prenotazione dal sito e uno per ogni pagamento, contanti compresi, tranne a chi lo registra. Per spegnerli: togliere i due inneschi.
+- Avvisi (`dg108-avvisi`): «DA PAGARE» appena prenota, «Pagati online» quando paga. Dal 28/12 li chiede il database (inneschi `dg108_avvisa_*`, patch `dg108_avvisi_pagamenti_20261228.sql` ESEGUITA): un avviso per ogni prenotazione (sito e gestionale) e uno per ogni pagamento, contanti compresi, anche a chi li registra (patch `dg108_avvisi_tutti_20261228.sql`). Per spegnerli: togliere i due inneschi.
 - PayPal primo metodo, poi carta. Tempo: `dg_private.paypal_config.minuti_pagamento` = 120.
 - Diario dei passaggi nei registri di `dg-paypal` (v8), righe che iniziano con «diario»: pagina-aperta, carta-inviata, banca-chiusa, carta-senza-esito, carta-approvata, finestra-chiusa, errore. Per i passaggi falliti c'è anche lo stato dell'ordine PayPal.
 - Aperto: 3 tentativi con carta su 3 fermati prima dell'incasso; causa non ancora provata, guardare il diario al prossimo tentativo.
