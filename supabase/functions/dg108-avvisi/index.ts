@@ -9,6 +9,7 @@ import { newVapidKeys, sendPush } from "./push.ts";
 // - Riepilogo della sera: "sera" alle 20, chiamata dal database (pg_cron) con il codice segreto del Vault.
 // - Sito (senza accesso): "nuova" subito dopo una prenotazione, con il codice segreto della prenotazione:
 //   avvisa tutti i telefoni iscritti, una volta sola e solo per prenotazioni fatte da meno di 30 minuti.
+// - Pagamenti: "pagamento", chiamata dal database a ogni pagamento registrato; "pagata", dal sito dopo il pagamento online.
 // Le chiavi VAPID stanno nel Vault del database (create qui la prima volta): non passano mai dalla chat.
 const url = Deno.env.get("SUPABASE_URL") || "", key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 const sb = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -72,7 +73,6 @@ function ownersOf(stop) {
   return n && !r ? ["nicola"] : r && !n ? ["raffaele"] : ["nicola", "raffaele"];
 }
 const firstName = (x) => T(x).toLowerCase().split(/\s+/)[0] || "";
-const avvisati = new Set(); // pagamenti già annunciati da questa istanza
 async function phones(stop = null) {
   const r = await sb.from("push_subscriptions").select("id,endpoint,p256dh,auth,user_id,user_name,filtro,riepilogo").eq("active", true).not("user_id", "is", null);
   if (r.error) throw r.error;
@@ -141,6 +141,40 @@ async function evening() {
   };
 }
 
+/* il codice segreto che conosce solo il database (lo stesso del riepilogo della sera) */
+async function dalDatabase(segreto) {
+  if (!T(segreto)) return false;
+  const ok = await sb.rpc("dg108_cron_ok", { p_token: T(segreto) });
+  return !ok.error && ok.data === true;
+}
+/* un avviso per ogni pagamento, una volta sola: la prima chiamata che scrive in dg108_avvisi_pagamenti lo manda.
+   Etichetta diversa da quella della prenotazione: sul telefono restano tutti e due. */
+async function avvisaPagamento(id) {
+  const g = await sb.from("pagamenti").select("id,importo,tipo,stato,metodo,created_at,prenotazione_id,cliente,incassato_da,incassato_da_user_id").eq("id", id).maybeSingle();
+  if (g.error) throw g.error;
+  const p = g.data, v = Number(p && p.importo) || 0;
+  if (!p || !v || /annull|storn|bozza/i.test(T(p.stato))) return { skipped: "niente da avvisare" };
+  if (Date.now() - new Date(p.created_at).getTime() > 30 * 60 * 1000) return { skipped: "pagamento non recente" };
+  const claim = await sb.from("dg108_avvisi_pagamenti").upsert({ pagamento_id: id }, { onConflict: "pagamento_id", ignoreDuplicates: true }).select("pagamento_id");
+  if (claim.error) throw claim.error;
+  if (!(claim.data || []).length) return { alreadySent: true };
+  let res;
+  try {
+    const br = p.prenotazione_id ? await sb.from("prenotazioni").select("cliente,cliente_nome,posti,fermata_partenza,viaggio_id,totale,pagato").eq("id", p.prenotazione_id).maybeSingle() : { data: null };
+    const b = br.data || {}, tr = b.viaggio_id ? await sb.from("viaggi").select("titolo,destinazione,data_partenza").eq("id", b.viaggio_id).maybeSingle() : { data: null };
+    const w = tr.data || {}, n = Number(b.posti) || 1, resta = Math.max(0, (Number(b.totale) || 0) - (Number(b.pagato) || 0)), online = !p.incassato_da_user_id, rimborso = v < 0 || /rimbors/i.test(T(p.tipo));
+    /* chi l'ha registrato lo sa già: si avvisano gli altri telefoni */
+    const subs = (await phones(br.data ? b.fermata_partenza : null)).filter((x) => online || x.user_id !== p.incassato_da_user_id);
+    res = await deliver(subs, JSON.stringify({
+      title: rimborso ? `Rimborsati ${eur(Math.abs(v))}` : online ? `Pagati online ${eur(v)}` : `Incassati ${eur(v)}`,
+      body: `${nice(b.cliente_nome || b.cliente || p.cliente || "Cliente")}${b.viaggio_id ? `: ${n} ${n === 1 ? "posto" : "posti"} per ${tripLabel(w)}${dm(w.data_partenza) ? " del " + dm(w.data_partenza) : ""}` : ""}${online ? "" : `. ${T(p.metodo) || "Pagamento"}${T(p.incassato_da) ? ", registrato da " + nice(p.incassato_da) : ""}`}${br.data && !rimborso ? (resta >= 0.01 ? `. Restano ${eur(resta)}` : ". Tutto pagato") : ""}`,
+      tag: "pag-" + id, url: b.viaggio_id ? `/GESTIONALE/nuovo/#/viaggio/${b.viaggio_id}?tab=passeggeri&b=${p.prenotazione_id}` : "/GESTIONALE/nuovo/#/oggi",
+    }));
+  } catch (e) { res = { sent: 0, failed: 1 }; console.error("dg108-avvisi pagamento", e); }
+  if (res.sent === 0 && res.failed > 0) await sb.from("dg108_avvisi_pagamenti").delete().eq("pagamento_id", id);
+  return res;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: H });
   if (req.method !== "POST") return J({ success: false, error: "Metodo non consentito" }, 405);
@@ -152,22 +186,20 @@ Deno.serve(async (req) => {
       // Il cliente ha appena pagato online: si controlla nel gestionale, il browser non può dichiararlo. Vale solo nei 10 minuti dopo il pagamento.
       const id = T(body.bookingId);
       if (!UUID.test(id)) return J({ success: false, error: "ID non valido" }, 400);
-      const r = await sb.from("prenotazioni").select("id,cliente,cliente_nome,posti,fermata_partenza,viaggio_id,confirmation_token").eq("id", id).maybeSingle();
+      const r = await sb.from("prenotazioni").select("id,confirmation_token").eq("id", id).maybeSingle();
       if (r.error) throw r.error;
       if (!r.data || !T(r.data.confirmation_token) || T(body.token) !== T(r.data.confirmation_token)) return J({ success: false, error: "Richiesta non autorizzata" }, 403);
-      const g = await sb.from("pagamenti").select("id,importo,created_at").eq("prenotazione_id", id).eq("metodo", "PayPal").order("created_at", { ascending: false }).limit(1).maybeSingle();
+      const g = await sb.from("pagamenti").select("id,created_at").eq("prenotazione_id", id).eq("metodo", "PayPal").order("created_at", { ascending: false }).limit(1).maybeSingle();
       if (g.error) throw g.error;
       if (!g.data || Date.now() - new Date(g.data.created_at).getTime() > 10 * 60 * 1000) return J({ success: false, error: "Nessun pagamento recente" }, 409);
-      if (avvisati.has(g.data.id)) return J({ success: true, alreadySent: true });
-      avvisati.add(g.data.id);
-      const tr = r.data.viaggio_id ? await sb.from("viaggi").select("titolo,destinazione,data_partenza,bis_parent_id").eq("id", r.data.viaggio_id).maybeSingle() : { data: null };
-      const v = tr.data || {}, n = Number(r.data.posti) || 1;
-      const res = await deliver(await phones(r.data.fermata_partenza), JSON.stringify({
-        title: `Pagati online ${eur(Number(g.data.importo) || 0)}`,
-        body: `${nice(r.data.cliente_nome || r.data.cliente || "Cliente")}: ${n} ${n === 1 ? "posto" : "posti"} per ${tripLabel(v)}${dm(v.data_partenza) ? " del " + dm(v.data_partenza) : ""}`,
-        tag: "pren-" + id, url: `/GESTIONALE/nuovo/#/viaggio/${r.data.viaggio_id}?tab=passeggeri&b=${id}`,
-      }));
-      return J({ success: true, ...res });
+      return J({ success: true, ...await avvisaPagamento(g.data.id) });
+    }
+    if (action === "pagamento") {
+      // Ogni pagamento registrato, online o dagli operatori: lo chiama il database con il codice segreto del Vault.
+      const id = T(body.id);
+      if (!await dalDatabase(body.segreto)) return J({ success: false, error: "Richiesta non autorizzata" }, 403);
+      if (!UUID.test(id)) return J({ success: false, error: "ID non valido" }, 400);
+      return J({ success: true, ...await avvisaPagamento(id) });
     }
 
     if (action === "nuova") {
@@ -176,7 +208,7 @@ Deno.serve(async (req) => {
       const r = await sb.from("prenotazioni").select("id,cliente,cliente_nome,posti,fermata_partenza,created_at,push_notified_at,viaggio_id,riserva_aziendale,confirmation_token,telefono,totale,pagato,stato").eq("id", id).maybeSingle();
       if (r.error) throw r.error;
       if (!r.data) return J({ success: false, error: "Prenotazione non trovata" }, 404);
-      if (!T(r.data.confirmation_token) || T(body.token) !== T(r.data.confirmation_token)) return J({ success: false, error: "Richiesta non autorizzata" }, 403);
+      if (!await dalDatabase(body.segreto) && (!T(r.data.confirmation_token) || T(body.token) !== T(r.data.confirmation_token))) return J({ success: false, error: "Richiesta non autorizzata" }, 403);
       const age = Date.now() - new Date(r.data.created_at).getTime();
       if (!Number.isFinite(age) || age < -60000 || age > 30 * 60 * 1000) return J({ success: false, error: "Prenotazione non recente" }, 403);
       if (r.data.riserva_aziendale || r.data.push_notified_at) return J({ success: true, alreadySent: true });

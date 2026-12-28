@@ -1,0 +1,33 @@
+/* COLORE: ogni area del gestionale ha il suo. --a è il colore dei testi e dei segni, --ap il pieno su cui si scrive in bianco (contrasto almeno 4,5). Si carica per ultimo. */
+[data-area=gite],[data-a=gite]{--a:#ff8a5f;--ap:#cf3f14;--ap2:#a8204a}
+[data-area=soldi],[data-a=soldi]{--a:#43d9a2;--ap:#0a7a55;--ap2:#0b6474}
+[data-area=bus],[data-a=bus]{--a:#74adff;--ap:#2360dc;--ap2:#5a3fd0}
+[data-area=clienti],[data-a=clienti]{--a:#ff86b8;--ap:#c4246b;--ap2:#8a2fb5}
+[data-area=ufficio],[data-a=ufficio]{--a:#b19aff;--ap:#6a47dc;--ap2:#2f5fd0}
+[data-tema=chiaro][data-area=gite],[data-tema=chiaro] [data-a=gite]{--a:#c23e10}[data-tema=chiaro][data-area=soldi],[data-tema=chiaro] [data-a=soldi]{--a:#08704d}[data-tema=chiaro][data-area=bus],[data-tema=chiaro] [data-a=bus]{--a:#1f57cc}[data-tema=chiaro][data-area=clienti],[data-tema=chiaro] [data-a=clienti]{--a:#b81f63}[data-tema=chiaro][data-area=ufficio],[data-tema=chiaro] [data-a=ufficio]{--a:#5d3bd0}
+:root[data-area]:not([data-area='']){--vt:var(--a)}
+/* la luce dell'area dietro al titolo: scorre via con la pagina */
+[data-area]:not([data-area='']) #pagina{background:radial-gradient(90% 300px at 4% -40px,color-mix(in oklab,var(--ap) 78%,transparent),transparent 72%) no-repeat local,radial-gradient(80% 280px at 100% -60px,color-mix(in oklab,var(--ap2) 66%,transparent),transparent 72%) no-repeat local,var(--bg)}
+[data-tema=chiaro]:not([data-area='']) #pagina{background:radial-gradient(90% 320px at 4% -40px,color-mix(in oklab,var(--ap) 34%,transparent),transparent 74%) no-repeat local,radial-gradient(80% 300px at 100% -60px,color-mix(in oklab,var(--ap2) 30%,transparent),transparent 74%) no-repeat local,var(--bg)}
+[data-area]:not([data-area='']) #pagina .testa p{color:color-mix(in srgb,var(--ink) 82%,transparent)}
+@media(min-width:900px){[data-area]:not([data-web]) #pagina::before{background:none}}
+[data-web] #cima{background:linear-gradient(color-mix(in srgb,var(--bg) 66%,transparent),color-mix(in srgb,var(--bg) 14%,transparent))}
+/* tasto principale e scelte accese */
+#pagina .bt.si,#foglio .bt.si,#pagina .seg .bt[aria-pressed=true],#pagina .filtri [aria-pressed=true]{background:var(--ap,var(--ink));color:#fff}[data-area=''] #foglio .bt.si{background:var(--ink);color:var(--bg)}
+@media(hover:hover){.bt.si:hover{filter:brightness(1.1)}}
+/* tessere del menu: segno pieno, fondo appena tinto */
+.gruppi [data-a] h2::before{content:'';display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:9px;background:var(--a);vertical-align:.08em}
+.gruppi [data-a] button{background:linear-gradient(150deg,color-mix(in oklab,var(--ap) 34%,var(--carta)),color-mix(in oklab,var(--ap2) 12%,var(--carta)) 75%)}[data-tema=chiaro] .gruppi [data-a] button{background:linear-gradient(150deg,color-mix(in oklab,var(--ap) 15%,#fff),#fff 80%)}
+.gruppi [data-a] svg{box-sizing:border-box;width:44px;height:44px;padding:10px;border-radius:14px;color:#fff;background:linear-gradient(140deg,var(--ap),var(--ap2))}.gruppi [data-a] small{color:color-mix(in srgb,var(--ink) 74%,transparent)}
+#lato [data-a] svg{stroke:var(--a)}#lato [data-a][aria-current]{background:linear-gradient(100deg,var(--ap),var(--ap2));color:#fff}#lato [data-a][aria-current] svg{stroke:#fff}
+/* tasti rapidi e barra */
+.tasti button svg{color:#fff}.tasti button:nth-child(1) svg{background:var(--v)}.tasti button:nth-child(n+2):nth-child(-n+5) svg{background:linear-gradient(140deg,var(--q),var(--q2))}.tasti button:nth-child(2){--q:#2360dc;--q2:#5a3fd0}.tasti button:nth-child(3){--q:#c4246b;--q2:#8a2fb5}.tasti button:nth-child(4){--q:#0a7a55;--q2:#0b6474}.tasti button:nth-child(5){--q:#6a47dc;--q2:#2f5fd0}
+.rapidi button{color:#fff;background:linear-gradient(145deg,var(--q),var(--q2))}.rapidi button small{color:#ffffffe0}.rapidi button:nth-child(6n+1){--q:#cf3f14;--q2:#a8204a}.rapidi button:nth-child(6n+2){--q:#0a7a55;--q2:#0b6474}.rapidi button:nth-child(6n+3){--q:#2360dc;--q2:#5a3fd0}.rapidi button:nth-child(6n+4){--q:#9a5200;--q2:#a8320f}.rapidi button:nth-child(6n+5){--q:#c4246b;--q2:#8a2fb5}.rapidi button:nth-child(6n){--q:#6a47dc;--q2:#2f5fd0}
+/* numeri in evidenza della versione web */
+.kpi>*{--q:#0a7a55;--q2:#0b6474;color:#fff;background:linear-gradient(145deg,var(--q),var(--q2))}.kpi>:nth-child(4n+2){--q:#cf3f14;--q2:#a8204a}.kpi>:nth-child(4n+3){--q:#2360dc;--q2:#5a3fd0}.kpi>:nth-child(4n){--q:#6a47dc;--q2:#8a2fb5}.kpi :is(span,small){color:#ffffffe6}.kpi b,.kpi button:hover b{color:#fff!important}
+/* il primo riquadro di ogni pagina porta un velo del colore */
+#pagina>.pan:not(.parte):first-of-type,#pagina>.testa+.pan:not(.parte),#pagina .parla{background:linear-gradient(165deg,color-mix(in oklab,var(--ap) 26%,var(--carta)),var(--carta) 62%)}[data-tema=chiaro] #pagina>.testa+.pan:not(.parte){background:linear-gradient(165deg,color-mix(in oklab,var(--ap) 11%,#fff),#fff 62%)}
+.barre button:not([aria-pressed=true]) .p i{opacity:.62}
+/* iniziali */
+.el .confac{grid-template-columns:auto minmax(0,1fr) auto}.faccia{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;font:650 15px/1 var(--car);letter-spacing:0;color:#fff;background:linear-gradient(140deg,var(--q),var(--q2))}.f0{--q:#cf3f14;--q2:#a8204a}.f1{--q:#0a7a55;--q2:#0b6474}.f2{--q:#2360dc;--q2:#5a3fd0}.f3{--q:#c4246b;--q2:#8a2fb5}.f4{--q:#6a47dc;--q2:#2f5fd0}.f5{--q:#9a5200;--q2:#a8320f}
+@media(forced-colors:active){.faccia,.kpi>*,.rapidi button{border:1px solid}}

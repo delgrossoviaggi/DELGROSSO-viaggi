@@ -1,0 +1,28 @@
+/* DA DOVE SALGONO. Costa da Natural Earth (pubblico dominio). Conta il paese della fermata scelta, non la residenza: quella il gestionale non la sa. */
+import * as R from './regole.js';
+export const COSTA = 'M-60 -164L-58 -155L-55 -147L10 -71L37 -46L68 -25L83 -14L102 17L159 74L174 84L200 94L217 98L223 103L228 113L230 137L233 149L238 157L246 161L255 163L265 168L279 182L295 189L331 196L349 202L355 208L368 223L372 227L380 229L398 243L406 247L415 249L425 251L475 251L528 263L548 263L621 251L692 255L803 241L841 251L854 256L863 272L871 272L870 281L873 292L876 314L878 322L876 332L873 339L865 348L856 357L848 361L840 364L832 371L819 385L805 398L759 421L748 437L745 459L746 483L753 503L762 518L775 529L802 548L830 557L837 563L843 569L925 607L995 646L1022 653L1030 660L1036 667L1054 679L1054 1000L-300 1000L-300 -164Z';
+const LUOGHI = [['San Severo', 41.685, 15.381, /san\s+severo|sansevero/], ['Apricena', 41.785, 15.445, /apricena/], ['San Nicandro', 41.838, 15.568, /san(?:n|\s+n)icandro/], ['Foggia', 41.462, 15.545, /foggia/], ['San Giovanni Rotondo', 41.706, 15.728, /san\s+giovanni\s+r/], ['San Marco in Lamis', 41.712, 15.636, /san\s+marco/], ['Rignano Garganico', 41.677, 15.588, /rignano/], ['Lesina', 41.864, 15.352, /lesina/], ['Poggio Imperiale', 41.824, 15.366, /poggio\s+imp/], ['Torremaggiore', 41.688, 15.291, /torremaggiore/], ['San Paolo di Civitate', 41.738, 15.262, /san\s+paolo/], ['Serracapriola', 41.806, 15.16, /serracapriola/], ['Chieuti', 41.846, 15.164, /chieuti/], ['Lucera', 41.508, 15.335, /lucera/], ['Troia', 41.361, 15.309, /\btroia/], ['Manfredonia', 41.627, 15.911, /manfredonia/], ['Monte Sant’Angelo', 41.707, 15.959, /monte\s+sant/], ['Mattinata', 41.71, 16.051, /mattinata/], ['Cagnano Varano', 41.828, 15.774, /cagnano/], ['Carpino', 41.844, 15.858, /carpino/], ['Ischitella', 41.905, 15.898, /ischitella/], ['Rodi Garganico', 41.928, 15.884, /\brodi\b/], ['Vico del Gargano', 41.896, 15.958, /\bvico\b/], ['Peschici', 41.946, 16.014, /peschici/], ['Vieste', 41.882, 16.176, /vieste/], ['Termoli', 41.999, 14.995, /termoli/], ['Campomarino', 41.957, 15.036, /campomarino/], ['Larino', 41.8, 14.911, /larino/], ['Campobasso', 41.56, 14.668, /campobasso/], ['Cerignola', 41.265, 15.895, /cerignola/], ['Orta Nova', 41.33, 15.711, /orta\s*nova/]];
+export const puntoVicino = (lat, lon) => [Math.round((lon - 14.2) * 440), Math.round((42.35 - lat) * 594)];
+const piano = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’'.]/g, ' ');
+/* «San Severo – Penny Via Apricena» è San Severo: vale il paese scritto per primo */
+export function paeseDi(fermata) { const x = piano(fermata); let best = null; for (const l of LUOGHI) { const i = x.search(l[3]); if (i >= 0 && (!best || i < best.i)) best = { i, nome: l[0] }; } return best?.nome || ''; }
+const km = (a, b) => Math.hypot((a[1] - b[1]) * 111.2, (a[2] - b[2]) * 82.9);
+/* dal = data della gita da cui contare ('' = da sempre) */
+export function daDove(s, dal = '') {
+  const by = new Map(), altre = new Map(); let persone = 0; const G = s.gite.filter(g => !g.annullata && g.data >= dal), luogo = n => LUOGHI.find(l => l[0] === n), voce = n => { if (!by.has(n)) { const l = luogo(n); by.set(n, { nome: n, p: puntoVicino(l[1], l[2]), persone: 0, prenotazioni: 0, cent: 0, gite: 0, clienti: new Set() }); } return by.get(n); };
+  for (const g of G) {
+    for (const n of new Set(g.fermate.map(f => paeseDi(f.nome)).filter(Boolean))) voce(n).gite++;
+    for (const p of R.attive(s, g.id)) { const n = paeseDi(p.fermata); persone += p.posti.length; if (!n) { altre.set(p.fermata, (altre.get(p.fermata) || 0) + p.posti.length); continue; } const v = voce(n); v.persone += p.posti.length; v.prenotazioni++; v.cent += p.totale; v.clienti.add(R.telKey(p.tel) || p.nome.toLowerCase()); }
+  }
+  const paesi = [...by.values()].map(v => ({ ...v, clienti: v.clienti.size, media: v.gite ? v.persone / v.gite : 0, parte: persone ? v.persone / persone : 0 })).sort((a, b) => b.persone - a.persone || a.nome.localeCompare(b.nome, 'it'));
+  /* paesi entro 25 km in linea d'aria da una fermata già usata, dove non ci si ferma ancora */
+  const usati = paesi.filter(v => v.gite || v.persone).map(v => luogo(v.nome)), nuovi = usati.length ? LUOGHI.filter(l => !by.has(l[0])).map(l => { const [d, u] = usati.map(u => [km(l, u), u]).sort((a, b) => a[0] - b[0])[0]; return { nome: l[0], p: puntoVicino(l[1], l[2]), km: Math.round(d), da: u[0] }; }).filter(x => x.km <= 25).sort((a, b) => a.km - b.km) : [];
+  return { paesi, nuovi, altre: [...altre].map(([nome, n]) => ({ nome, persone: n })).sort((a, b) => b.persone - a.persone), persone, gite: G.length };
+}
+/* consigli scritti dai numeri: dove la fermata porta poco e dove porta più di tutte */
+export function consigli(X) {
+  const out = [], P = X.paesi.filter(v => v.gite >= 2), top = P[0]; if (top?.persone) out.push({ tipo: 'forte', nome: top.nome, t: `${top.nome} è la tua fermata più forte`, d: `${Math.round(top.parte * 100)}% delle persone, in media ${uno(top.media)} a gita.` });
+  for (const v of [...P].filter(v => v !== top && v.media < 3).sort((a, b) => a.media - b.media).slice(0, 2)) out.push({ tipo: 'debole', nome: v.nome, t: `A ${v.nome} sale poca gente`, d: `In media ${uno(v.media)} a gita, su ${v.gite} gite. Prova con più pubblicità lì, oppure valuta se conviene fermarsi.` });
+  if (X.nuovi[0]) out.push({ tipo: 'nuovo', nome: X.nuovi[0].nome, t: `${X.nuovi[0].nome} è vicina e non ci passi`, d: `A circa ${X.nuovi[0].km} km in linea d’aria da ${X.nuovi[0].da}: puoi provare una fermata su una gita.` }); return out;
+}
+const uno = n => n.toLocaleString('it-IT', { maximumFractionDigits: 1 });
