@@ -1,5 +1,6 @@
 /* MODALITÀ PARTENZA: la mattina della gita. Fermate in ordine di orario, chi manca, minuti alla prossima. */
 import * as R from './regole.js';
+import { aBordo } from './gruppi.js';
 const quanti = xs => xs.reduce((a, p) => a + p.posti.length, 0), min = o => { const [h, m] = o.split(':').map(Number); return h * 60 + m; };
 /* le gite che si possono far partire: aperte, da oggi in poi, la più vicina per prima */
 export const partibili = (s, oggi) => s.gite.filter(g => !g.chiusa && !g.annullata && (g.fine || g.data) >= oggi).sort((a, b) => a.data.localeCompare(b.data));
@@ -8,7 +9,7 @@ export function tappe(s, gitaId) {
   const F = R.perFermata(s, gitaId).map(f => ({ ...f, t: f.ora ? min(f.ora) : null })), T = F.filter(f => f.t !== null).map(f => f.t), notte = T.length > 1 && Math.max(...T) - Math.min(...T) > 720;
   if (notte) for (const f of F) if (f.t !== null && f.t < 720) f.t += 1440;
   const via = R.gitaDi(s, gitaId).partiti || {};
-  return F.sort((a, b) => (a.t ?? 9e9) - (b.t ?? 9e9)).map(f => { const su = f.lista.filter(p => p.salito); return { ...f, persone: quanti(f.lista), salite: quanti(su), mancano: f.lista.filter(p => !p.salito), su, partito: via[f.nome] || '' }; });
+  return F.sort((a, b) => (a.t ?? 9e9) - (b.t ?? 9e9)).map(f => { const su = f.lista.filter(p => p.salito); return { ...f, persone: quanti(f.lista), salite: f.lista.reduce((a, p) => a + aBordo(p), 0), mancano: f.lista.filter(p => !p.salito), su, partito: via[f.nome] || '' }; });
 }
 /* la fermata dove si è adesso: la prima da cui il bus non è ancora ripartito, saltando quelle dove non sale nessuno */
 export const fermataOra = T => { const i = T.findIndex(f => !f.partito && f.lista.length); return i < 0 ? T.length : i; };

@@ -52,6 +52,7 @@ export function statoPag(s, p) { const x = pagato(s, p.id); return x >= p.totale
 /* senza acconto i posti si possono liberare dopo 2 giorni (1 se la gita chiede il pagamento intero) */
 export function scaduta(s, p, oggi) {
   if (p.annullata || p.totale <= 0 || pagato(s, p.id) > 0) return false;
+  if (p.gruppo) return !!p.gruppo.entro && oggi > p.gruppo.entro; // un gruppo ha il termine concordato col referente
   const g = gitaDi(s, p.gita), d = giorniTra(giornoDi(p.creata), oggi);
   return g.pagamentoIntero ? d >= 1 : d > 2;
 }
@@ -190,7 +191,7 @@ export const sposta = (s, d, ctx) => esegui(s, ctx, '', n => {
   const p = prenDi(n, d.pren), da = aperta(gitaDi(n, p.gita)), a = aperta(gitaDi(n, d.gita)); if (p.annullata) throw new Error('La prenotazione è annullata.');
   if (da.id === a.id) throw new Error('È già su questa gita.');
   if (!a.fermate.some(f => f.nome === d.fermata)) throw new Error('Scegli la fermata della nuova gita.');
-  const nuovo = prezzoDi(a, d.fermata) * p.posti.length;
+  const nuovo = p.gruppo ? p.totale : prezzoDi(a, d.fermata) * p.posti.length; // il gruppo tiene il prezzo concordato
   if (nuovo < pagato(n, p.id)) throw new Error('Ha già pagato più del prezzo della nuova gita: registra prima il rimborso.');
   const k = p.posti.length, b = a.bus.find(x => postiLiberi(n, a.id, x.id).length >= k);
   if (!b) throw new Error('Non ci sono abbastanza posti liberi.');

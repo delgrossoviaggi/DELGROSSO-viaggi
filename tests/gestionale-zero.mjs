@@ -365,3 +365,28 @@ test('voce: capisce le frasi dettate, senza maiuscole', async () => {
   const AI = await import('../gestionale-zero/js/assistente.js'), s = crea(O28), f = t => AI.capisci(t, s, O28); let x = f('due posti per roma a nome rossi'); assert.equal(x.k, 'prenota'); assert.deepEqual([x.d.gita, x.d.nome, x.d.quanti], ['roma', 'Rossi', 2]);
   x = f('tre posti per napoli a nome di maria di bari da foggia telefono 33 31 23 45 67'); assert.deepEqual([x.d.nome, x.d.fermata, x.d.tel.replace(/\D/g, ''), x.d.quanti], ['Maria Di Bari', 'Foggia', '3331234567', 3]);
 });
+/* ---------- simulatore, gruppi, lista d'attesa ---------- */
+const PZ = await import('../gestionale-zero/js/prezzo.js'), GR = await import('../gestionale-zero/js/gruppi.js'), AT = await import('../gestionale-zero/js/attesa.js');
+test('simulatore: chi ha già prenotato tiene il suo prezzo, il pareggio è il primo numero che non perde', () => {
+  const b = { venduti: 10, gia: 40000, costi: 100000, cap: 60, prezzo: 4000 }, d = { prezzo: 5000, persone: 30, costi: 100000, testa: 500 }, c = PZ.conto(b, d); assert.equal(c.incasso, 140000); assert.equal(c.utile, 25000);
+  assert.ok(PZ.conto(b, { ...d, persone: c.pareggio }).utile >= 0 && PZ.conto(b, { ...d, persone: c.pareggio - 1 }).utile < 0); const p = PZ.prezzoPer(b, d, 50000); assert.ok(PZ.conto(b, { ...d, prezzo: p }).utile >= 50000 && PZ.conto(b, { ...d, prezzo: p - 100 }).utile < 50000); assert.equal(PZ.conto(b, { ...d, prezzo: 400 }).pareggio, Infinity);
+  let s = crea(O28); const q = E.quadroGita(s, 'roma', O28), z = PZ.base(s, 'roma', O28); assert.equal(PZ.conto(z, { prezzo: 9900, persone: 0, costi: z.costi, testa: 0 }).utile, q.utile); const tot = R.attive(s, 'roma').map(p => p.totale); s = PZ.cambiaPrezzo(s, { gita: 'roma', prezzo: 5500 }, cc()); assert.deepEqual(R.attive(s, 'roma').map(p => p.totale), tot); assert.equal(R.prezzoDi(R.gitaDi(s, 'roma'), 'Foggia'), 5500);
+});
+const GRUPPO = { gita: 'roma', nome: 'Parrocchia Prova', tipo: 'Parrocchia', referente: 'Don Prova', tel: '555 0101', quanti: 12, gratis: 1, prezzo: 4000, fermata: 'Foggia', entro: '2027-01-02' };
+test('gruppo: una prenotazione sola, posti gratis fuori dal totale, conti giusti', () => {
+  let s = crea(O28); const prima = R.contoGita(s, 'roma'), x = cc(); s = GR.nuovoGruppo(s, GRUPPO, x); const p = R.prenDi(s, x.id); assert.equal(p.posti.length, 12); assert.equal(p.totale, 44000); assert.equal(R.contoGita(s, 'roma').persone, prima.persone + 12); assert.equal(R.contoGita(s, 'roma').daIncassare, prima.daIncassare + 44000);
+  assert.equal(GR.nuovoGruppo(s, GRUPPO, x), s); assert.throws(() => GR.nuovoGruppo(s, { ...GRUPPO, quanti: 60 }, cc()), /60 posti liberi/); assert.throws(() => GR.nuovoGruppo(s, { ...GRUPPO, gratis: 12 }, cc()), /meno delle persone/); assert.throws(() => GR.nuovoGruppo(s, { ...GRUPPO, tel: '' }, cc()), /telefono/);
+  assert.equal(R.scaduta(s, p, '2027-01-02'), false); assert.equal(R.scaduta(s, p, '2027-01-03'), true); s = R.incassa(s, { pren: p.id, cent: 30000, metodo: 'Bonifico' }, cc()); assert.match(GR.testoGruppo(s, p.id, 'Nicola'), /restano 140\s€.*12 nomi/s);
+  s = GR.cambiaGruppo(s, { pren: p.id, quanti: 14, gratis: 2, prezzo: 4000, entro: '' }, cc()); assert.equal(R.prenDi(s, p.id).totale, 48000); assert.equal(new Set(R.sulBus(s, 'roma', p.bus).flatMap(q => q.posti)).size, prima.persone + 14); assert.throws(() => GR.cambiaGruppo(s, { pren: p.id, quanti: 6, gratis: 0, prezzo: 4000 }, cc()), /già pagato/);
+});
+test('gruppo: nomi, appello e cambio gita', () => {
+  let s = crea(O28); const x = cc(); s = GR.nuovoGruppo(s, { ...GRUPPO, quanti: 3, gratis: 0 }, x); s = GR.scriviNomi(s, { pren: x.id, testo: '1. Anna Uno\n2) Bea Due\n\nCarlo Tre' }, cc()); assert.deepEqual(R.prenDi(s, x.id).gruppo.nomi, ['Anna Uno', 'Bea Due', 'Carlo Tre']); assert.throws(() => GR.scriviNomi(s, { pren: x.id, testo: 'a b\nc d\ne f\ng h' }, cc()), /4 nomi per 3/);
+  for (const i of [0, 1]) s = GR.appello(s, { pren: x.id, i }, cc()); assert.equal(GR.aBordo(R.prenDi(s, x.id)), 2); assert.equal(R.prenDi(s, x.id).salito, false); s = GR.appello(s, { pren: x.id, i: 2 }, cc()); assert.equal(R.prenDi(s, x.id).salito, true); s = GR.appello(s, { pren: x.id, i: 0 }, cc()); assert.equal(GR.aBordo(R.prenDi(s, x.id)), 2);
+  s = R.sposta(s, { pren: x.id, gita: 'venezia', fermata: 'Foggia' }, cc()); assert.equal(R.prenDi(s, x.id).totale, 12000);
+});
+test('lista d’attesa: tocca al primo che ci sta, il posto tenuto non si offre due volte', () => {
+  let s = crea(O28); s.attesa = []; const g = R.gitaDi(s, 'napoli'), lib = R.postiLiberi(s, 'napoli', 'b1'); g.bus[0].riservati = lib.slice(2).map(n => ({ n, nota: '' }));
+  for (const [id, q, h] of [['a', 4, 1], ['b', 2, 2], ['c', 1, 3]]) s = R.inAttesa(s, { gita: 'napoli', nome: 'Prova ' + id, tel: '555', quanti: q }, { id, chi: 'Nicola', ora: `2026-12-2${h}T10:00:00Z` }); const t = Date.parse(O28 + 'T10:00:00Z'), f = (x, y = t) => AT.fila(x, 'napoli', y).filter(a => a.tocca).map(a => a.id);
+  assert.deepEqual(f(s), ['b']); s = AT.segnaAvvisato(s, { id: 'b' }, cc()); assert.deepEqual(f(s), ['b']); assert.deepEqual(f(s, t + 25 * 36e5), ['c']); assert.match(AT.testo(s, 'b', 'Nicola'), /2 posti.*24 ore/s);
+  const p = R.attive(s, 'napoli').find(p => p.posti.length >= 4), n = R.annulla(s, { pren: p.id }, cc()); assert.deepEqual(AT.liberati(s, n, O28).map(a => a.id).includes('a'), true); assert.deepEqual(AT.liberati(n, n, O28), []);
+});

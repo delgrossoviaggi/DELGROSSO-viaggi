@@ -5,6 +5,7 @@ import * as M from './gestione.js';
 import { prova } from './paypal.js';
 import { provaUfficio } from './ufficio.js';
 import { provaStorico } from './anni.js';
+import { nuovoGruppo, scriviNomi } from './gruppi.js';
 export const OPERATORI = ['Nicola', 'Raffaele'];
 const file = (prima, resto) => { const out = []; let n = 1; const f = k => Array.from({ length: k }, () => out.push([n++, n++, 'aisle', n++, n++])); f(7); out.push([n++, n++, 'empty', 'empty', 'door']); if (prima) out.push([n++, n++, 'empty', 'empty', 'empty']); f(resto); out.push([n++, n++, n++, n++, n++]); return out; };
 export const MEZZI = [
@@ -49,9 +50,15 @@ export function crea(oggi) {
   const sc = (tipo, g, ogni, o) => { s = M.nuovaScadenza(s, { tipo, data: R.piuGiorni(oggi, g), ogni, ...o }, ctx(-9)); };
   sc('Estintori', -4, 6, { mezzo: 'rosso' }); sc('Revisione', 7, 12, { mezzo: 'bianco' }); sc('Pagamento', 12, 0, { nota: 'Saldo hotel di prova', importo: 45000 }); sc('Assicurazione', 26, 12, { mezzo: 'rosso', importo: 180000 }); sc('Tachigrafo', 48, 24, { mezzo: 'gt53' }); sc('CQC', 63, 60, { autista: 'a2' }); sc('Revisione', 118, 12, { mezzo: 'rosso' }); sc('Bollo', 95, 12, { mezzo: 'gt53' }); sc('Revisione', 171, 12, { mezzo: 'limo' });
   s = M.fermaMezzo(s, { mezzo: 'gt53', da: R.piuGiorni(oggi, 3), a: R.piuGiorni(oggi, 5), motivo: 'Tagliando in officina' }, ctx(-1));
-  return provaStorico(provaUfficio(prova(s, oggi), oggi), oggi);
+  return provaVendita(provaStorico(provaUfficio(prova(s, oggi), oggi), oggi), oggi);
+}
+/* un gruppo e una fila d'attesa inventati */
+function provaVendita(s, oggi) {
+  if (s.venditaProva) return s; let n = structuredClone(s); n.venditaProva = true; const c = (id, k) => ({ id, chi: 'Nicola', ora: R.piuGiorni(oggi, -k) + 'T10:00:00Z' });
+  try { n = nuovoGruppo(n, { gita: 'venezia', nome: 'Scuola di prova', tipo: 'Scuola', referente: 'Paola Esempio', tel: '555 0190', quanti: 20, gratis: 2, prezzo: 8000, entro: R.piuGiorni(oggi, 20), fermata: 'Foggia' }, c('gruppo1', 6)); n = R.incassa(n, { pren: 'gruppo1', cent: 40000, metodo: 'Bonifico' }, c('gruppo1a', 4)); n = scriviNomi(n, { pren: 'gruppo1', testo: 'Alice Prova\nBruno Prova\nCarla Prova\nDiego Prova\nElena Prova\nFabio Prova' }, c('gruppo1n', 3)); } catch { /* la prova di chi ha già cambiato tutto resta com'è */ }
+  for (const [id, nome, quanti, k] of [['att1', 'Rita Attesa', 12, 3], ['att2', 'Sandro Attesa', 2, 2]]) if (n.gite.some(g => g.id === 'napoli' && !g.chiusa)) n = R.inAttesa(n, { gita: 'napoli', nome, tel: '555 019' + quanti % 9, quanti }, c(id, k)); return n;
 }
 const K = 'dg-zero-demo-5';
-export function apri(oggi) { try { const x = JSON.parse(localStorage.getItem(K)); if (x?.s?.noleggi) { for (const m of x.s.mezzi) m.davanti ??= MEZZI.find(z => z.id === m.id)?.davanti; return provaStorico(provaUfficio(prova(x.s, oggi), oggi), oggi); } } catch {} return crea(oggi); }
+export function apri(oggi) { try { const x = JSON.parse(localStorage.getItem(K)); if (x?.s?.noleggi) { for (const m of x.s.mezzi) m.davanti ??= MEZZI.find(z => z.id === m.id)?.davanti; return provaVendita(provaStorico(provaUfficio(prova(x.s, oggi), oggi), oggi), oggi); } } catch {} return crea(oggi); }
 export function salva(oggi, s) { try { localStorage.setItem(K, JSON.stringify({ oggi, s })); return true; } catch { return false; } }
 export const azzera = () => { try { localStorage.removeItem(K); } catch {} };
