@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import * as TB from '../gestionale-zero/js/tabelle.js';
 import * as PO from '../gestionale-zero/js/posti.js';
 import * as R from '../gestionale-zero/js/regole.js';
+import { mappaGite, meteDi } from '../gestionale-zero/js/mappa.js';
 import * as VV from '../gestionale-zero/js/vivo.js';
 import { crea } from '../gestionale-zero/js/demo.js';
 let k = 0;
@@ -314,4 +315,16 @@ test('tabellone, traguardo del mese e festa', () => {
   const s = pronto(), X = VV.righeTabellone(s, OGGI); assert.ok(X.length && X.every((x, i) => !i || x.data >= X[i - 1].data)); assert.deepEqual(Object.keys(X[0]), ['id', 'nome', 'data', 'ora', 'liberi', 'stato']); assert.equal(VV.corto('Carnevale di Venezia', 14), 'CARNEVALE'); assert.equal(VV.corto('Napoli e San Gregorio', 14), 'NAPOLI');
   const t = VV.traguardo(s, OGGI); assert.equal(t.fatto, M.periodo(s, OGGI.slice(0, 7) + '-01', OGGI.slice(0, 7) + '-31').utile); const u = VV.traguardo(VV.scegliTraguardo(s, { cent: t.fatto * 2 }, cx()), OGGI); assert.equal(u.quota, .5); assert.equal(u.manca, t.fatto);
   const g = R.gitaDi(s, 'roma'), b = g.bus[0].id, tutti = R.postiLiberi(s, 'roma', b), d = { gita: 'roma', bus: b, nome: 'Prova Gruppo', tel: '', fermata: g.fermate[0].nome }; assert.match(VV.daFesteggiare(s, R.prenota(s, { ...d, posti: tutti }, cx())), /tutto pieno/); assert.equal(VV.daFesteggiare(s, s), '');
+});
+test('orari: le fermate si spostano insieme e chi sale va avvisato', () => {
+  assert.equal(U.spostaOra('05:30', 45), '06:15'); assert.equal(U.spostaOra('00:10', -20), '23:50'); assert.equal(U.minutiTra('05:30', '05:15'), -15);
+  const s = pronto(), g = R.gitaDi(s, 'roma'), ore = Object.fromEntries(g.fermate.map(f => [f.nome, U.spostaOra(f.ora, 15)])), n = U.cambiaOrari(s, { gita: 'roma', ore }, cx()), p = U.perOrario(n, 'roma'); assert.ok(R.gitaDi(n, 'roma').fermate.every(f => f.ora === ore[f.nome])); assert.equal(p.length, R.attive(s, 'roma').length);
+  const t = U.messaggio(n, 'orario', p[0].id, 'Nicola'); assert.ok(t.includes('Nuovo ritrovo: ' + p[0].fermata) && t.includes(ore[p[0].fermata])); assert.throws(() => U.cambiaOrari(n, { gita: 'roma', ore }, cx()), /stessi di prima/); assert.throws(() => U.cambiaOrari(s, { gita: 'roma', ore: { [g.fermate[0].nome]: '' } }, cx()), /Scrivi l’ora/);
+  const i = U.segnaInviato(n, { pren: p[0].id, tipo: 'orario' }, cx()), z = U.cambiaOrari(i, { gita: 'roma', ore: { [p[0].fermata]: '04:00' } }, cx()); assert.ok(i.inviati[p[0].id].orario); assert.equal(z.inviati[p[0].id].orario, undefined);
+});
+test('riepilogo della sera e mappa delle gite', () => {
+  const s = pronto(), c = cx(), g = R.gitaDi(s, 'roma'), b = g.bus[0].id, n = R.incassa(R.prenota(s, { gita: 'roma', bus: b, nome: 'Prova Sera', tel: '', fermata: g.fermate[0].nome, posti: R.vicini(s, 'roma', b, 2) }, c), { pren: c.id, cent: 1000, metodo: 'Contanti' }, cx()), OG = R.giornoDi(c.ora), x = U.sera(n, OG), y = U.sera(s, OG);
+  assert.equal(x.nuove.length, y.nuove.length + 1); assert.equal(x.persone, y.persone + 2); assert.equal(x.entrate, y.entrate + 1000); assert.equal(x.pagano.find(v => v.p.id === c.id).cent, 1000); assert.ok(!U.testoSera(n, OG).includes('Prova Sera'));
+  const M1 = mappaGite(s, OGGI), tot = s.gite.filter(g => !g.annullata && g.data <= OGGI); assert.equal(M1.gite, tot.length); assert.equal(M1.fuori.length, s.gite.filter(g => !g.annullata && !meteDi(g.nome).length).length);
+  for (const [t, v] of [['L’EPIFANIA A ROMA 06/01/2027', 'Roma'], ['DOMENICA SULLA NEVE – CAMPITELLO MATESE', 'Campitello Matese'], ['MERCATINI DI LARINO', 'Larino'], ['Napoli & Spaccanapoli', 'Napoli'], ['San Marino & Granada', 'San Marino']]) assert.deepEqual(meteDi(t).map(m => m.nome), [v]); assert.deepEqual(meteDi('Assisi, Cascia, Roccaporena').map(m => m.nome), ['Assisi', 'Cascia']); assert.deepEqual(meteDi('Alberobello & Locorotondo').length, 2);
 });

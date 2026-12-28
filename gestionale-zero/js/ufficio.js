@@ -77,15 +77,35 @@ export const segnaRientro = (s, d, ctx) => R.esegui(s, ctx, '', n => { const p =
 export const percorso = g => { const q = g.fermate.map(f => f.nome + (f.luogo ? ', ' + f.luogo : '')), v = q.slice(1, 9); return `https://www.google.com/maps/dir/?api=1&travelmode=driving&origin=${encodeURIComponent(q[0])}&destination=${encodeURIComponent(g.nome.split(/[,(]/)[0])}${v.length ? '&waypoints=' + encodeURIComponent(v.join('|')) : ''}`; };
 
 /* ---------- messaggi già scritti: si apre WhatsApp e l'operatore preme invia ---------- */
-export const MESSAGGI = { promemoria: 'Promemoria della partenza', sollecito: 'Acconto o saldo', invito: 'Prossime gite' };
+export const MESSAGGI = { promemoria: 'Promemoria della partenza', sollecito: 'Acconto o saldo', orario: 'Cambio di orario', invito: 'Prossime gite' };
 const primo = n => n.split(' ')[0], ilGiorno = d => { const n = +d.slice(8); return `${n === 8 || n === 11 || n === 1 ? (n === 1 ? 'del 1°' : 'dell’' + n) : 'del ' + n} ${new Date(d + 'T12:00:00Z').toLocaleDateString('it-IT', { timeZone: 'UTC', month: 'long' })}`; };
 export function messaggio(s, tipo, prenId, chi) {
   const p = R.prenDi(s, prenId), g = R.gitaDi(s, p.gita), f = g.fermate.find(x => x.nome === p.fermata), r = R.residuo(s, p), pg = R.pagato(s, p.id), testa = `Ciao ${primo(p.nome)}! Sono ${chi} di DELGROSSO Viaggi.`, posti = `${pl(p.posti.length, 'posto', 'posti')} (${p.posti.join(', ')})`, orario = `${p.fermata}${f?.luogo ? ', ' + f.luogo : ''}${f?.ora ? ' alle ' + f.ora : ''}`;
   if (tipo === 'promemoria') return `${testa}\nTi ricordo la gita «${g.nome}» di ${lunga(g.data)}.\nRitrovo: ${orario}. Hai ${posti}.${r ? `\nResta da saldare ${eu(r)}.` : ''}\nArriva qualche minuto prima. Buon viaggio!`;
+  if (tipo === 'orario') return `${testa}\nPer la gita «${g.nome}» di ${lunga(g.data)} cambia l’orario.\nNuovo ritrovo: ${orario}. I tuoi posti restano gli stessi.\nRispondi «ok» per conferma. Grazie!`;
   if (pg > 0) return `${testa}\nTi ricordo il saldo per la gita «${g.nome}» ${ilGiorno(g.data)}: restano ${eu(r)} (totale ${eu(p.totale)}, hai già versato ${eu(pg)}).\nGrazie e a presto!`;
   return `${testa}\nTi scrivo per la prenotazione della gita «${g.nome}» ${ilGiorno(g.data)}: ${posti}, totale ${eu(p.totale)}.\n${g.pagamentoIntero ? 'Il posto si blocca solo con il pagamento intero: finché non arriva può essere dato ad altri.' : 'Manca ancora l’acconto: senza acconto, dopo 2 giorni dalla prenotazione i posti vengono liberati.'}\nGrazie!`;
 }
 export const segnaInviato = (s, d, ctx) => R.esegui(s, ctx, '', n => { const p = R.prenDi(n, d.pren); if (!MESSAGGI[d.tipo]) throw new Error('Messaggio non valido.'); (n.inviati[p.id] ||= {})[d.tipo] = ctx.ora; return `${MESSAGGI[d.tipo]}, aperto WhatsApp per ${p.nome}`; });
+/* ---------- orari delle fermate ---------- */
+/* '05:30' più 15 minuti; oltre la mezzanotte riparte da zero */
+export const spostaOra = (ora, min) => { const [h, m] = ora.split(':').map(Number), t = ((h * 60 + m + min) % 1440 + 1440) % 1440; return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
+export const minutiTra = (a, b) => { const f = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; }; return f(b) - f(a); };
+/* chi sale dove l'orario è cambiato va avvisato di nuovo */
+const daAvvisare = (n, g, nomi) => { g.orari = [...new Set([...(g.orari || []), ...nomi])]; for (const p of R.attive(n, g.id)) if (nomi.includes(p.fermata) && n.inviati[p.id]) delete n.inviati[p.id].orario; };
+export const segnaOrari = (s, d, ctx) => R.esegui(s, ctx, '', n => { const g = R.aperta(R.gitaDi(n, d.gita)); daAvvisare(n, g, d.fermate); return `${g.nome}, orario cambiato: ${d.fermate.join(', ')}`; });
+export const cambiaOrari = (s, d, ctx) => R.esegui(s, ctx, '', n => { const g = R.aperta(R.gitaDi(n, d.gita)), nomi = []; for (const f of g.fermate) { const o = d.ore[f.nome]; if (o === undefined || o === (f.ora || '')) continue; if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(o)) throw new Error(`Scrivi l’ora di ${f.nome}.`); f.ora = o; nomi.push(f.nome); } if (!nomi.length) throw new Error('Gli orari sono gli stessi di prima.'); g.fermate.sort((a, b) => (a.ora || '99').localeCompare(b.ora || '99')); daAvvisare(n, g, nomi); return `${g.nome}, nuovi orari: ${g.fermate.filter(f => nomi.includes(f.nome)).map(f => `${f.nome} ${f.ora}`).join(', ')}`; });
+export const perOrario = (s, gita) => { const g = R.gitaDi(s, gita); return R.attive(s, gita).filter(p => (g.orari || []).includes(p.fermata)); };
+
+/* ---------- riepilogo della sera ---------- */
+export function sera(s, oggi) {
+  const domani = R.piuGiorni(oggi, 1), P = M.periodo(s, oggi, oggi), nuove = s.prenotazioni.filter(p => !p.annullata && R.giornoDi(p.creata) === oggi).sort((a, b) => b.creata.localeCompare(a.creata)), hanno = new Map(), G = s.gite.filter(g => !g.annullata);
+  for (const m of P.lista) if (M.segno(m) > 0 && m.pren) { const p = R.prenDi(s, m.pren), x = hanno.get(p.id) || { p, cent: 0, metodi: new Set() }; x.cent += m.cent; x.metodi.add(m.metodo); hanno.set(p.id, x); }
+  return { nuove, persone: somma(nuove, p => p.posti.length), pagano: [...hanno.values()], entrate: P.entrate, uscite: P.uscite, domani: { gite: G.filter(g => g.data === domani), inGiro: G.filter(g => g.data < domani && M.fineGita(g) >= domani), noleggi: s.noleggi.filter(n => n.stato !== 'preventivo' && n.stato !== 'annullato' && n.da <= domani && n.a >= domani), scadenze: s.scadenze.filter(x => x.data === domani), attivita: s.attivita.filter(a => !a.fatta && a.data <= domani) }, resta: s.attivita.filter(a => !a.fatta && a.data <= oggi).length };
+}
+/* da mandare al collega: numeri e gite, nessun nome di cliente */
+export function testoSera(s, oggi) { const x = sera(s, oggi), d = x.domani; return `Riepilogo di ${lunga(oggi)}\n${x.nuove.length ? `${pl(x.nuove.length, 'prenotazione nuova', 'prenotazioni nuove')}, ${pl(x.persone, 'persona', 'persone')}` : 'Nessuna prenotazione nuova'}\nEntrati ${eu(x.entrate)}, usciti ${eu(x.uscite)}\nDomani: ${[...d.gite.map(g => `${g.nome} (${R.contoGita(s, g.id).persone} persone, prima fermata ${g.fermate[0]?.ora || 'da decidere'})`), ...d.noleggi.map(() => 'un noleggio'), ...(d.attivita.length ? [pl(d.attivita.length, 'cosa da fare', 'cose da fare')] : [])].join(', ') || 'niente in programma'}`; }
+
 export const liberaScaduti = (s, d, ctx) => R.esegui(s, ctx, '', n => { const oggi = R.giornoDi(ctx.ora), xs = d.ids.map(id => R.prenDi(n, id)); if (!xs.length) throw new Error('Scegli almeno una prenotazione.'); for (const p of xs) { if (!R.scaduta(n, p, oggi)) throw new Error(`${p.nome} nel frattempo ha pagato o non è più in ritardo.`); p.annullata = true; p.trattenuto = false; p.liberata = true; } return `Liberati ${pl(somma(xs, p => p.posti.length), 'posto', 'posti')} senza acconto: ${xs.map(p => p.nome).join(', ')}`; });
 
 /* ---------- quote e compensi ---------- */
