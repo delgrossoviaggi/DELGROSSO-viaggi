@@ -56,6 +56,22 @@ export function riepilogo(s, da, a) {
   const q = conto(s).filter(t => fatta(t) && R.giornoDi(t.ora) >= da && R.giornoDi(t.ora) <= a), di = k => somma(q.filter(t => t.tipo === k), t => t.lordo);
   return { quante: q.length, incassi: di('incasso'), commissioni: somma(q, t => t.comm), rimborsi: di('rimborso'), pagamenti: di('pagamento'), bonifici: di('bonifico'), netto: somma(q, netto) };
 }
+/* LE SOMME DIVISE PER VIAGGIO, da sempre. Ogni operazione sta in un gruppo solo, quindi i gruppi sommati danno `saldo`. Il rimborso segue il viaggio del suo incasso; ciò che non è di una gita finisce nel gruppo senza `gita` */
+export function perViaggio(s) {
+  const K = new Map(conto(s).map(t => [t.id, t])), P = new Map(s.prenotazioni.map(p => [p.id, p])), mov = new Map(s.movimenti.filter(m => m.tx && m.gita).map(m => [m.tx, m.gita])), G = new Map();
+  const gitaDi = t => { const capo = K.get(t.rif) || t; return P.get(capo.pren || t.pren)?.gita || mov.get(capo.id) || mov.get(t.id) || ''; };
+  for (const t of conto(s)) {
+    const id = gitaDi(t), g = G.get(id) || { gita: s.gite.find(g => g.id === id), incassi: 0, commissioni: 0, rimborsi: 0, uscite: 0, attesa: 0, netto: 0, quanti: 0, tx: [] }; G.set(id, g); g.tx.push(t);
+    if (!fatta(t)) { if (t.stato === 'IN_ATTESA' && t.tipo === 'incasso') g.attesa += t.lordo; continue; }
+    g[{ incasso: 'incassi', rimborso: 'rimborsi' }[t.tipo] || 'uscite'] += t.lordo; g.commissioni += t.comm; g.netto += netto(t); if (t.tipo === 'incasso') g.quanti++;
+  }
+  for (const g of G.values()) g.tx.sort((a, b) => b.ora.localeCompare(a.ora));
+  return [...G.values()].sort((a, b) => !a.gita - !b.gita || (b.gita?.data || '').localeCompare(a.gita?.data || ''));
+}
+export function viaggiExcel(s) {
+  const e = c => (c / 100).toFixed(2).replace('.', ','), L = perViaggio(s), T = k => somma(L, g => g[k]), riga = (nome, data, g) => [nome, data].map(M.cella).join(';') + `;${g.quanti};${e(g.incassi)};${e(-g.commissioni)};${e(-g.rimborsi)};${e(-g.uscite)};${e(g.netto)}`;
+  return ['Viaggio;Data;Pagamenti;Incassato;Commissioni;Rimborsi;Altre uscite;Netto', ...L.map(g => riga(g.gita?.nome || 'Senza viaggio', g.gita ? g.gita.data.split('-').reverse().join('/') : '', g)), riga('Totale', '', Object.fromEntries(['quanti', 'incassi', 'commissioni', 'rimborsi', 'uscite', 'netto'].map(k => [k, T(k)])))].join('\r\n');
+}
 /* i due lati devono dire la stessa cosa, operazione per operazione e nel totale */
 export function quadratura(s) {
   const mancano = daLeggere(s), diverse = [], K = new Map(conto(s).map(t => [t.id, t])), mov = s.movimenti.filter(m => m.tx), lato = m => (m.tipo === 'trasferimento' ? -1 : M.segno(m)) * m.cent;
