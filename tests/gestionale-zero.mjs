@@ -384,3 +384,11 @@ test('lista d’attesa: tocca al primo che ci sta, il posto tenuto non si offre 
   assert.deepEqual(f(s), ['b']); s = AT.segnaAvvisato(s, { id: 'b' }, cc()); assert.deepEqual(f(s), ['b']); assert.deepEqual(f(s, t + 25 * 36e5), ['c']); assert.match(AT.testo(s, 'b', 'Nicola'), /2 posti.*24 ore/s);
   const p = R.attive(s, 'napoli').find(p => p.posti.length >= 4), n = R.annulla(s, { pren: p.id }, cc()); assert.deepEqual(AT.liberati(s, n, O28).map(a => a.id).includes('a'), true); assert.deepEqual(AT.liberati(n, n, O28), []);
 });
+/* ---------- volantino con le locandine ---------- */
+const VO = await import('../gestionale-zero/js/volantino.js');
+test('volantino: stessa locandina per due date, una carta sola; prezzo, testo e griglia', () => {
+  const s = crea(O28), g = structuredClone(s.gite.find(g => !g.annullata && g.data >= O28)), mese = '2027-03'; s.gite = ['2027-03-07', '2027-03-14', '2027-03-20'].map((data, i) => ({ ...structuredClone(g), id: 'x' + i, data, fine: undefined, allegata: i < 2 ? 'https://esempio.it/a.jpg' : '' })); s.prenotazioni = [];
+  const C = VO.carte(s, mese, O28); assert.equal(C.length, 2); assert.equal(C[0].quando, '7 e 14 marzo'); assert.equal(C[0].gite.length, 2); assert.match(C[1].quando, /^sab 20 marzo$/); assert.match(C[0].prezzo, /€$/); assert.match(VO.testoMese(mese, C), /marzo[\s\S]*7 e 14 marzo[\s\S]*sab 20 marzo/);
+  s.gite[0].annullata = true; assert.equal(VO.carte(s, mese, O28)[0].gite.length, 1); assert.equal(VO.carte(s, mese, '2027-03-15').length, 1);
+  for (const [w, h] of [[1000, 950], [1000, 1300]]) for (let n = 1; n <= 9; n++) { const Q = VO.griglia(n, w, h); assert.equal(Q.length, n); for (const [i, q] of Q.entries()) { assert.ok(q.x >= -.01 && q.y >= -.01 && q.x + q.l <= w + .01 && q.y + q.foto + q.fascia <= h + .01); for (const z of Q.slice(i + 1)) assert.ok(z.x >= q.x + q.l - .01 || z.y >= q.y + q.foto + q.fascia - .01); } }
+});
