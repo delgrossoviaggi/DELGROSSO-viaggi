@@ -328,3 +328,40 @@ test('riepilogo della sera e mappa delle gite', () => {
   const M1 = mappaGite(s, OGGI), tot = s.gite.filter(g => !g.annullata && g.data <= OGGI); assert.equal(M1.gite, tot.length); assert.equal(M1.fuori.length, s.gite.filter(g => !g.annullata && !meteDi(g.nome).length).length);
   for (const [t, v] of [['L’EPIFANIA A ROMA 06/01/2027', 'Roma'], ['DOMENICA SULLA NEVE – CAMPITELLO MATESE', 'Campitello Matese'], ['MERCATINI DI LARINO', 'Larino'], ['Napoli & Spaccanapoli', 'Napoli'], ['San Marino & Granada', 'San Marino']]) assert.deepEqual(meteDi(t).map(m => m.nome), [v]); assert.deepEqual(meteDi('Assisi, Cascia, Roccaporena').map(m => m.nome), ['Assisi', 'Cascia']); assert.deepEqual(meteDi('Alberobello & Locorotondo').length, 2);
 });
+/* ---------- partenza, cambio bus, paesi, anni, voce ---------- */
+const PT = await import('../gestionale-zero/js/partenza.js'), CB = await import('../gestionale-zero/js/cambio.js'), PA = await import('../gestionale-zero/js/paesi.js'), AN = await import('../gestionale-zero/js/anni.js'), O28 = '2026-12-28', cc = () => ({ id: 'z' + (++k), chi: 'Nicola', ora: O28 + 'T10:00:00Z' });
+test('partenza: fermate in ordine di orario, minuti giusti sull’ora italiana, a cavallo della mezzanotte', () => {
+  let s = crea(O28); const g = s.gite.find(g => g.id === 'roma'); assert.equal(PT.tappe(s, 'roma')[0].nome, 'San Giovanni Rotondo');
+  const f = PT.tappe(s, 'roma')[1]; assert.equal(PT.secondi(g, f, g.data + 'T04:22:00Z'), 8 * 60); assert.deepEqual(PT.conta(480), { n: '8 min', t: 'alla fermata', tardi: false }); assert.equal(PT.conta(-300).tardi, true);
+  g.fermate = [{ nome: 'B', ora: '00:20' }, { nome: 'A', ora: '23:40' }]; const T2 = PT.tappe(s, 'roma'); assert.deepEqual(T2.map(x => x.nome), ['A', 'B']); assert.equal(T2[1].t - T2[0].t, 40);
+  assert.equal(PT.secondi({ data: '2027-07-10' }, { t: 330 }, '2027-07-10T03:00:00Z'), 1800);
+});
+test('partenza: si riparte, si torna indietro, chi non è salito resta scritto', () => {
+  let s = crea(O28); const a = PT.tappe(s, 'napoli'), i = PT.fermataOra(a); s = PT.riparti(s, { gita: 'napoli', fermata: a[i].nome }, cc()); assert.match(s.registro[0].testo, /non saliti/); assert.ok(PT.fermataOra(PT.tappe(s, 'napoli')) > i);
+  s = PT.riparti(s, { gita: 'napoli', fermata: a[i].nome, torna: true }, cc()); assert.equal(PT.fermataOra(PT.tappe(s, 'napoli')), i); assert.throws(() => PT.riparti(s, { gita: 'napoli', fermata: 'Marte' }, cc()), /non trovata/);
+});
+test('cambio bus: nessuno perde il posto, nessun doppione, gruppi uniti, soldi uguali', () => {
+  const s = crea(O28), x = CB.possibili(s, { gita: 'salerno', bus: 'b1' }).find(m => m.id === 'gt53'); assert.equal(x.separati.length, 0); assert.ok(x.restano.length && x.cambiano.length);
+  const n = CB.cambiaBus(s, { gita: 'salerno', bus: 'b1', mezzo: 'gt53' }, cc()), P = R.attive(n, 'salerno'), u = P.flatMap(p => p.posti), ok = new Set(R.postiMezzo(R.mezzoDi(n, R.gitaDi(n, 'salerno').bus[0])));
+  assert.equal(new Set(u).size, u.length); assert.ok(u.every(q => ok.has(q))); assert.equal(R.gitaDi(n, 'salerno').bus[0].mezzo, 'gt53'); assert.deepEqual(P.map(p => p.posti.length), R.attive(s, 'salerno').map(p => p.posti.length)); assert.deepEqual(n.movimenti, s.movimenti);
+  const c1 = P.find(p => p.postiPrima), r1 = P.find(p => !p.postiPrima); assert.match(U.messaggio(n, 'bus', c1.id, 'Nicola'), /nuov[oi].*prima/s); assert.match(U.messaggio(n, 'bus', r1.id, 'Nicola'), /resta/); assert.equal(CB.daAvvisare(n, 'salerno').length, P.length);
+});
+test('cambio bus: rifiuta se troppo piccolo, occupato o già sulla gita; tiene i posti DELGROSSO', () => {
+  let s = crea(O28); assert.throws(() => CB.cambiaBus(s, { gita: 'napoli', bus: 'b1', mezzo: 'gt53' }, cc()), /mancano 2 posti/); assert.throws(() => CB.cambiaBus(s, { gita: 'neve', bus: 'b2', mezzo: 'rosso' }, cc()), /già su questa gita/); assert.throws(() => CB.cambiaBus(s, { gita: 'roma', bus: 'b1', mezzo: 'limo' }, cc()), /altro bus/);
+  const g = R.gitaDi(s, 'roma'); s = M.fermaMezzo(s, { mezzo: 'rosso', da: g.data, a: g.data, motivo: 'Freni' }, cc()); assert.throws(() => CB.cambiaBus(s, { gita: 'roma', bus: 'b1', mezzo: 'rosso' }, cc()), /Freni/);
+  R.gitaDi(s, 'roma').bus[0].riservati = [{ n: 64, nota: 'Guida' }]; const n = CB.cambiaBus(s, { gita: 'roma', bus: 'b1', mezzo: 'gt53' }, cc()), r = R.gitaDi(n, 'roma').bus[0].riservati; assert.equal(r.length, 1); assert.ok(r[0].n <= 53 && !R.attive(n, 'roma').some(p => p.posti.includes(r[0].n)));
+  assert.deepEqual(CB.gitePerFermo(s, 'bianco', g.data, g.data).map(x => x.g.id), ['roma']);
+});
+test('da dove salgono: vale il primo paese scritto, le persone tornano', () => {
+  for (const [a, b] of [['San Severo – Penny Via Apricena', 'San Severo'], ['SAN NICANDRO G.co', 'San Nicandro'], ['Apricena ROTATORIA ANDANDO VERSO SANSEVERO', 'Apricena'], ['RISERVA', ''], ['CARPINO - TERMINAL BUS', 'Carpino']]) assert.equal(PA.paeseDi(a), b);
+  const s = crea(O28), X = PA.daDove(s); assert.equal(X.paesi.reduce((a, v) => a + v.persone, 0), X.persone); assert.equal(X.persone, s.gite.reduce((a, g) => a + R.contoGita(s, g.id).persone, 0)); assert.ok(!X.nuovi.some(n => X.paesi.some(p => p.nome === n.nome))); assert.ok(PA.consigli(X).length);
+});
+test('anno contro anno: il mese in corso fino a oggi, i mesi a mano non entrano nei conti', () => {
+  let s = crea(O28); s.storico = {}; let X = AN.confronto(s, O28); assert.equal(X.contati, 0); const prima = M.periodo(s, '2025-01-01', '2025-12-31');
+  s = AN.scriviMese(s, { mese: '2025-11', persone: 100, entrate: 400000, uscite: 300000 }, cc()); X = AN.confronto(s, O28); assert.equal(X.contati, 1); assert.equal(X.tot.utile.prima, 100000); assert.equal(X.tot.entrate.ora, M.periodo(s, '2026-11-01', '2026-11-30').entrate); assert.deepEqual(M.periodo(s, '2025-01-01', '2025-12-31'), prima);
+  s = AN.scriviMese(s, { mese: '2025-12', persone: 9, entrate: 1, uscite: 0 }, cc()); assert.equal(AN.confronto(s, O28).mesi[11].vale, false); assert.equal(AN.variazione(120, 100), 20); assert.equal(AN.variazione(5, 0), null); assert.throws(() => AN.scriviMese(s, { mese: '2025-13', persone: 1, entrate: 1, uscite: 1 }, cc()), /mese/);
+});
+test('voce: capisce le frasi dettate, senza maiuscole', async () => {
+  const AI = await import('../gestionale-zero/js/assistente.js'), s = crea(O28), f = t => AI.capisci(t, s, O28); let x = f('due posti per roma a nome rossi'); assert.equal(x.k, 'prenota'); assert.deepEqual([x.d.gita, x.d.nome, x.d.quanti], ['roma', 'Rossi', 2]);
+  x = f('tre posti per napoli a nome di maria di bari da foggia telefono 33 31 23 45 67'); assert.deepEqual([x.d.nome, x.d.fermata, x.d.tel.replace(/\D/g, ''), x.d.quanti], ['Maria Di Bari', 'Foggia', '3331234567', 3]);
+});

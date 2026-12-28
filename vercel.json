@@ -22,6 +22,15 @@
       ]
     },
     {
+      "source": "/gestionale-zero/(.*)",
+      "headers": [
+        {
+          "key": "Permissions-Policy",
+          "value": "camera=(), microphone=(self), geolocation=()"
+        }
+      ]
+    },
+    {
       "source": "/manutenzione.html",
       "headers": [
         {
