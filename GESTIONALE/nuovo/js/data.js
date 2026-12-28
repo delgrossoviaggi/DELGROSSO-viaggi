@@ -306,7 +306,7 @@ export const myName = () => (auth.me && (auth.me.nome || auth.me.username)) || '
    pagato online, da controllare (incassato su PayPal ma non registrato), in verifica, il cliente sta pagando, aspetta il pagamento. */
 export const ONLINE_VIA = { card: 'carta', applepay: 'Apple Pay', googlepay: 'Google Pay', paypal: 'conto PayPal' };
 export const ppOrdersOf = b => S.pp.filter(o => o.prenotazione_id === b.id && o.ambiente !== 'sandbox');
-export function onlineOf(b, minuti = 20) {
+export function onlineOf(b, minuti = 120) {
   const os = ppOrdersOf(b), paid = os.filter(o => o.stato === 'PAGATO');
   const bad = os.find(o => o.stato === 'ERRORE');
   if (bad) return { k: 'bad', t: 'pagamento online da controllare', s: 'Incassato su PayPal ma non registrato: controlla in Soldi, Conti.' };

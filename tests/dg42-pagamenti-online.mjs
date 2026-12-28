@@ -48,16 +48,16 @@ const rpcs = {
   dg_paypal_open_orders: () => [],
   dg_paypal_credentials: () => ({ client_id: '', secret: '', obbligatorio: true, minuti: 20 }),
 };
-const pp = new Map(); let declineNext = false, refuseNext = '', auth3ds = null, ultimoOrdine = null, n = 0;
+const pp = new Map(); let senzaLink = false, rifiutaBanca = false, declineNext = false, refuseNext = '', auth3ds = null, ultimoOrdine = null, n = 0;
 globalThis.fetch = async (url, init = {}) => {
   url = String(url); const body = init.body && String(init.body).startsWith('{') ? JSON.parse(init.body) : {};
   const R = (d, s = 200) => new Response(JSON.stringify(d), { status: s });
   if (url.startsWith('https://sb.test/rest/v1/rpc/')) { assert.equal(init.headers.Authorization, 'Bearer svc'); return R(rpcs[url.split('/').pop()](body)); }
   if (url.endsWith('/v1/oauth2/token')) return R({ access_token: 'AT', expires_in: 3600 });
   assert.ok(url.startsWith('https://api-m.sandbox.paypal.com/'), 'Ambiente sandbox: ' + url);
-  if (url.endsWith('/v2/checkout/orders')) { ultimoOrdine = body; const id = 'ORD' + String(++n).padStart(10, '0'); pp.set(id, { status: 'APPROVED', amount: body.purchase_units[0].amount }); return R({ id }, 201); }
+  if (url.endsWith('/v2/checkout/orders')) { ultimoOrdine = body; const id = 'ORD' + String(++n).padStart(10, '0'); const pag = body.payment_source?.paypal; pp.set(id, { status: pag ? 'PAYER_ACTION_REQUIRED' : 'APPROVED', amount: body.purchase_units[0].amount }); return R({ id, links: pag && !senzaLink ? [{ rel: 'payer-action', href: 'https://www.paypal.com/checkoutnow?token=' + id }] : [] }, 201); }
   const m = url.match(/orders\/([A-Z0-9]+)(\/capture)?$/), o = pp.get(m[1]);
-  const full = () => ({ id: m[1], status: o.status, payment_source: { card: auth3ds ? { authentication_result: auth3ds } : {} }, purchase_units: [{ payments: { captures: o.status === 'COMPLETED' ? [{ id: 'CAP', status: 'COMPLETED', amount: o.amount }] : [] } }] });
+  const full = () => ({ id: m[1], status: o.status, payment_source: { card: auth3ds ? { authentication_result: auth3ds } : {} }, purchase_units: [{ payments: { captures: o.status === 'COMPLETED' ? [{ id: 'CAP', status: rifiutaBanca ? 'DECLINED' : 'COMPLETED', amount: o.amount, ...(rifiutaBanca ? { processor_response: { response_code: '5650' } } : {}) }] : [] } }] });
   if (m[2]) { if (refuseNext) { const issue = refuseNext; refuseNext = ''; o.status = 'CREATED'; return R({ debug_id: 'dbg123', details: [{ issue }] }, 422); } if (declineNext) { declineNext = false; return R({ details: [{ issue: 'INSTRUMENT_DECLINED' }] }, 422); } o.status = 'COMPLETED'; return R(full(), 201); }
   return R(full());
 };
@@ -85,6 +85,12 @@ assert.ok(d.success, 'errore del browser segnalato');
 [s, d] = await call({ action: 'report', bookingId: B, token: 'sbagliato', source: 'card' });
 assert.equal(s, 404, 'segnalazione solo con il codice della prenotazione');
 
+{
+  // Carta rifiutata dalla banca: nessun pagamento, codice salvato, si può riprovare
+  const o = (await call({ action: 'create', bookingId: B, token: 'tok', source: 'card', carta: true }))[1].orderId; rifiutaBanca = true;
+  const r = (await call({ action: 'capture', bookingId: B, token: 'tok', orderId: o, source: 'card' }))[1]; rifiutaBanca = false;
+  assert.ok(!r.success && r.retry && /carta è stata rifiutata/.test(r.error) && !db.pays.length && db.orders.get(o).stato === 'RIFIUTATO' && db.orders.get(o).errore.includes('banca 5650'), 'carta rifiutata: codice salvato ' + JSON.stringify([r, db.orders.get(o), db.pays]));
+}
 [s, d] = await call({ action: 'capture', bookingId: B, token: 'tok', orderId: id });
 assert.ok(d.success && d.importo === 110 && d.fonte === 'card', 'pagamento registrato');
 [s, d] = await call({ action: 'capture', bookingId: B, token: 'tok', orderId: id });
@@ -97,7 +103,7 @@ assert.equal(s, 403, 'controllo riservato agli operatori');
 assert.equal(s, 400, 'ordine non valido');
 // Sito: Apple Pay, carta (primo pulsante PayPal) e PayPal; un wallet rifiutato si nasconde e la carta porta a termine il pagamento.
 {
-  const prova = async (apOk, sdkErrori, modulo) => {
+  const prova = async (apOk, sdkErrori, modulo, pagina) => {
     const campi = [], cfs = { valido: true, guasto: false };
     db.booking.due = 20; db.pays.length = 0;
     const caricati = [], bottoni = {}, nodi = {}, inviati = [], ord = [], disegnati = []; let sessione, clic, stato, confermati = 0;
@@ -111,7 +117,10 @@ assert.equal(s, 400, 'ordine non valido');
     const ctx = vm.createContext({ window: win, setTimeout: f => f(), console: { ...console, error() {}, warn() {} }, Intl, ApplePaySession: AP,
       document: { createElement: () => ({ setAttribute() {} }), head: { appendChild: x => { caricati.push(x.src); const ko = sdkErrori-- > 0; queueMicrotask(() => ko ? x.onerror() : x.onload()); } } },
       fetch: async (u, i) => { inviati.push(JSON.parse(i.body)); return handle(new Request('https://x/', i)); } });
-    vm.runInContext(site, ctx);
+    assert.ok(site.includes('const CARTA_PAGINA = true;'), 'carta sulla pagina PayPal attiva');
+    win.location = { assign: u => { inviati.push({ vaiA: u }); } }; win.addEventListener = () => {};
+    const conf = (a, b) => site.replace(/const CARTA_PAGINA = \w+;/, `const CARTA_PAGINA = ${a};`).replace(/const CARTA_SUL_SITO = \w+;/, `const CARTA_SUL_SITO = ${b};`);
+    vm.runInContext(pagina === 'sito' ? conf(true, true) : pagina ? conf(true, false) : conf(false, true), ctx);
     const st = { pagato: null };
     const m = await win.DGPagaOnline.mount(el, { bookingId: B, token: 'tok', obbligatorio: true, onPaid: x => { st.pagato = x; } });
     await new Promise(r => setTimeout(r, 20));
@@ -120,7 +129,7 @@ assert.equal(s, 400, 'ordine non valido');
   let p = await prova(true, 1);
   assert.ok(p.m.ok && p.caricati[0] === p.caricati[1] && p.caricati[0].includes('components=buttons,applepay,googlepay'), 'secondo tentativo se PayPal non si carica');
   assert.deepEqual(p.ord, ['card', 'paypal'], 'carta prima di PayPal');
-  assert.ok(p.el.innerHTML.indexOf('id="dgApple"') < p.el.innerHTML.indexOf('id="dgCard"') && p.el.innerHTML.indexOf('id="dgCard"') < p.el.innerHTML.indexOf('id="dgPayPal"'), 'ordine dei pulsanti');
+  assert.ok(p.el.innerHTML.indexOf('id="dgApple"') < p.el.innerHTML.indexOf('id="dgPayPal"') && p.el.innerHTML.indexOf('id="dgPayPal"') < p.el.innerHTML.indexOf('id="dgCard"'), 'ordine dei pulsanti');
   assert.equal(p.nodi['#dgApple'].hidden, false, 'Apple Pay visibile se PayPal lo dichiara attivo');
   assert.ok(/Come pagare con la carta/.test(p.el.innerHTML) && p.nodi['#dgCard'].hidden === false && !p.disegnati.includes('card'), 'la carta parte dalla guida');
   p.nodi['#dgCardOpen'].on.click();
@@ -146,20 +155,59 @@ assert.equal(s, 400, 'ordine non valido');
   auth3ds = { liability_shift: 'NO', three_d_secure: { enrollment_status: 'Y', authentication_status: 'N' } };
   await vai();
   assert.ok(/banca non ha confermato/.test(p.nodi['#dgPayMsg'].textContent) && !db.pays.length && !p.st.pagato && p.nodi['#dgCardVai'].disabled === false, 'banca non conferma: niente incasso, si può riprovare');
-  assert.equal(ultimoOrdine.payment_source.card.attributes.verification.method, 'SCA_WHEN_REQUIRED', 'verifica della banca');
+  assert.equal(ultimoOrdine.payment_source.card.attributes.verification.method, 'SCA_ALWAYS', 'conferma della banca sempre richiesta');
   assert.ok(!ultimoOrdine.application_context, 'ordine carta senza finestra PayPal');
   auth3ds = { liability_shift: 'POSSIBLE', three_d_secure: { enrollment_status: 'Y', authentication_status: 'Y' } };
   const prima = p.inviati.filter(x => x.action === 'create').length;
   await Promise.all([vai(), vai()]);
   assert.ok(p.st.pagato && db.pays.length === 1 && p.inviati.filter(x => x.action === 'create').length === prima + 1, 'due tocchi, un solo pagamento');
   auth3ds = null;
+  // Diario: i passaggi della carta arrivano alla funzione, senza dati della carta
+  const diario = p.inviati.filter(x => x.action === 'report').map(x => x.evento);
+  assert.ok(['pagina-aperta', 'carta-dati-incompleti', 'carta-inviata', 'carta-approvata'].every(x => diario.includes(x)), 'diario dei passaggi: ' + diario);
   p = await prova(false, 0, true); p.cf.guasto = true;
   await p.nodi['#dgCardVai'].on.click();
   assert.ok(/non riuscito/.test(p.nodi['#dgPayMsg'].textContent) && p.nodi['#dgCard'].hidden === false && p.ord.includes('card') && !db.pays.length, 'guasto del modulo: compare la strada di riserva');
+  // Carta sulla pagina intera di PayPal: ordine per la pagina carta, si va su PayPal, al ritorno si incassa una volta sola.
+  p = await prova(false, 0, true, true);
+  assert.ok(/Paga .* con la carta/.test(p.nodi['#dgModulo'].innerHTML) && !p.campi.length && p.ord.includes('paypal') && !p.ord.includes('card'), 'un solo pulsante carta, più PayPal');
+  await Promise.all([p.nodi['#dgCartaVai'].on.click(), p.nodi['#dgCartaVai'].on.click()]);
+  let viaggi = p.inviati.filter(x => x.vaiA); const ordP = viaggi[0]?.vaiA.split('token=')[1];
+  assert.ok(viaggi.length === 1 && viaggi[0].vaiA.startsWith('https://www.paypal.com/'), 'due tocchi, una sola partenza verso PayPal');
+  const ec = ultimoOrdine.payment_source.paypal.experience_context;
+  assert.ok(ec.landing_page === 'GUEST_CHECKOUT' && ec.return_url.endsWith('/paga.html?ritorno=1') && ec.cancel_url.endsWith('/paga.html?annullato=1') && !JSON.stringify(ec).includes('tok'), 'pagina carta, ritorno sul sito, nessun codice segreto a PayPal');
+  let rit = (await call({ action: 'ritorno', orderId: ordP }))[1];
+  assert.ok(!rit.success && rit.daPagare && !db.pays.length, 'tornato senza pagare: niente incasso');
+  pp.get(ordP).status = 'APPROVED';
+  rit = (await call({ action: 'ritorno', orderId: ordP }))[1];
+  assert.ok(rit.success && rit.importo === 20 && db.pays.length === 1, 'approvato: si incassa');
+  rit = (await call({ action: 'ritorno', orderId: ordP }))[1];
+  assert.ok(rit.success && db.pays.length === 1, 'pagina ricaricata: nessun secondo incasso');
+  assert.equal((await call({ action: 'ritorno', orderId: 'x;y' }))[0], 400, 'ordine non valido');
+  // Carta sul nostro sito, con la pagina PayPal come riserva solo se qualcosa non va
+  p = await prova(false, 0, true, 'sito');
+  assert.ok(p.campi.length === 4 && !p.nodi['#dgCartaVai'], 'quattro campi sul sito, nessun secondo pulsante');
+  p.cf.guasto = true; await p.nodi['#dgCardVai'].on.click();
+  assert.ok(p.nodi['#dgCartaVai'] && p.nodi['#dgCard'].hidden === false, 'se il modulo non va compare la pagina PayPal');
+  await p.nodi['#dgCartaVai'].on.click(); assert.equal(p.inviati.filter(x => x.vaiA).length, 1, 'e la riserva funziona');
+  p = await prova(false, 0, false, 'sito');
+  assert.ok(p.nodi['#dgCartaVai'] && p.nodi['#dgModulo'].hidden === false, 'senza campi: subito la pagina PayPal');
+  senzaLink = true; p = await prova(false, 0, true, true); await p.nodi['#dgCartaVai'].on.click(); senzaLink = false;
+  assert.ok(!p.inviati.some(x => x.vaiA) && p.campi.length === 4, 'PayPal senza link: compaiono i campi sulla pagina');
+  p = await prova(false, 9, true, true);
+  assert.ok(p.m.ok, 'PayPal non si carica: la carta resta disponibile');
+  await p.nodi['#dgCartaVai'].on.click(); assert.equal(p.inviati.filter(x => x.vaiA).length, 1, 'e porta alla pagina PayPal');
   p = await prova(false, 0);
   assert.notEqual(p.nodi['#dgApple']?.hidden, false, 'Apple Pay nascosto se il conto non è abilitato');
   p.bottoni.card.onError(new Error('finestra chiusa'));
   assert.ok(p.inviati.some(x => x.action === 'report'), 'errore della finestra segnalato');
+}
+{
+  // Ripresa del pagamento: il link si salva prima di pagare e si toglie a pagamento avvenuto o scaduto; avvisi subito e al pagamento
+  const pren = readFileSync(new URL('../js/prenota.js', import.meta.url), 'utf8'), av = readFileSync(new URL('../supabase/functions/dg108-avvisi/index.ts', import.meta.url), 'utf8');
+  const d = pren.slice(pren.indexOf('function doneOnline('));
+  assert.ok(d.indexOf('rip.salva(pend)') > 0 && d.indexOf('rip.salva(pend)') < d.indexOf('notifyOperators(result);') && d.indexOf('notifyOperators(result);') < d.indexOf('const onPaid'), 'prenotazione ricordata e operatori avvisati prima del pagamento');
+  assert.ok(d.includes("notifyOperators(result,'pagata')") && av.includes('action === "pagata"') && av.includes('DA PAGARE'), 'secondo avviso a pagamento avvenuto');
 }
 env.PAYPAL_CLIENT_SECRET = '';
 assert.ok(fnSrc.includes('enabled: false'), 'Senza credenziali il pagamento online resta spento');

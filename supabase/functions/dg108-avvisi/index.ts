@@ -72,6 +72,7 @@ function ownersOf(stop) {
   return n && !r ? ["nicola"] : r && !n ? ["raffaele"] : ["nicola", "raffaele"];
 }
 const firstName = (x) => T(x).toLowerCase().split(/\s+/)[0] || "";
+const avvisati = new Set(); // pagamenti già annunciati da questa istanza
 async function phones(stop = null) {
   const r = await sb.from("push_subscriptions").select("id,endpoint,p256dh,auth,user_id,user_name,filtro,riepilogo").eq("active", true).not("user_id", "is", null);
   if (r.error) throw r.error;
@@ -147,10 +148,32 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => ({}));
     const action = T(body.action);
 
+    if (action === "pagata") {
+      // Il cliente ha appena pagato online: si controlla nel gestionale, il browser non può dichiararlo. Vale solo nei 10 minuti dopo il pagamento.
+      const id = T(body.bookingId);
+      if (!UUID.test(id)) return J({ success: false, error: "ID non valido" }, 400);
+      const r = await sb.from("prenotazioni").select("id,cliente,cliente_nome,posti,fermata_partenza,viaggio_id,confirmation_token").eq("id", id).maybeSingle();
+      if (r.error) throw r.error;
+      if (!r.data || !T(r.data.confirmation_token) || T(body.token) !== T(r.data.confirmation_token)) return J({ success: false, error: "Richiesta non autorizzata" }, 403);
+      const g = await sb.from("pagamenti").select("id,importo,created_at").eq("prenotazione_id", id).eq("metodo", "PayPal").order("created_at", { ascending: false }).limit(1).maybeSingle();
+      if (g.error) throw g.error;
+      if (!g.data || Date.now() - new Date(g.data.created_at).getTime() > 10 * 60 * 1000) return J({ success: false, error: "Nessun pagamento recente" }, 409);
+      if (avvisati.has(g.data.id)) return J({ success: true, alreadySent: true });
+      avvisati.add(g.data.id);
+      const tr = r.data.viaggio_id ? await sb.from("viaggi").select("titolo,destinazione,data_partenza,bis_parent_id").eq("id", r.data.viaggio_id).maybeSingle() : { data: null };
+      const v = tr.data || {}, n = Number(r.data.posti) || 1;
+      const res = await deliver(await phones(r.data.fermata_partenza), JSON.stringify({
+        title: `Pagati online ${eur(Number(g.data.importo) || 0)}`,
+        body: `${nice(r.data.cliente_nome || r.data.cliente || "Cliente")}: ${n} ${n === 1 ? "posto" : "posti"} per ${tripLabel(v)}${dm(v.data_partenza) ? " del " + dm(v.data_partenza) : ""}`,
+        tag: "pren-" + id, url: `/GESTIONALE/nuovo/#/viaggio/${r.data.viaggio_id}?tab=passeggeri&b=${id}`,
+      }));
+      return J({ success: true, ...res });
+    }
+
     if (action === "nuova") {
       const id = T(body.bookingId);
       if (!UUID.test(id)) return J({ success: false, error: "ID non valido" }, 400);
-      const r = await sb.from("prenotazioni").select("id,cliente,cliente_nome,posti,fermata_partenza,created_at,push_notified_at,viaggio_id,riserva_aziendale,confirmation_token").eq("id", id).maybeSingle();
+      const r = await sb.from("prenotazioni").select("id,cliente,cliente_nome,posti,fermata_partenza,created_at,push_notified_at,viaggio_id,riserva_aziendale,confirmation_token,telefono,totale,pagato,stato").eq("id", id).maybeSingle();
       if (r.error) throw r.error;
       if (!r.data) return J({ success: false, error: "Prenotazione non trovata" }, 404);
       if (!T(r.data.confirmation_token) || T(body.token) !== T(r.data.confirmation_token)) return J({ success: false, error: "Richiesta non autorizzata" }, 403);
@@ -163,10 +186,12 @@ Deno.serve(async (req) => {
       const tr = r.data.viaggio_id ? await sb.from("viaggi").select("titolo,destinazione,data_partenza,bis_parent_id").eq("id", r.data.viaggio_id).maybeSingle() : { data: null };
       const v = tr.data || {}, n = Number(r.data.posti) || 1;
       const who = nice(r.data.cliente_nome || r.data.cliente || "Cliente");
+      const regola = await sb.rpc("dg_paypal_credentials").then((x) => x.data?.obbligatorio === true, () => false);
+      const daPagare = regola && !(Number(r.data.pagato) > 0) && Number(r.data.totale) > 0;
       const subs = { data: await phones(r.data.fermata_partenza) };
       const payload = JSON.stringify({
-        title: "Nuova prenotazione dal sito",
-        body: `${who}: ${n} ${n === 1 ? "posto" : "posti"} per ${tripLabel(v)}${dm(v.data_partenza) ? " del " + dm(v.data_partenza) : ""}${T(r.data.fermata_partenza) ? ", sale a " + nice(r.data.fermata_partenza) : ""}`,
+        title: daPagare ? "Prenotazione DA PAGARE dal sito" : "Nuova prenotazione dal sito",
+        body: `${who}: ${n} ${n === 1 ? "posto" : "posti"} per ${tripLabel(v)}${dm(v.data_partenza) ? " del " + dm(v.data_partenza) : ""}${T(r.data.fermata_partenza) ? ", sale a " + nice(r.data.fermata_partenza) : ""}${daPagare ? `. Deve ancora pagare ${eur(Number(r.data.totale) || 0)}${T(r.data.telefono) ? ", tel. " + T(r.data.telefono) : ""}` : ""}`,
         tag: "pren-" + id,
         url: `/GESTIONALE/nuovo/#/viaggio/${r.data.viaggio_id}?tab=passeggeri&b=${id}`,
       });

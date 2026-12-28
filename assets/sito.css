@@ -247,6 +247,22 @@ p{margin:0}
 .pay-online .pay-card-go:hover{background:#FFC468}
 .pay-online .pay-card-go:focus-visible{outline:3px solid #7A6CFF;outline-offset:2px}
 .pay-online .pay-card-go[disabled]{background:#E3E6F0;color:#4A5168;cursor:progress}
+.ripresa{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:60;max-width:640px;margin:0 auto;border-radius:16px;background:#FFB547;color:#1A1200;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+body.con-ripresa{padding-bottom:96px}
+body:has(.bar:not([hidden])) .ripresa{bottom:110px}
+.ripresa .wrap{width:auto;display:flex;align-items:center;justify-content:space-between;gap:14px;padding-top:12px;padding-bottom:12px}
+.ripresa p{margin:0;line-height:1.35}
+.ripresa span{display:block;font-size:.92rem}
+.ripresa .btn{flex:none;background:#1A1200;color:#fff}
+.pay-link{margin:14px 0;padding:14px 16px;border-radius:14px;background:#EEF1FA;color:#141826}
+.pay-link.forte{background:#FFF0D6;box-shadow:inset 0 0 0 1px #E0A23A}
+.pay-link p{margin:4px 0 10px;font-size:.95rem}
+.pay-link-b{display:flex;gap:10px;flex-wrap:wrap}
+.pay-link .btn-chiaro{background:#fff;color:#141826;border:1px solid #9AA3BF}
+.pay-link .pay-link-u{margin:10px 0 0;font-size:.82rem;word-break:break-all;user-select:all;-webkit-user-select:all}
+.manut-b{display:flex;gap:10px;flex-wrap:wrap}
+.manut-b .btn{flex:1 1 220px;justify-content:center}
+.pay-fine{margin:6px 0 0}
 .pay-online .pay-oppure{margin:4px 0 10px;text-align:center;font-size:.92rem;color:#4A5168}
 .pay-online .pay-guide{margin:0 0 14px;padding:16px;border-radius:14px;background:#fff;box-shadow:inset 0 0 0 1px #D5DAEA}
 .pay-online .pay-guide h4{margin:0 0 2px;font-size:1.08rem;color:#141826}

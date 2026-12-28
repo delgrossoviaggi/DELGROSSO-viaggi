@@ -228,14 +228,16 @@ function wireWait(t){
 /* nota sul pagamento nella pagina della gita: solo online quando la regola è attiva nel gestionale */
 function tripPayNote(t){
   window.__dgTrip=t;
+  if(window.DGManutenzione&&DGManutenzione.attiva())return '<b>Pagamenti online in manutenzione.</b> Per prenotare scrivici su WhatsApp: <a href="https://wa.me/393662127916" target="_blank" rel="noopener">366 212 7916</a> o <a href="https://wa.me/393208815899" target="_blank" rel="noopener">320 881 5899</a>.';
   const r=window.__dgPay;
-  if(r&&r.obbligatorio)return `<b>Si paga solo online, non in contanti.</b> Quando prenoti paghi subito l’intero importo con carta (anche prepagata), Apple Pay, Google Pay o PayPal. Il posto è confermato solo a pagamento avvenuto: se non paghi entro ${r.minuti} minuti, la prenotazione si annulla. ${typeof dgTestoMinimo==='function'?dgTestoMinimo():''}`;
+  if(r&&r.obbligatorio)return `<b>Si paga solo online, non in contanti.</b> Quando prenoti paghi subito l’intero importo con carta (anche prepagata), Apple Pay, Google Pay o PayPal. Il posto è confermato solo a pagamento avvenuto: se non paghi entro ${r.minuti%60?r.minuti+' minuti':r.minuti===60?'1 ora':r.minuti/60+' ore'}, la prenotazione si annulla. ${typeof dgTestoMinimo==='function'?dgTestoMinimo():''}`;
   return typeof dgPagamentoIntero==='function'&&dgPagamentoIntero(t)?'<b>Il posto si blocca solo con il pagamento.</b> Si paga subito l’intero importo in contanti, senza acconto: nella conferma trovi il numero da chiamare. Finché non paghi, il posto non è garantito e può essere dato ad altri.':'Per bloccare i posti serve un acconto entro 2 giorni dalla prenotazione: nella conferma trovi il numero da chiamare. Trascorsi 2 giorni senza acconto, i posti vengono svincolati.';
 }
 if(typeof dgRegolePagamento==='function')dgRegolePagamento().then(r=>{
   window.__dgPay=r;
   const n=document.getElementById('tripPayNote');if(n&&window.__dgTrip)n.innerHTML=tripPayNote(window.__dgTrip);
-  const h=document.getElementById('payStep');if(h&&r&&!r.obbligatorio)h.textContent='Ricevi il PDF con il numero da chiamare: il posto si blocca quando paghi, in contanti.';
+  const h=document.getElementById('payStep');if(h&&window.DGManutenzione&&DGManutenzione.attiva())h.textContent='Pagamenti online in manutenzione: per prenotare scrivici su WhatsApp al 366 212 7916 o al 320 881 5899.';
+  else if(h&&r&&!r.obbligatorio)h.textContent='Ricevi il PDF con il numero da chiamare: il posto si blocca quando paghi, in contanti.';
 }).catch(()=>{});
 async function detail(){
   const host=$('#tripDetail'),id=new URLSearchParams(location.search).get('id');

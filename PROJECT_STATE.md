@@ -6,7 +6,7 @@
 - Gestionale nuovo (`GESTIONALE/nuovo/`) come principale; versione web sempre disponibile.
 - 23/12: quote e compensi per anno (azzeramento da gennaio 2027), rimborsi, clienti bloccati.
 - 23/12: pagamento online dal sito con PayPal (funzione `dg-paypal`), registrato fuori dalle casse degli operatori.
-- 23/12: prenotazioni dal sito confermate solo con pagamento intero online; posti bloccati 20 minuti, poi annullo automatico (regola attiva nel database, controllata il 25/12).
+- 23/12: prenotazioni dal sito confermate solo con pagamento intero online; posti bloccati 2 ore (20 minuti fino al 27/12), poi annullo automatico (regola attiva nel database, controllata il 25/12).
 - 23/12: minimo 40 partecipanti, sotto il minimo rimborso completo.
 - 24/12: gestionale riordinato, link di pagamento `paga.html`, file di verifica Apple Pay in `/.well-known`.
 
@@ -20,6 +20,24 @@
 - Carta: 4 campi direttamente sulla pagina (PayPal CardFields, provati il 26/12 con i campi veri), stessa commissione 1,20% + 0,35 €. La funzione `dg-paypal` v7 chiede la verifica della banca (SCA_WHEN_REQUIRED) e incassa solo se è riuscita. Se il modulo non si carica o si guasta, compare la vecchia strada: guida + finestra PayPal.
 - Da fare: prova reale di carta, Apple Pay e Google Pay con carte di altre persone (chi incassa non può pagare se stesso: possibile causa del rifiuto del 24/12).
 - Nessun sovrapprezzo legato al pagamento online (art. 62 Codice del consumo): il prezzo è uguale per tutti.
+
+**Niente prenotazioni perse (27/12)**
+- `js/ripresa.js`: chi ricarica o riapre il sito ritrova la prenotazione da pagare (barra «Paga ora», link da copiare o mandare su WhatsApp, avviso dentro Instagram/Facebook/TikTok). Dopo la prenotazione l'indirizzo diventa `paga.html#…`.
+- Avvisi (`dg108-avvisi`): «DA PAGARE» appena prenota, «Pagati online» quando paga.
+- PayPal primo metodo, poi carta. Tempo: `dg_private.paypal_config.minuti_pagamento` = 120.
+- Diario dei passaggi nei registri di `dg-paypal` (v8), righe che iniziano con «diario»: pagina-aperta, carta-inviata, banca-chiusa, carta-senza-esito, carta-approvata, finestra-chiusa, errore. Per i passaggi falliti c'è anche lo stato dell'ordine PayPal.
+- Aperto: 3 tentativi con carta su 3 fermati prima dell'incasso; causa non ancora provata, guardare il diario al prossimo tentativo.
+
+**Carta sul nostro sito (28/12)**
+- Pagina PayPal provata con carta vera il 28/12: funziona (21 €, commissione 1,06 = 3,4% + 0,35), ma PayPal fa registrare il cliente anche con «Conto PayPal opzionale» attivo.
+- Quindi `CARTA_SUL_SITO = true`: prima i 4 campi sul sito, la pagina PayPal compare sotto se qualcosa non va. Provata il 28/12 con carta vera: riuscita dopo `SCA_ALWAYS` (prima un rifiuto DECLINED). Il diario in `dg-paypal` dice dove si ferma e perché la banca rifiuta. Se si blocca dopo la banca: sospetto `X-Frame-Options` sulla pagina di ritorno.
+
+**Carta sulla pagina intera di PayPal (27/12 sera)**
+- Pulsante «Paga … con la carta» → pagina PayPal (`landing_page: GUEST_CHECKOUT`) → ritorno su `paga.html?ritorno=1&token=<ordine>`; azione `ritorno` di `dg-paypal` incassa solo ordini nostri già approvati, anche da un altro browser. Interruttore `CARTA_PAGINA` in `js/pagamento-online.js`; i 4 campi sulla pagina restano come riserva.
+- Chi approva e non torna: si recupera riaprendo il link, o alla prima visita del sito (`recupera()`, al massimo ogni 2 minuti).
+- Da provare con una carta vera di un'altra persona; controllare anche la commissione applicata.
+
+**Pagamenti riaperti il 28/12.** Per rimettere la manutenzione: `MANUTENZIONE = true` in `js/ripresa.js` e cambiare `?v=`. Contatti dell'avviso: solo WhatsApp 366 212 7916 e 320 881 5899.
 
 **Prezzi e locandine (26/12)**
 - +1 € su tutte le fermate: Campitello 3 e 10/1 a 21/31 €, Roma 6/1 a 51/61 €. Prenotazioni precedenti invariate.
