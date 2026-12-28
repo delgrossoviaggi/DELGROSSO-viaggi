@@ -7,9 +7,9 @@ import * as U from './ufficio.js';
 import * as AT from './attesa.js';
 import { API, CHIAVE, entrato, nomeOperatore, partiFermata } from './veri.js';
 export const ATTIVO = false;
-/* PROVA autorizzata da Nicola il 28/12/2026: si apre solo con ?dati=veri&prova=1 e solo da un'anteprima Vercel, mai dal sito.
-   Passa soltanto una prenotazione di nome «Prova Gestionale», senza telefono e senza soldi, e il suo annullamento. Si chiude da sola il 4 gennaio 2027; finita la prova questa riga diventa false */
-export const PROVA_APERTA = Date.now() < Date.parse('2027-01-04T00:00:00+01:00');
+/* PROVA: si apre solo da un'anteprima Vercel con ?dati=veri&prova=1 e lascia passare soltanto una prenotazione di nome «Prova Gestionale», senza telefono e senza soldi, e il suo annullamento.
+   Chiusa il 28/12/2026: la prova sul database vero è stata fatta senza lasciare traccia */
+export const PROVA_APERTA = false;
 export const inProva = (l = globalThis.location) => PROVA_APERTA && !ATTIVO && !!l && /^delgrosso-viaggi-[a-z0-9-]+\.vercel\.app$/.test(l.hostname) && new URLSearchParams(l.search).get('prova') === '1';
 export const acceso = () => ATTIVO || inProva();
 const finta = n => /^prova gestionale$/i.test(String(n || '').trim().replace(/\s+/g, ' '));
