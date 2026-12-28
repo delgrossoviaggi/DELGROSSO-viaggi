@@ -5,6 +5,7 @@ import * as R from './regole.js';
 import * as M from './gestione.js';
 import * as U from './ufficio.js';
 import * as AT from './attesa.js';
+import { gestione } from './scrivi-gestione.js';
 import { API, CHIAVE, entrato, nomeOperatore, partiFermata } from './veri.js';
 export const ATTIVO = false;
 /* PROVA: si apre solo da un'anteprima Vercel con ?dati=veri&prova=1 e lascia passare soltanto una prenotazione di nome «Prova Gestionale», senza telefono e senza soldi, e il suo annullamento.
@@ -23,7 +24,7 @@ export function soloProva(s, ops) {
 const euro = c => Math.round(c) / 100, cent = x => Math.round((Number(x) || 0) * 100), via = x => /annull|cancel|eliminat/i.test(String(x || ''));
 const ferma = (t, o) => Object.assign(new Error(t), o);
 export const INCERTO = 'Non so se è stato registrato: controlla prima di ripetere.';
-const DETTI = { IMPORTO_SUPERIORE_AL_RESIDUO: 'L’importo supera quanto resta da pagare.', RIMBORSO_SUPERIORE_AL_PAGATO: 'Non puoi restituire più di quanto ha pagato.', POSTI_INSUFFICIENTI: 'Non ci sono abbastanza posti liberi su questo viaggio.', DATI_PRENOTAZIONE_NON_VALIDI: 'Mancano il nome o la fermata.', OPERATORE_NON_AUTORIZZATO: 'Operatore non autorizzato.', AUTH_REQUIRED: 'Operatore non autorizzato.', PRENOTAZIONE_NON_TROVATA: 'Prenotazione non trovata: aggiorna.', VIAGGIO_NON_TROVATO: 'Viaggio non trovato: aggiorna.', VIAGGIO_CHIUSO: 'Il viaggio è chiuso.', POSTO_GIA_OCCUPATO: 'Un posto è appena stato preso: scegline un altro.', POSTO_NON_PRENOTABILE_O_BLOCCATO: 'Uno dei posti scelti è bloccato: scegline un altro.', PRENOTAZIONE_ANNULLATA: 'La prenotazione è annullata: si possono fare solo rimborsi.', TOTALE_INFERIORE_AL_PAGATO: 'Ha già pagato più del nuovo totale: registra prima il rimborso.', CLIENTE_BLOCCATO: 'Questo cliente è bloccato.' };
+const DETTI = { IMPORTO_SUPERIORE_AL_RESIDUO: 'L’importo supera quanto resta da pagare.', RIMBORSO_SUPERIORE_AL_PAGATO: 'Non puoi restituire più di quanto ha pagato.', POSTI_INSUFFICIENTI: 'Non ci sono abbastanza posti liberi su questo viaggio.', DATI_PRENOTAZIONE_NON_VALIDI: 'Mancano il nome o la fermata.', OPERATORE_NON_AUTORIZZATO: 'Operatore non autorizzato.', AUTH_REQUIRED: 'Operatore non autorizzato.', PRENOTAZIONE_NON_TROVATA: 'Prenotazione non trovata: aggiorna.', VIAGGIO_NON_TROVATO: 'Viaggio non trovato: aggiorna.', VIAGGIO_CHIUSO: 'Il viaggio è chiuso.', POSTO_GIA_OCCUPATO: 'Un posto è appena stato preso: scegline un altro.', POSTO_NON_PRENOTABILE_O_BLOCCATO: 'Uno dei posti scelti è bloccato: scegline un altro.', PRENOTAZIONE_ANNULLATA: 'La prenotazione è annullata: si possono fare solo rimborsi.', TOTALE_INFERIORE_AL_PAGATO: 'Ha già pagato più del nuovo totale: registra prima il rimborso.', CLIENTE_BLOCCATO: 'Questo cliente è bloccato.', CAPIENZA_INFERIORE: 'Il bus ha meno posti di quelli già prenotati.', CHECKIN_GIA_EFFETTUATO: 'Qualcuno è già segnato a bordo: togli prima l’appello.', VIAGGIO_CHIUSO_CONTABILMENTE: 'La gita è chiusa: riaprila prima.', RIAPERTURA_RISERVATA_ADMIN: 'Solo un amministratore può riaprire una gita.', NESSUNA_CHIUSURA_ATTIVA: 'Questa gita non risulta chiusa: aggiorna.', ACCONTO_OBBLIGATORIO: 'Per confermare serve un acconto.', MEZZO_OCCUPATO: 'Il mezzo è già impegnato in quei giorni.', MEZZO_BLOCCATO: 'Il mezzo è fermo in quei giorni.', IMPORTO_SUPERA_RESIDUO: 'L’importo supera quanto resta da pagare.', FERMATE_SITO: 'Almeno una fermata deve essere sul sito.' };
 export const spiega = m => { const s = String(m || ''), k = Object.keys(DETTI).find(k => s.includes(k)); return k ? DETTI[k] : s.slice(0, 240); };
 
 /* ---------- linea: una richiesta alla volta, mai ripetuta ---------- */
@@ -39,7 +40,7 @@ export function linea({ fetch: f = (...a) => globalThis.fetch(...a), token = ent
     throw ferma(spiega(detto) || 'Errore ' + r.status, { fuori: r.status === 401 });
   }
   const q = o => '?' + new URLSearchParams(o);
-  return { leggi: (tab, o) => manda(`/rest/v1/${tab}${q(o)}`, 'GET'), rpc: (nome, d) => manda('/rest/v1/rpc/' + nome, 'POST', d), metti: (tab, d) => manda('/rest/v1/' + tab, 'POST', d), cambia: async (tab, id, d) => { const x = await manda(`/rest/v1/${tab}${q({ id: 'eq.' + id })}`, 'PATCH', d); if (!x?.length) throw ferma('Non è stato modificato niente: aggiorna e riprova.'); return x[0]; } };
+  return { togli: async (tab, id) => { const x = await manda(`/rest/v1/${tab}${q({ id: 'eq.' + id })}`, 'DELETE'); if (!x?.length) throw ferma('Non c’era più: aggiorna.'); }, leggi: (tab, o) => manda(`/rest/v1/${tab}${q(o)}`, 'GET'), rpc: (nome, d) => manda('/rest/v1/rpc/' + nome, 'POST', d), metti: (tab, d) => manda('/rest/v1/' + tab, 'POST', d), cambia: async (tab, id, d) => { const x = await manda(`/rest/v1/${tab}${q({ id: 'eq.' + id })}`, 'PATCH', d); if (!x?.length) throw ferma('Non è stato modificato niente: aggiorna e riprova.'); return x[0]; } };
 }
 
 /* ---------- la prenotazione com'è adesso nel database ---------- */
@@ -99,7 +100,8 @@ const SA = new Map([
   [R.consegna, ['La consegna', async (L, { d }) => { const O = (await L.leggi('operatori_gestionale', { select: 'user_id,username,nome,attivo' })).filter(o => o.attivo !== false && nomeOperatore(o) === d.a); if (O.length !== 1) throw ferma('Non riconosco il collega: fai la consegna dal gestionale attuale.'); await L.rpc('dg_transfer_cash', { p_to_user_id: O[0].user_id, p_amount: euro(d.cent), p_note: 'Registrata dal nuovo gestionale' }); }]],
   [R.inAttesa, ['La richiesta', async (L, { dopo, ctx }) => { const a = dopo.attesa.find(a => a.id === ctx.id); await L.metti('lista_attesa', { id: a.id, viaggio_id: a.gita, nome: a.nome, telefono: a.tel, posti: a.quanti, stato: 'In attesa', priorita: 0 }); }]],
   [R.togliAttesa, ['La lista d’attesa', (L, { d, ctx, nuova }) => L.cambia('lista_attesa', d.id, { stato: nuova ? 'Convertita' : 'Annullata', ...(nuova ? { convertita_prenotazione_id: nuova } : {}), updated_at: ctx.ora }).then(() => '')]],
-  [AT.segnaAvvisato, ['L’avviso', (L, { d, ctx }) => L.cambia('lista_attesa', d.id, { contattato_at: ctx.ora, updated_at: ctx.ora }).then(() => '')]]
+  [AT.segnaAvvisato, ['L’avviso', (L, { d, ctx }) => L.cambia('lista_attesa', d.id, { contattato_at: ctx.ora, updated_at: ctx.ora }).then(() => '')]],
+  ...gestione({ ferma, cent, euro, VECCHIA, conto })
 ]);
 export const siSalva = op => SA.has(op);
 /* l'appello si tocca in fretta: si vede subito e si invia dietro, uno alla volta */

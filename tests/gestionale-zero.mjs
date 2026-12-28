@@ -139,7 +139,7 @@ test('conti: entrate, uscite, voci, annullo e cassa', () => {
 });
 test('noleggi: il preventivo non blocca il bus, la conferma sì', () => {
   const N = { cliente: 'Scuola', percorso: 'Matera', da: '2027-01-20', a: '2027-01-21', mezzo: 'm1', importo: 90000 }, x = c(); let s = M.salvaNoleggio(piena(), N, x);
-  assert.throws(() => M.statoNoleggio(s, { id: x.id, stato: 'confermato' }, c()), /occupato/); assert.throws(() => M.incassaNoleggio(s, { id: x.id, cent: 1, metodo: 'POS' }, c()), /supera/);
+  assert.throws(() => M.statoNoleggio(s, { id: x.id, stato: 'confermato' }, c()), /occupato/); assert.throws(() => M.incassaNoleggio(s, { id: x.id, cent: 1, metodo: 'POS' }, c()), /occupato/); assert.throws(() => M.incassaNoleggio(s, { id: x.id, cent: 90001, metodo: 'POS' }, c()), /supera/);
   const y = c(); s = M.salvaNoleggio(s, { ...N, da: '2027-01-25', a: '', confermato: true }, y); s = M.incassaNoleggio(s, { id: y.id, cent: 40000, metodo: 'Bonifico' }, c()); assert.equal(M.residuoNoleggio(s, s.noleggi[1]), 50000);
   assert.throws(() => M.fermaMezzo(s, { mezzo: 'm1', da: '2027-01-24', a: '2027-01-26', motivo: 'Freni' }, c()), /occupato/);
 });

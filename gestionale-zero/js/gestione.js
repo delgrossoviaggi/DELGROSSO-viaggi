@@ -45,13 +45,15 @@ export const salvaGita = (s, d, ctx) => esegui(s, ctx, '', n => {
   fermate.sort((a, b) => (a.ora || '99').localeCompare(b.ora || '99'));
   const m = mezzoLibero(n, d.mezzo, d.data, fine || d.data, d.id); if (m.soloNoleggio) throw new Error(`${m.nome} si usa solo per i noleggi.`);
   const campi = { nome, data: d.data, fine, rientro: d.rientro || '', prezzo: importo(d.prezzo), previsti: d.previsti || {}, costi: costiPrevisti(d.previsti), minimo: d.minimo || 0, fermate, inclusi: (d.inclusi || []).map(x => String(x).trim()).filter(Boolean), autista: d.autista || '', pagamentoIntero: !!d.pagamentoIntero, foto: d.foto ?? gia?.foto ?? '' };
-  if (!gia) { n.gite.push({ id: ctx.id, ...campi, bus: [{ id: 'b1', mezzo: d.mezzo }], chiusa: false }); return `Nuova gita: ${nome}`; }
+  if (!gia) { n.gite.push({ id: ctx.id, ...campi, bus: [{ id: 'b1', mezzo: d.mezzo }], chiusa: false, online: false }); return `Nuova gita: ${nome}`; }
   const ps = R.attive(n, gia.id), via = ps.find(p => !fermate.some(f => f.nome === p.fermata)); if (via) throw new Error(`Alla fermata ${via.fermata} c’è già ${via.nome}: non si può togliere.`);
   for (const b of gia.bus.slice(1)) mezzoLibero(n, b.mezzo, d.data, fine || d.data, d.id);
   if (gia.bus.slice(1).some(b => b.mezzo === d.mezzo)) throw new Error('Questo bus è già sulla gita.');
   const cambia = gia.bus[0].mezzo !== d.mezzo, posti = new Set(R.postiMezzo(m)); if (cambia && R.sulBus(n, gia.id, gia.bus[0].id).some(p => p.posti.some(x => !posti.has(x)))) throw new Error(`Su ${m.nome} mancano posti già prenotati.`);
   Object.assign(gia, campi); gia.bus[0].mezzo = d.mezzo; if (cambia) { delete gia.bus[0].pianta; delete gia.bus[0].riservati; } return `Modificata la gita ${nome}`;
 });
+/* sul sito o nascosta: una gita nuova parte nascosta, così prima si controlla */
+export const sitoGita = (s, d, ctx) => esegui(s, ctx, '', n => { const g = aperta(R.gitaDi(n, d.gita)); g.online = !!d.si; return `${g.nome}: ${d.si ? 'adesso è sul sito' : 'tolta dal sito'}`; });
 /* locandina già pronta, usata così com'è: ricorda i dati della gita di quel momento, per avvisare se poi cambiano */
 export const allegaLocandina = (s, d, ctx) => esegui(s, ctx, '', n => { const g = R.gitaDi(n, d.gita); g.allegata = d.foto || ''; g.allegataDati = d.foto ? testoPost(n, g.id) : ''; return d.foto ? `Locandina allegata, ${g.nome}` : `Locandina allegata tolta, ${g.nome}`; });
 export const allegataSuperata = (s, gitaId) => { const g = R.gitaDi(s, gitaId); return !!g.allegata && g.allegataDati !== testoPost(s, gitaId); };
@@ -101,7 +103,7 @@ export const salvaNoleggio = (s, d, ctx) => esegui(s, ctx, '', n => {
   if (d.confermato) mezzoLibero(n, x.mezzo, x.da, x.a, ''); n.noleggi.push({ id: ctx.id, ...x, stato: d.confermato ? 'confermato' : 'preventivo' }); return `${d.confermato ? 'Noleggio' : 'Preventivo'} per ${x.cliente}`;
 });
 export const statoNoleggio = (s, d, ctx) => esegui(s, ctx, '', n => { const x = trova(n.noleggi, d.id, 'Noleggio'); if (!['confermato', 'annullato'].includes(d.stato)) throw new Error('Stato non valido.'); if (d.stato === 'confermato') mezzoLibero(n, x.mezzo, x.da, x.a, x.id); if (d.stato === 'annullato' && incassatoNoleggio(n, x.id) > 0) throw new Error('Ha già pagato: annulla prima l’incasso nei conti.'); x.stato = d.stato; return `Noleggio ${x.cliente}: ${d.stato}`; });
-export const incassaNoleggio = (s, d, ctx) => esegui(s, ctx, '', n => { const x = trova(n.noleggi, d.id, 'Noleggio'); if (importo(d.cent) > residuoNoleggio(n, x)) throw new Error('L’importo supera quanto resta da pagare.'); n.movimenti.push({ id: ctx.id, tipo: 'entrata', categoria: R.mezzoDi(n, x).soloNoleggio ? 'Limousine Bus' : 'Noleggio', noleggio: x.id, cent: d.cent, metodo: metodo(d.metodo), giorno: giornoDi(ctx.ora), chi: ctx.chi, ora: ctx.ora }); return `Incasso noleggio da ${x.cliente}`; });
+export const incassaNoleggio = (s, d, ctx) => esegui(s, ctx, '', n => { const x = trova(n.noleggi, d.id, 'Noleggio'), forse = x.stato === 'preventivo'; if (importo(d.cent) > (forse ? x.importo - incassatoNoleggio(n, x.id) : residuoNoleggio(n, x))) throw new Error('L’importo supera quanto resta da pagare.'); n.movimenti.push({ id: ctx.id, tipo: 'entrata', categoria: R.mezzoDi(n, x).soloNoleggio ? 'Limousine Bus' : 'Noleggio', noleggio: x.id, cent: d.cent, metodo: metodo(d.metodo), giorno: giornoDi(ctx.ora), chi: ctx.chi, ora: ctx.ora }); if (forse) { mezzoLibero(n, x.mezzo, x.da, x.a, x.id); x.stato = 'confermato'; } return `${forse ? 'Acconto e conferma del' : 'Incasso'} noleggio ${forse ? 'di' : 'da'} ${x.cliente}`; });
 
 /* ---------- flotta e scadenze ---------- */
 export const diChi = (s, x) => x.mezzo ? R.mezzoDi(s, x).nome : x.autista ? trova(s.autisti, x.autista, 'Persona').nome : 'Azienda';
