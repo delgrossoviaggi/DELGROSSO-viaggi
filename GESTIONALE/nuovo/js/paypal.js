@@ -5,8 +5,9 @@ import { get, fn, rpc } from './api.js';
 import { esc, eur, num, r2, today, dateShort, clock, titleCase, plural } from './util.js';
 import { ic, toast, sheet, closeSheet } from './ui.js';
 import { isAdmin } from './conti.js';
+import { attestazione } from './attestazione.js';
 
-export const PP = { rows: null, loading: false, off: false, syncing: false, cfg: null, saving: false };
+export const PP = { rows: null, web: null, loading: false, off: false, syncing: false, cfg: null, saving: false };
 const VIA = { card: 'carta', applepay: 'Apple Pay', googlepay: 'Google Pay', paypal: 'conto PayPal' };
 /* motivo leggibile, senza ripetere quello che la riga dice già */
 const why = e => { const t = String(e || '').replace(/^Incassato su PayPal ma non registrato:\s*/i, '');
@@ -18,6 +19,8 @@ export async function loadPP(ctx, force) {
   try {
     PP.cfg = await rpc('dg_paypal_config_status', {}).catch(() => null);
     PP.rows = await get('paypal_ordini', { select: 'order_id,prenotazione_id,cliente,importo,stato,fonte,errore,created_at,pagato_at,ambiente', order: 'created_at.desc', limit: '200' });
+    /* ultime prenotazioni arrivate dal sito, anche annullate: servono per l'attestazione «pagato / non pagato» */
+    PP.web = await get('prenotazioni', { select: 'id,cliente,cliente_nome,totale,pagato,stato,created_at', request_id: 'not.is.null', created_at: 'gte.2026-12-23T21:30:00Z', order: 'created_at.desc', limit: '40' }).catch(() => null);
   } catch (e) { PP.rows = null; PP.off = true; console.warn('paypal_ordini', e); }
   PP.loading = false;
   if (ctx) ctx.render();
@@ -33,9 +36,21 @@ function linkLine() {
   return rule + `<p class="muted small pp-ok">${ic('check')} PayPal collegato${PP.cfg.ambiente === 'sandbox' ? ' (prova)' : ''}${PP.cfg.updated_by ? ' da ' + esc(titleCase(PP.cfg.updated_by)) : ''}${PP.cfg.updated_at ? ' il ' + esc(dateShort(String(PP.cfg.updated_at).slice(0, 10))) : ''}.${isAdmin() ? ' <button class="linkish" data-act="ppConnect">Cambia chiavi</button>' : ''}</p>`;
 }
 
+/* elenco «Attestazioni PayPal»: una riga per prenotazione dal sito, con l'esito e il PDF */
+function webList() {
+  const list = (PP.web || []).slice(0, PP.all ? 40 : 6); if (!list.length) return '';
+  return `<div class="sec-row"><h3>Prenotazioni dal sito: pagate o no</h3></div>
+    <p class="muted small">«Attestazione» crea un PDF con l'esito letto da PayPal in quel momento, anche per chi non ha pagato.</p>
+    <ul class="pay-list">${list.map(b => { const os = (PP.rows || []).filter(o => o.prenotazione_id === b.id), ok = os.some(o => o.stato === 'PAGATO');
+      return `<li><div class="pay-who"><b>${esc(titleCase(b.cliente_nome || b.cliente || 'Cliente'))}</b><small>${eur(b.totale)}, ${esc(dateShort(String(b.created_at).slice(0, 10)))} alle ${esc(clock(b.created_at))}: ${ok ? 'pagata online' : num(b.pagato) > 0 ? 'pagata in altro modo' : os.length ? 'pagamento non completato' : 'pagamento mai avviato'}${/annull/i.test(b.stato || '') ? ', annullata' : ''}</small></div><button class="btn ghost small" data-act="ppAttesta" data-id="${b.id}">${ic('doc')} Attestazione</button></li>`; }).join('')}</ul>
+    ${!PP.all && PP.web.length > 6 ? '<button class="linkish" data-act="ppTutte">Mostra le altre</button>' : ''}`;
+}
+export const ppAttesta = el => attestazione(el.dataset.id);
+export function ppTutte(el, ctx) { PP.all = true; ctx.render(); }
+
 export function ppCard() {
   const rows = (PP.rows || []).filter(o => o.ambiente !== 'sandbox' || o.stato === 'PAGATO');
-  if (!rows.length) return PP.cfg ? `<section class="card pp-card"><div class="sec-row"><h3>Pagamenti online (PayPal)</h3></div>${linkLine()}</section>` : '';
+  if (!rows.length) return PP.cfg ? `<section class="card pp-card"><div class="sec-row"><h3>Pagamenti online (PayPal)</h3></div>${linkLine()}${webList()}</section>` : '';
   const paid = rows.filter(o => o.stato === 'PAGATO');
   const month = today().slice(0, 7), y = today().slice(0, 4);
   const sum = list => r2(list.reduce((a, o) => a + num(o.importo), 0));
@@ -50,6 +65,7 @@ export function ppCard() {
     ${prob.length ? `<ul class="pp-prob">${prob.map(o => `<li><b>${esc(titleCase(o.cliente || 'Cliente'))}</b> ${eur(o.importo)}: ${o.stato === 'ERRORE' ? 'incassato su PayPal ma non registrato. Controlla la prenotazione: se è annullata, rimborsa da PayPal.' : o.stato === 'IN_ATTESA' ? 'PayPal lo sta verificando: si registra da solo quando è approvato.' : 'pagamento rimasto a metà: tocca «Controlla».'}${o.errore ? `<small>${esc(why(o.errore))}</small>` : ''}</li>`).join('')}</ul>` : ''}
     ${paid.length ? `<ul class="pay-list">${paid.slice(0, 8).map(o => `<li><div class="pay-who"><b>${esc(titleCase(o.cliente || 'Cliente'))}</b><small>${esc(VIA[o.fonte] || 'PayPal')}, ${esc(dateShort(String(o.pagato_at || o.created_at).slice(0, 10)))} alle ${esc(clock(o.pagato_at || o.created_at))}${o.ambiente === 'sandbox' ? ', prova' : ''}</small></div><b class="pay-amt">${eur(o.importo)}</b></li>`).join('')}</ul>` : ''}
     <button class="btn ghost small" data-act="ppSync" ${PP.syncing ? 'disabled' : ''}>${ic('refresh')} ${PP.syncing ? 'Controllo…' : 'Controlla i pagamenti online'}</button>
+    ${webList()}
   </section>`;
 }
 

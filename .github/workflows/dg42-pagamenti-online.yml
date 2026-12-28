@@ -9,6 +9,8 @@ on:
       - "supabase/functions/dg-paypal/**"
       - "supabase/patches/paypal_online_20261223.sql"
       - "tests/dg42-pagamenti-online.mjs"
+      - "tests/dg113-attestazione-paypal.mjs"
+      - "GESTIONALE/nuovo/js/attestazione.js"
       - ".github/workflows/dg42-pagamenti-online.yml"
   pull_request:
     paths:
@@ -27,3 +29,5 @@ jobs:
           node-version: "22"
       - name: Pagamenti online
         run: node --experimental-strip-types --no-warnings tests/dg42-pagamenti-online.mjs
+      - name: Attestazione PayPal
+        run: node --experimental-strip-types --no-warnings tests/dg113-attestazione-paypal.mjs
