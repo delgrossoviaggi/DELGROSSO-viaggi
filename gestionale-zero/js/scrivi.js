@@ -33,12 +33,12 @@ export const spiega = m => { const s = String(m || ''), k = Object.keys(DETTI).f
 export function linea({ fetch: f = (...a) => globalThis.fetch(...a), token = entrato, attesa = 20000 } = {}) {
   async function manda(via, metodo, corpo, tipo = 'application/json') {
     const scrive = metodo !== 'GET', t = await token();
-    if (scrive && globalThis.navigator?.onLine === false) throw ferma('Sei senza linea: non è stato registrato niente.');
-    const c = new AbortController(), o = setTimeout(() => c.abort(), attesa); let r, d = null;
+    if (scrive && globalThis.navigator?.onLine === false) throw ferma('Sei senza linea: non è stato registrato niente.', { rete: true });
+    const c = new AbortController(), o = setTimeout(() => c.abort(), corpo instanceof Blob ? attesa * 6 : attesa); let r, d = null;
     try { r = await f(API + via, { method: metodo, signal: c.signal, cache: 'no-store', headers: { apikey: CHIAVE, Accept: 'application/json', Authorization: 'Bearer ' + t, ...(corpo ? { 'Content-Type': tipo } : {}), ...(scrive && via.startsWith('/rest/') && !via.includes('/rpc/') ? { Prefer: 'return=representation' } : {}) }, ...(corpo ? { body: corpo instanceof Blob ? corpo : JSON.stringify(corpo) } : {}) }); const x = await r.text(); try { d = x ? JSON.parse(x) : null; } catch { d = null; } }
-    catch { throw scrive ? ferma(INCERTO, { incerto: true }) : ferma('Nessuna connessione, o linea lenta: non è stato registrato niente.'); } finally { clearTimeout(o); }
+    catch { throw scrive ? ferma(INCERTO, { incerto: true, rete: true }) : ferma('Nessuna connessione, o linea lenta: non è stato registrato niente.', { rete: true }); } finally { clearTimeout(o); }
     if (r.ok) return d; const detto = d?.message || d?.error;
-    if (r.status >= 500 && !detto) throw scrive ? ferma(INCERTO, { incerto: true }) : ferma('Il server non risponde: non è stato registrato niente.');
+    if (r.status >= 500 && !detto) throw scrive ? ferma(INCERTO, { incerto: true, rete: true }) : ferma('Il server non risponde: non è stato registrato niente.', { rete: true });
     throw ferma(spiega(detto) || 'Errore ' + r.status, { fuori: r.status === 401 });
   }
   const q = o => '?' + new URLSearchParams(o);
@@ -123,6 +123,11 @@ export function prepara(s, ops, { chi, ora, nuovoId }) {
   const E = cambiate(inizio, n); if (E.length && !s.extra) { if (vuole) throw new Error('Questa parte ha bisogno della tabella nuova, che non è ancora stata creata.'); }
   else if (E.length) passi.push({ nome: passi.length ? 'I dettagli della scheda' : vuole || 'I dettagli', x: {}, fa: async L => { for (const r of E) for (const k of ['foto', 'finita']) if (/^data:/.test(r.valore[k] || '')) r.valore = { ...r.valore, [k]: (await L.carica('locandine', `viaggi/${r.chiave.slice(2)}/${k}-${Date.parse(ora)}`, r.valore[k])).pubblico }; await L.rpc('dg_zero_salva_v1', { p_righe: E.map(r => ({ ...r, versione: s.extra[r.chiave] || 0 })) }); } });
   return { s: n, passi };
+}
+/* l'appello si può rimandare senza danni: dice «è salito» o «non è salito», non aggiunge niente. In una zona senza linea aspetta e riprova finché passa.
+   Se il primo invio era arrivato senza risposta, il secondo trova già tutto a posto: per il ritorno il database risponde «c'è già» o «non c'era più» */
+export async function inviaAppello(passi, L, attesa) {
+  for (let k = 0; ; k++) try { return await invia(passi, L); } catch (e) { if (k && /duplicate key|Non c’era più/.test(e.message)) return ''; if (!e.rete) throw e; await attesa(k); }
 }
 /* invia in ordine. Restituisce le avvertenze. Se si ferma dopo aver già salvato qualcosa lo dice, così nessuno ripete tutto da capo */
 export async function invia(passi, L) {

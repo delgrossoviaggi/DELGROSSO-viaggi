@@ -157,7 +157,7 @@ export function componi(d, oggi, lette = {}) {
   const viste = new Map((d.dg3_anomalie_verifiche || []).map(x => [x.chiave, x.updated_at])); for (const x of doppie(s, oggi)) if (viste.has(chiaveDoppia(x.k))) s.doppieOk[x.k] = viste.get(chiaveDoppia(x.k));
   for (const x of d.dg2_layout_library || []) { const p = String(x.nome).startsWith(PUBBLICATA) ? null : piantina(x.configurazione); if (p) s.piante.push({ id: x.id, nome: pulisci(x.nome), davanti: 0, bloccati: [], ...p, ora: x.updated_at, chi: '' }); }
   for (const x of d.documenti_gestionali || []) if (x.storage_path) s.archivio.push({ id: x.id, nome: pulisci(x.titolo) || 'File', cartella: CARTELLE.includes(x.categoria) ? x.categoria : 'Altro', gita: gitaDi.get(x.viaggio_id) || '', mezzo: mezzi.has(x.flotta_id) ? x.flotta_id : '', dati: '', tipo: /^[a-z]+\/[\w.+-]+$/.test(x.mime_type || '') ? x.mime_type : '', via: `${x.storage_bucket || 'gestionale-documenti'}/${x.storage_path}`, ora: x.created_at, chi: chi(x.created_by) });
-  applica(s, d.dg_zero_extra);
+  applica(s, d.dg_zero_extra, pulisci);
   return { s, chi: chi(d.io), confronto: confronta(s, d, { gitaDi, chi, note }) };
 }
 
@@ -173,6 +173,10 @@ function confronta(s, d, { gitaDi, chi, note }) {
 
 /* ---------- accesso e aggiornamento ---------- */
 export const letteVere = () => { try { return JSON.parse(localStorage.getItem(KL)) || {}; } catch { return {}; } };
+/* è cambiato qualcosa? Otto domande da una riga invece di rileggere tutto: ogni minuto, da ogni telefono, la lettura intera consumerebbe il traffico gratuito di Supabase */
+const SPIE = { prenotazioni: 'updated_at', pagamenti: 'updated_at', economia_movimenti: 'updated_at', viaggi: 'updated_at', paypal_ordini: 'updated_at', lista_attesa: 'updated_at', cassa_trasferimenti: 'created_at', noleggi_bus_pagamenti: 'created_at', dg_rientro_appello: 'risalito_at' };
+export const spia = async () => (await Promise.all(Object.entries(SPIE).map(([t, c]) => leggi(`/rest/v1/${t}?select=${c}&order=${c}.desc.nullslast&limit=1`).then(r => r?.[0]?.[c] || '', e => { if (e.fuori || e.rete) throw e; return ''; })))).join();
+export const datiVeri = l => { const q = new URLSearchParams(l.search).get('dati'); return q === 'veri' || q !== 'prova' && /^(www\.)?delgrossoviaggi\.it$/.test(l.hostname); };
 export const salvaLette = l => { try { localStorage.setItem(KL, JSON.stringify(l)); } catch {} };
 export const carica = async oggi => { const x = componi(await scarica(), oggi, letteVere()); if (!x.chi) throw Object.assign(new Error('Questo accesso non è di un operatore attivo.'), { fuori: true }); if (!x.s.gite.length) throw new Error('Non ci sono gite da leggere.'); return x; };
 export const esci = () => { tieni(null); location.reload(); };

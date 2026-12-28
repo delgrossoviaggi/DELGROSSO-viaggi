@@ -83,3 +83,9 @@ test('la linea: niente ripetizioni, esito incerto detto chiaramente', async () =
   r = await prova(() => R_(502, '<html>')); assert.ok(r.e.incerto); r = await prova(() => R_(400, '{"message":"POSTO_GIA_OCCUPATO"}')); assert.ok(!r.e.incerto); assert.match(r.e.message, /appena stato preso/);
   r = await prova(() => R_(401, '{}')); assert.ok(r.e.fuori); r = await prova(() => R_(200, '[]'), 'cambia'); assert.match(r.e.message, /Non è stato modificato/); assert.match(r.u, /t\?id=eq\.id1$/);
 });
+test('appello senza linea: aspetta e riprova, e un invio già arrivato non diventa un errore', async () => {
+  const rete = Object.assign(new Error('giù'), { rete: true }), P = f => [{ nome: 'L’appello', fa: f, x: {} }]; let n = 0, attese = 0; const aspetta = async () => { attese++; };
+  await W.inviaAppello(P(async () => { if (++n < 4) throw rete; }), {}, aspetta); assert.deepEqual([n, attese], [4, 3]);
+  n = 0; await W.inviaAppello(P(async () => { throw ++n === 1 ? rete : new Error('duplicate key value violates unique constraint'); }), {}, aspetta); assert.equal(n, 2);
+  n = 0; await assert.rejects(W.inviaAppello(P(async () => { n++; throw new Error('Operatore non autorizzato.'); }), {}, aspetta), /autorizzato/); assert.equal(n, 1);
+});

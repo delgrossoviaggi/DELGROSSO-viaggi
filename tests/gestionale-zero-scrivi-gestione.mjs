@@ -69,3 +69,11 @@ test('soste, scadenze, guasti, attività e clienti bloccati', async () => {
   torna(await f.fai(U.nuovaAttivita, { testo: 'Chiamare il museo', data: fra(2), urgente: true, di: 'Raffaele' }, 't1')); torna(await f.fai(U.fattaAttivita, { id: 't1' })); assert.equal(f.d.attivita_gestionale[0].stato, 'completata');
   torna(await f.fai(U.blocca, { nome: 'Prova Blocco', tel: '555 0444 111', motivo: 'Non si presenta' }, 'k1')); torna(await f.fai(U.sblocca, { tel: '555 0444 111' }));
 });
+test('una fermata scritta solo in una prenotazione non finisce fra quelle del viaggio, e una del secondo bus non si perde', async () => {
+  const f = finto(); await f.fai(M.salvaGita, NUOVA(), 'g9'); await f.fai(R.aggiungiBus, { gita: 'g9', mezzo: 'gt53' }); const bis = f.d.viaggi.find(v => v.bis_parent_id === 'g9');
+  f.d.viaggi_fermate.push(...['San Severo', 'Foggia', 'Termoli'].map((nome, i) => ({ id: 'bf' + i, viaggio_id: bis.id, nome, ordine: i, attiva: true, sul_sito: true, orario: '05:30' })));
+  f.d.prenotazioni.push({ ...f.d.prenotazioni.find(b => !b.riserva_aziendale), id: 'strana', viaggio_id: 'g9', fermata_partenza: 'Bivio Vecchio', stato: 'Confermata', posti: 1, posti_selezionati: '9' });
+  const g = R.gitaDi(f.leggi(), 'g9'); assert.ok(g.fermate.some(x => x.nome === 'Bivio Vecchio'));
+  await f.fai(M.salvaGita, { ...NUOVA({ prezzo: 3500 }), id: 'g9', fermate: g.fermate.map(x => ({ ...x, prezzo: x.prezzo })) }, '');
+  const nomi = id => f.d.viaggi_fermate.filter(x => x.viaggio_id === id).map(x => x.nome).sort(); assert.deepEqual(nomi('g9'), ['Foggia', 'San Severo']); assert.deepEqual(nomi(bis.id), ['Foggia', 'San Severo', 'Termoli']);
+});

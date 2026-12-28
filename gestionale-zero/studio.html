@@ -55,7 +55,8 @@ import * as AC from './js/accesso.js';
 import * as V from './js/veri.js'; import * as W from './js/scrivi.js';
 import { daFesteggiare, festa, fotoPosto } from './js/vivo.js';
 import { sezioni, esc, eur, dt, pl } from './js/sezioni.js';
-const $ = q => document.querySelector(q), oggi = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' }), VERO = new URLSearchParams(location.search).get('dati') === 'veri', SCRIVE = VERO && W.acceso(); let vero = VERO ? await V.entra(document.querySelector('#accesso'), oggi, SCRIVE && (W.ATTIVO || 'prova')) : null, s = vero ? vero.s : DB.apri(oggi); if (VERO) { document.documentElement.dataset.vero = '1'; document.querySelector('.prova').textContent = SCRIVE ? W.ATTIVO ? 'Dati veri' : 'Prova del salvataggio' : 'Sola lettura'; }
+const $ = q => document.querySelector(q), oggi = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' }), /* sul sito vero si aprono i dati veri; la prova con dati finti resta con ?dati=prova */
+  VERO = V.datiVeri(location), SCRIVE = VERO && W.acceso(); let vero = VERO ? await V.entra(document.querySelector('#accesso'), oggi, SCRIVE && (W.ATTIVO || 'prova')) : null, s = vero ? vero.s : DB.apri(oggi); if (VERO) { document.documentElement.dataset.vero = '1'; document.querySelector('.prova').textContent = SCRIVE ? W.ATTIVO ? 'Dati veri' : 'Prova del salvataggio' : 'Sola lettura'; }
 const lista = () => s.gite.filter(g => !g.annullata && !g.chiusa && (g.fine || g.data) >= oggi).sort((a, b) => a.data.localeCompare(b.data)), tra = g => { const n = R.giorniTra(oggi, g.data); return n < 0 ? 'in viaggio' : n === 0 ? 'oggi' : n === 1 ? 'domani' : `tra ${n} giorni`; };
 const COL = { pagato: '#1fa463', acconto: '#ff9d14', dapagare: '#e0202c' }, FERM = ['#2f86ff', '#ff7a2e', '#12b897', '#f4c022', '#f071ad', '#9a7bff'], LIBERO = '#cfd4dc', SPENTO = '#3a3f48';
 const FILTRI = [['paga', 'Pagamenti'], ['deve', 'Chi deve pagare'], ['liberi', 'Posti liberi'], ['ferm', 'Fermate']], META = { napoli: 'NAPOLI', roma: 'ROMA', neve: 'CAMPITELLO', venezia: 'VENEZIA' };
@@ -104,18 +105,21 @@ document.addEventListener('keydown', e => { if ($('#foglio').open || S.ora !== '
 /* collegamento con le pagine di lavoro: ogni operazione passa da qui, si salva e si può annullare per qualche secondo */
 const nuovoId = () => crypto.randomUUID?.() || String(Date.now() + Math.random());
 /* salvataggio sui dati veri (js/scrivi.js), usato solo quando è acceso: si invia, si aspetta la risposta, si rilegge */
-let salvo = false, appelli = 0, giro = 0, coda = Promise.resolve();
+let salvo = false, appelli = 0, giro = 0, coda = Promise.resolve(), muto = false, storto = false;
+/* senza linea l'appello resta in attesa e riparte da solo, anche appena torna il segnale */
+const aspettaLinea = () => { muto = true; avviso(`Senza linea: ${pl(appelli, 'appello', 'appelli')} da salvare. Tieni aperta la pagina, riprovo da solo.`); return new Promise(ok => { const via = () => { clearTimeout(t); removeEventListener('online', via); ok(); }, t = setTimeout(via, 6000); addEventListener('online', via); }); };
+addEventListener('beforeunload', e => { if (appelli || salvo) e.preventDefault(); });
 const rileggiTutto = async () => { const io = ++giro, x = await V.carica(oggi); if (io !== giro) return; vero = x; s = x.s; if (!s.gite.some(y => y.id === g.id)) { g = lista()[0] || s.gite.at(-1); nb = 0; vai(); } ridisegna(); };
 function salvaVero(ops, msg) {
-  const rapido = W.veloce(ops); if (salvo) throw new Error('Sto ancora salvando: aspetta un attimo.'); if (!W.ATTIVO) W.soloProva(s, ops); const era = s, P = W.prepara(s, ops, { chi: A.chi, ora: new Date().toISOString(), nuovoId });
-  if (rapido) { giro++; appelli++; s = P.s; ridisegna(); coda = coda.then(async () => { try { await W.invia(P.passi, W.linea()); } catch (e) { avviso('Appello non salvato. ' + e.message); await rileggiTutto().catch(() => {}); } finally { appelli--; } }); return true; }
+  const rapido = W.veloce(ops); if (salvo) throw new Error('Sto ancora salvando: aspetta un attimo.'); if (muto && !rapido) throw new Error('Senza linea: prima devo finire di salvare l’appello.'); if (!W.ATTIVO) W.soloProva(s, ops); const era = s, P = W.prepara(s, ops, { chi: A.chi, ora: new Date().toISOString(), nuovoId });
+  if (rapido) { giro++; appelli++; s = P.s; ridisegna(); coda = coda.then(async () => { try { await W.inviaAppello(P.passi, W.linea(), aspettaLinea); if (muto) { muto = false; avviso('Linea tornata: appello salvato'); } } catch (e) { muto = false; if (e.fuori) return V.esci(); storto = true; avviso('Appello non salvato. ' + e.message); } finally { appelli--; if (!appelli && storto) { storto = false; await rileggiTutto().catch(() => {}); } } }); return true; }
   salvo = true; giro++; avviso('Salvo…');
   return (async () => { try {
     await coda; let n; try { n = await W.invia(P.passi, W.linea()); } catch (e) { if (e.fuori) V.esci(); e.chiudi = !!(e.incerto || e.parziale || e.rileggi); await rileggiTutto().catch(() => {}); throw e; }
     let letto = true; try { await rileggiTutto(); } catch { letto = false; } S.liberato(era, s); avviso([msg || 'Salvato', n, letto ? '' : 'Non riesco a rileggere: tocca Aggiorna'].filter(Boolean).join('. ')); return true;
   } finally { salvo = false; } })();
 }
-let tempo = 0, prima = null; const avviso = (t, undo) => { const a = $('#avviso'); prima = undo || null; a.innerHTML = `<span>${esc(t)}</span>${undo ? '<button data-indietro>Annulla</button>' : ''}`; a.classList.add('su'); clearTimeout(tempo); tempo = setTimeout(() => a.classList.remove('su'), undo ? 6500 : 3500); };
+let tempo = 0, prima = null; const avviso = (t, undo) => { const a = $('#avviso'); prima = undo || null; a.innerHTML = `<span>${esc(t)}</span>${undo ? '<button data-indietro>Annulla</button>' : ''}`; a.classList.add('su'); clearTimeout(tempo); tempo = setTimeout(() => a.classList.remove('su'), undo ? 6500 : Math.max(3500, t.length * 75)); };
 const ridisegna = () => { testi(); S.prossima(); B?.vesti(veste); S.aggiorna(); };
 function scegli(id) { if (id === g.id && !vet) return; vet = null; g = R.gitaDi(s, id); nb = 0; vai(); }
 /* uscendo dalla vetrina torna il bus della gita */
@@ -138,7 +142,9 @@ $('#avviso').addEventListener('click', e => { if (!e.target.closest('[data-indie
 function accedi() { document.body.classList.add('fuori'); AC.schermata($('#accesso'), s.operatori, (o, web) => { A.chi = o; S.suona(); document.body.classList.remove('fuori'); if (web) S.web(); else S.mostra(S.ora); avviso('Ciao ' + o); }); }
 if (!VERO && !AC.dentro(s.operatori)) accedi();
 /* dati veri: si rileggono ogni minuto, e quando si torna sulla pagina, senza disturbare chi sta scrivendo */
-if (VERO) { let leggo = false, ultima = Date.now(); const rileggi = async (subito) => { if (leggo || salvo || appelli || document.hidden || $('#foglio').open || (!subito && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))) return; leggo = true; try { const io = ++giro, x = await V.carica(oggi); if (io === giro && !$('#foglio').open) { vero = x; s = x.s; ultima = Date.now(); if (!s.gite.some(y => y.id === g.id)) { g = lista()[0] || s.gite.at(-1); nb = 0; vai(); } ridisegna(); } if (subito === 1) avviso('Dati aggiornati'); } catch (e) { if (e.fuori) return V.esci(); if (subito === 1) avviso(e.message); } finally { leggo = false; } }; A.rileggi = () => rileggi(1); setInterval(rileggi, 60000); document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - ultima > 20000) rileggi(2); }); }
+if (VERO) { let leggo = false, ultima = Date.now(), segno = ''; const rileggi = async (subito) => { if (leggo || salvo || appelli || document.hidden || $('#foglio').open || (!subito && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))) return; leggo = true; try { const x0 = await V.spia(); if (subito !== 1 && x0 === segno && Date.now() - ultima < 6e5) return; segno = x0; const io = ++giro, x = await V.carica(oggi); if (io === giro && !$('#foglio').open) { vero = x; s = x.s; ultima = Date.now(); if (!s.gite.some(y => y.id === g.id)) { g = lista()[0] || s.gite.at(-1); nb = 0; vai(); } ridisegna(); } if (subito === 1) avviso('Dati aggiornati'); } catch (e) { if (e.fuori) return V.esci(); if (subito === 1) avviso(e.message); } finally { leggo = false; } }; A.rileggi = () => rileggi(1); setInterval(rileggi, 60000); document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - ultima > 20000) rileggi(2); }); }
+/* pagina lasciata aperta oltre mezzanotte: si ricarica, o «oggi» resterebbe ieri */
+const nuovoGiorno = () => { if (!document.hidden && !salvo && !appelli && !$('#foglio').open && new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' }) !== oggi) location.reload(); }; setInterval(nuovoGiorno, 60000); document.addEventListener('visibilitychange', nuovoGiorno);
 testi(); S.prossima(); vista(); mettiFoto(true); S.mostra(location.hash.slice(1)); S.suona();
 try {
   const [{ bus3d }] = await Promise.all([import('./js/bus3d.js'), document.fonts?.load('800 20px Archivo').catch(() => 0)]);

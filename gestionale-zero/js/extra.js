@@ -20,8 +20,11 @@ export function proietta(s) {
 /* che cosa è cambiato fra due stati: [{chiave, valore}]. Una chiave che non serve più diventa vuota */
 export function cambiate(prima, dopo) { const a = proietta(prima), b = proietta(dopo), out = []; for (const k of new Set([...a.keys(), ...b.keys()])) { const x = b.get(k) || {}; if (JSON.stringify(a.get(k) || {}) !== JSON.stringify(x)) out.push({ chiave: k, valore: x }); } return out; }
 /* righe = null: la tabella non c'è ancora. s.extra resta null e chi scrive lo dice */
-export function applica(s, righe) {
-  if (!righe) { s.extra = null; return s; } const V = new Map(righe.map(r => [r.chiave, r.valore || {}])); s.extra = Object.fromEntries(righe.map(r => [r.chiave, r.versione])); s.imp ||= {};
+const IMMAGINE = /^(https:\/\/[a-z0-9]+\.supabase\.co\/storage\/[^\s"'<>\\()]+|data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+)$/;
+/* anche questi testi finiscono nelle pagine: si ripuliscono come gli altri, e le immagini valgono solo dal nostro deposito */
+const sano = (x, pulisci, k = '') => typeof x === 'string' ? k === 'foto' || k === 'finita' ? IMMAGINE.test(x) ? x : '' : k === 'allegataDati' ? x : pulisci(x) : Array.isArray(x) ? x.map(y => sano(y, pulisci)) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, y]) => [pulisci(k), sano(y, pulisci, k)])) : x;
+export function applica(s, righe, pulisci = x => x) {
+  if (!righe) { s.extra = null; return s; } const V = new Map(righe.map(r => [r.chiave, sano(r.valore || {}, pulisci)])); s.extra = Object.fromEntries(righe.map(r => [r.chiave, r.versione])); s.imp ||= {};
   for (const g of s.gite) { const x = V.get('g:' + g.id); if (x) { Object.assign(g, prendi(x, GITA)); if (Array.isArray(x.inclusi)) g.inclusi = x.inclusi; if (g.fine && g.fine < g.data) delete g.fine; } for (const b of g.bus) Object.assign(b, prendi(V.get('b:' + b.id), CORSA)); }
   for (const p of s.prenotazioni) { const x = V.get('p:' + p.id); if (!x) continue; Object.assign(p, prendi(x, PREN)); if (x.inviati) s.inviati[p.id] = { ...x.inviati }; /* i posti possono essere cambiati dal gestionale attuale: nomi e appello non vanno oltre */ if (p.gruppo) { p.gruppo.nomi = (p.gruppo.nomi || []).slice(0, p.posti.length); p.gruppo.su = p.salito ? p.posti.map((_, i) => i) : (p.gruppo.su || []).filter(i => i < p.posti.length); } }
   const i = V.get('imp') || {}; Object.assign(s.imp, prendi(i, IMP)); for (const k of i.spenti || []) s.avvisi[k] = false; return s;

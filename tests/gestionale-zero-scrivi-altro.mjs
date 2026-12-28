@@ -35,7 +35,7 @@ function finto(prima = () => {}, extra = []) {
   };
   const chiSono = { economia_movimenti: { operatore_user_id: 'u-nic' }, documenti_gestionali: { created_by: 'u-nic' } };
   const L = { leggi: async (t, o) => structuredClone(d[t].filter(r => Object.entries(o).every(([c, v]) => ['select', 'order'].includes(c) || r[c] === eq(v)))), rpc: async (n, x) => { log.push([n, x]); return structuredClone(RPC[n](structuredClone(x))); }, metti: async (t, x) => { log.push(['+' + t, x]); d[t].push(structuredClone({ id: 'r' + ++k, created_at: ORA, updated_at: ORA, attivo: true, ...chiSono[t], ...x })); }, cambia: async (t, id, x) => { log.push(['~' + t, x]); const r = d[t].find(r => r.id === id); assert.ok(r, id); return Object.assign(r, x); }, togli: async (t, id, c = 'id') => { log.push(['-' + t, id]); const n = d[t].length; d[t] = d[t].filter(r => r[c] !== id); assert.equal(d[t].length, n - 1); },
-    carica: async (deposito, dove, dati) => { const via = dove + '.jpg'; log.push(['file', deposito + '/' + via]); file.set(deposito + '/' + via, dati); return { via, tipo: 'image/jpeg', peso: 10, pubblico: 'https://prova.invalid/' + deposito + '/' + via }; }, via: async x => { log.push(['-file', x]); file.delete(x); } };
+    carica: async (deposito, dove, dati) => { const via = dove + '.jpg'; log.push(['file', deposito + '/' + via]); file.set(deposito + '/' + via, dati); return { via, tipo: 'image/jpeg', peso: 10, pubblico: 'https://prova.supabase.co/storage/' + deposito + '/' + via }; }, via: async x => { log.push(['-file', x]); file.delete(x); } };
   const leggi = () => { const x = structuredClone(d); x.dg2_layout_library = x.dg2_layout_library.filter(l => l.attivo !== false); return componi(x, OGGI).s; };
   return { d, log, L, file, leggi, async fai(...ops) { const p = W.prepara(leggi(), ops, { chi: 'Nicola', ora: ORA, nuovoId: () => 'nuovo' + ++k }), note = await W.invia(p.passi, L); return { note, atteso: p.s, s: leggi() }; } };
 }
@@ -103,3 +103,10 @@ test('senza la tabella in più: chi ne ha bisogno si ferma prima, gli altri salv
   torna(await f.fai(cambiaBus, { gita: 'v1', bus: 'v1', mezzo: 'gt53' }), posti); torna(await f.fai(M.allegaLocandina, { gita: 'v1', foto: FOTO }), posti); assert.equal(f.log.some(l => l[0] === 'dg_zero_salva_v1'), false); assert.equal(W.ATTIVO, false);
 });
 test('leggere e basta non fa risultare cambiamenti', () => { const f = finto(), s = f.leggi(); assert.deepEqual(cambiate(s, f.leggi()), []); assert.deepEqual([...proietta(s).keys()], []); });
+test('i testi della tabella in più si ripuliscono e le immagini valgono solo dal nostro deposito', async () => {
+  const { applica } = await import('../gestionale-zero/js/extra.js'), { pulisci, datiVeri } = await import('../gestionale-zero/js/veri.js');
+  const leggi = v => applica({ gite: [{ id: 'a', data: '2027-01-01', bus: [] }], prenotazioni: [], inviati: {}, avvisi: {} }, [{ chiave: 'g:a', versione: 1, valore: v }], pulisci).gite[0], buona = 'https://chkuayhbmitdmzmmvona.supabase.co/storage/v1/object/public/locandine/viaggi/a/foto-1.jpg';
+  assert.equal(leggi({ foto: 'x" onerror="alert(1)' }).foto, undefined); assert.equal(leggi({ foto: 'https://altro.it/x.jpg' }).foto, undefined); assert.equal(leggi({ foto: buona }).foto, buona);
+  assert.doesNotMatch(leggi({ rientro: '<img src=x onerror=1>' }).rientro, /[<>]/);
+  const l = (hostname, search = '') => datiVeri({ hostname, search }); assert.deepEqual([l('www.delgrossoviaggi.it'), l('www.delgrossoviaggi.it', '?dati=prova'), l('x.vercel.app'), l('x.vercel.app', '?dati=veri')], [true, false, false, true]);
+});

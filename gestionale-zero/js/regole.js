@@ -105,7 +105,7 @@ export function pronta(s, gitaId) {
   return [{ k: 'minimo', ok: c.persone >= min, t: c.persone >= min ? 'Minimo raggiunto' : `Mancano ${min - c.persone} persone al minimo` },
     { k: 'saldi', ok: !c.daIncassare, t: c.daIncassare ? `${ps.filter(p => residuo(s, p)).length} saldi da incassare` : 'Tutti hanno pagato' },
     { k: 'telefoni', ok: ps.every(p => p.tel), t: ps.every(p => p.tel) ? 'Tutti raggiungibili' : `${ps.filter(p => !p.tel).length} senza telefono` },
-    { k: 'orari', ok: g.fermate.every(f => f.ora), t: g.fermate.every(f => f.ora) ? 'Orari delle fermate completi' : 'Mancano orari alle fermate' }];
+    { k: 'orari', ok: g.fermate.every(f => f.ora), t: g.fermate.every(f => f.ora) ? 'Orari delle fermate completi' : 'Mancano orari alle fermate' }].filter(x => ps.length || !['saldi', 'telefoni'].includes(x.k));
 }
 /* contanti in mano a un operatore: solo contanti, comprese le consegne tra colleghi. I pagamenti online non passano dalle casse */
 export const cassa = (s, op) => s.movimenti.reduce((a, m) => {

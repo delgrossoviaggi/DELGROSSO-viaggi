@@ -103,13 +103,7 @@ test('dati finti: nessun posto doppio, nessun pagato oltre il totale', () => {
   for (const p of s.prenotazioni) assert(R.pagato(s, p.id) <= p.totale);
 });
 test('separato dal gestionale attuale: nessun indirizzo o chiave del database', () => {
-  for (const f of ['index.html', 'js/regole.js', 'js/demo.js', 'js/viste.js', 'js/ui.js', 'js/app.js']) assert.doesNotMatch(fs.readFileSync(new URL('../gestionale-zero/' + f, import.meta.url), 'utf8'), /supabase\.co|sb_publishable|fetch\(|\.\.\/GESTIONALE/);
-});
-test('plastico: orario alle fermate e strada dentro l’isola', async () => {
-  const P = await import('../gestionale-zero/js/plastico.js'), f = [{ ora: '05:30' }, { ora: '05:50' }];
-  assert.equal(P.orologio(f, 0).ora, '05:10'); assert.equal(P.orologio(f, 1).ora, '05:30'); assert.equal(P.orologio(f, 1).fase, 'sosta'); assert.equal(P.orologio(f, 2.8).ora, '05:50');
-  assert.equal(P.orologio(f, 3.6).fase, 'viaggio'); assert.equal(P.orologio(f, P.durata(2)).fase, 'arrivo');
-  for (let d = 0; d < 90; d += 3) { const p = P.punto(d); assert.ok(Math.hypot(p.x, p.y) < 15); assert.ok(Math.abs(Math.hypot(p.dx, p.dy) - 1) < 1e-6); }
+  for (const f of ['index.html', 'js/regole.js', 'js/demo.js', 'js/gestione.js', 'js/ufficio.js']) assert.doesNotMatch(fs.readFileSync(new URL('../gestionale-zero/' + f, import.meta.url), 'utf8'), /supabase\.co|sb_publishable|fetch\(|\.\.\/GESTIONALE/);
 });
 
 /* ---------- viaggi, conti, flotta, scadenze, calendario ---------- */

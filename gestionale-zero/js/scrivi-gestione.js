@@ -35,9 +35,11 @@ export function gestione({ ferma, cent, euro, VECCHIA, conto }) {
       return unisci('Non è ancora sul sito', n, await costo(L, g.id, g.costi, 0), nonSalvati(g, null, dopo.extra));
     }
     const era = R.gitaDi(prima, d.id), g = R.gitaDi(dopo, d.id), note = [], lette = []; for (const b of era.bus) lette.push([b, await viaggio(L, b.id, b.id === era.id ? era : null), await fermate(L, b.id)]);
-    const V = [...lette[0][2]]; if (V.some(f => partiFermata(f.nome).length > 1)) throw ferma('In questa gita una riga contiene più fermate: modificala dal gestionale attuale.');
+    const vere = new Set(lette[0][2].flatMap(f => partiFermata(f.nome).map(x => x.nome))); if (lette.some(([, , X]) => X.some(f => partiFermata(f.nome).length > 1))) throw ferma('In questa gita una riga contiene più fermate: modificala dal gestionale attuale.');
     for (const [b, v, X] of lette) {
-      const F = g.fermate.map(f => { const x = X.find(x => partiFermata(x.nome)[0]?.nome === f.nome); return { scritta: x?.nome || f.nome, sito: x ? x.sul_sito !== false : true, ora: f.ora, punto: f.luogo, prezzo: f.prezzo }; }), o = { data_partenza: g.data, prezzo: euro(g.prezzo), minimo_partecipanti: g.minimo || v.minimo_partecipanti || 40 };
+      /* una fermata scritta solo in una prenotazione si vede nella gita ma nel viaggio non c'è: non va aggiunta, o finirebbe sul sito. Una che c'è solo sul secondo bus resta lì */
+      const finte = new Set(vere.size ? era.fermate.filter(f => !vere.has(f.nome)).map(f => f.nome) : []), F = g.fermate.filter(f => !finte.has(f.nome) || X.some(x => partiFermata(x.nome)[0]?.nome === f.nome)).map(f => { const x = X.find(x => partiFermata(x.nome)[0]?.nome === f.nome); return { scritta: x?.nome || f.nome, sito: x ? x.sul_sito !== false : true, ora: f.ora, punto: f.luogo, prezzo: f.prezzo }; }); for (const x of X) { const n = partiFermata(x.nome)[0]?.nome; if (!era.fermate.some(f => f.nome === n)) F.push({ scritta: x.nome, sito: x.sul_sito !== false, ora: ora5(x.orario), punto: x.punto_incontro || '', prezzo: cent(x.prezzo) || undefined }); }
+      const o = { data_partenza: g.data, prezzo: euro(g.prezzo), minimo_partecipanti: g.minimo || v.minimo_partecipanti || 40 };
       if (g.nome !== era.nome) { o.titolo = b.id === era.id ? g.nome : `${g.nome} — BIS · BUS ${v.bis_numero || 2}`; o.destinazione = g.nome; }
       /* il titolo del gestionale attuale spesso porta la data: se cambia, cambia anche lì */
       if (!o.titolo && g.data !== era.data) o.titolo = v.titolo.replace(era.data.split('-').reverse().join('/'), g.data.split('-').reverse().join('/'));
