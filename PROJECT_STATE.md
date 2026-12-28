@@ -28,6 +28,10 @@
 - Diario dei passaggi nei registri di `dg-paypal` (v8), righe che iniziano con «diario»: pagina-aperta, carta-inviata, banca-chiusa, carta-senza-esito, carta-approvata, finestra-chiusa, errore. Per i passaggi falliti c'è anche lo stato dell'ordine PayPal.
 - Aperto: 3 tentativi con carta su 3 fermati prima dell'incasso; causa non ancora provata, guardare il diario al prossimo tentativo.
 
+**Carta sul nostro sito (28/12)**
+- Pagina PayPal provata con carta vera il 28/12: funziona (21 €, commissione 1,06 = 3,4% + 0,35), ma PayPal fa registrare il cliente anche con «Conto PayPal opzionale» attivo.
+- Quindi `CARTA_SUL_SITO = true`: prima i 4 campi sul sito, la pagina PayPal compare sotto se qualcosa non va. Da provare con carta vera; il diario in `dg-paypal` dice dove si ferma. Se si blocca dopo la banca: sospetto `X-Frame-Options` sulla pagina di ritorno.
+
 **Carta sulla pagina intera di PayPal (27/12 sera)**
 - Pulsante «Paga … con la carta» → pagina PayPal (`landing_page: GUEST_CHECKOUT`) → ritorno su `paga.html?ritorno=1&token=<ordine>`; azione `ritorno` di `dg-paypal` incassa solo ordini nostri già approvati, anche da un altro browser. Interruttore `CARTA_PAGINA` in `js/pagamento-online.js`; i 4 campi sulla pagina restano come riserva.
 - Chi approva e non torna: si recupera riaprendo il link, o alla prima visita del sito (`recupera()`, al massimo ogni 2 minuti).

@@ -13,6 +13,9 @@
      Funziona anche dentro Instagram e se il resto di PayPal non si carica. «false» = quattro campi sulla pagina (MODULO_CARTA),
      che restano anche come riserva se PayPal non dà il link. */
   const CARTA_PAGINA = true;
+  /* «true» = prima i quattro campi sul nostro sito, senza conto PayPal né registrazione; la pagina PayPal compare sotto solo se qualcosa
+     non va. «false» = subito la pagina PayPal. */
+  const CARTA_SUL_SITO = true;
   const manutenzione = () => !!(window.DGManutenzione && window.DGManutenzione.attiva()); /* interruttore in js/ripresa.js */
   const PAGINA_CARTA = eur => `<div class="pay-form"><button type="button" class="pay-card-go" id="dgCartaVai">Paga ${eur} con la carta</button>
       <p class="muted small">Anche prepagata, senza conto PayPal. Si apre la pagina sicura di PayPal: scrivi email e dati della carta, conferma e torni qui da solo. Se ti chiede di accedere, scegli <b>«Paga con una carta»</b>.</p></div>`;
@@ -158,18 +161,18 @@
       let vai, occupato = false, detto = false, incasso = false, approvato = false;
       /* mentre si registra l'incasso il pulsante resta bloccato: un secondo tocco non deve creare un secondo pagamento */
       const libero = () => { if (incasso) return; occupato = false; if (vai) { vai.disabled = false; vai.textContent = 'Paga ' + eur(amount); } };
-      const guasto = e => { if (finished || detto) return; detto = true; segnala('card', e); say('Pagamento con la carta non riuscito: il posto non è ancora confermato. Controlla i dati e riprova, oppure usa il pulsante «Paga con la carta» qui sotto.', true); guidaCarta(); };
+      const guasto = e => { if (finished || detto) return; detto = true; segnala('card', e); say('Pagamento con la carta non riuscito: il posto non è ancora confermato. Controlla i dati e riprova, oppure usa il pulsante qui sotto.', true); riserva(); };
       const cf = paypal.CardFields({
         style: { input: { 'font-size': '16px', 'font-family': 'system-ui, sans-serif', color: '#141826' }, '.invalid': { color: '#A3231B' } },
         createOrder: () => createOrder('card', true).catch(e => { detto = true; say(e.message, true); throw e; }),
-        onApprove: async data => { incasso = true; approvato = true; passo('carta-approvata', 'card'); const d = await capture(data.orderID, 'card').catch(e => ({ success: false, incerto: true, error: e.message })); if (d.success) return paid(d, 'card'); detto = true; fail(d); if (d.attesa || d.incerto) return; incasso = false; libero(); },
-        onCancel: () => { detto = true; passo('banca-chiusa', 'card'); say('La conferma della banca non è arrivata: non è stato pagato nulla. Riprova oppure usa PayPal qui sopra.', true); libero(); },
+        onApprove: async data => { incasso = true; approvato = true; passo('carta-approvata', 'card'); const d = await capture(data.orderID, 'card').catch(e => ({ success: false, incerto: true, error: e.message })); if (d.success) return paid(d, 'card'); detto = true; fail(d); if (d.attesa || d.incerto) return; riserva(); incasso = false; libero(); },
+        onCancel: () => { detto = true; passo('banca-chiusa', 'card'); say('La conferma della banca non è arrivata: non è stato pagato nulla. Riprova oppure usa il pulsante qui sotto.', true); riserva(); libero(); },
         onError: e => { console.error('Carta', e); guasto(e); libero(); },
       });
       if (!cf.isEligible()) return false;
       const box = el.querySelector('#dgModulo'); box.innerHTML = MODULO_CARTA(esc(eur(amount))); box.hidden = false;
       Promise.all([cf.NumberField({ placeholder: '1234 5678 9012 3456' }).render('#dgNumero'), cf.ExpiryField({ placeholder: 'MM/AA' }).render('#dgScadenza'), cf.CVVField({ placeholder: '123' }).render('#dgCvv'), cf.NameField({ placeholder: 'Mario Rossi' }).render('#dgNome')])
-        .catch(e => { console.warn('Modulo carta', e); segnala('card', e); box.hidden = true; guidaCarta(); });
+        .catch(e => { console.warn('Modulo carta', e); segnala('card', e); box.hidden = true; riserva(); });
       vai = el.querySelector('#dgCardVai');
       vai.addEventListener('click', async () => {
         if (occupato || finished) return;
@@ -181,7 +184,7 @@
           say('Se la tua banca chiede la conferma, approvala e poi torna qui senza chiudere la pagina.');
           passo('carta-inviata', 'card');
           await cf.submit({});
-          if (!approvato && !detto && !finished) { detto = true; passo('carta-senza-esito', 'card'); say('La banca non ha completato il pagamento: non è stato confermato nulla. Riprova oppure usa PayPal qui sopra.', true); }
+          if (!approvato && !detto && !finished) { detto = true; passo('carta-senza-esito', 'card'); say('La banca non ha completato il pagamento: non è stato confermato nulla. Riprova oppure usa il pulsante qui sotto.', true); riserva(); }
         } catch (e) { guasto(e); }
         finally { if (!finished) libero(); }
       });
@@ -190,8 +193,8 @@
     let conModulo = false;
     const riservaCarta = () => { try { conModulo = moduloCarta(); } catch (e) { console.warn('Modulo carta', e); } if (!conModulo && paypal) guidaCarta(); return conModulo || !!paypal; };
     /* Carta sulla pagina di PayPal: si ricorda la prenotazione su questo telefono, poi si va; al ritorno la riprende paga.js */
-    const cartaPagina = () => {
-      const box = el.querySelector('#dgModulo'); box.innerHTML = PAGINA_CARTA(esc(eur(amount))); box.hidden = false;
+    const cartaPagina = (dove = '#dgModulo') => {
+      const box = el.querySelector(dove); box.innerHTML = PAGINA_CARTA(esc(eur(amount))); box.hidden = false;
       const b = el.querySelector('#dgCartaVai'), testo = b.textContent; let via = false;
       const pronto = () => { via = false; b.disabled = false; b.textContent = testo; };
       window.addEventListener('pageshow', e => { if (e.persisted) pronto(); });
@@ -209,10 +212,12 @@
         window.location.assign(d.vai);
       });
     };
-    if (CARTA_PAGINA) cartaPagina();
+    let conRiserva = false;
+    const riserva = () => { if (conRiserva) return; conRiserva = true; if (CARTA_PAGINA) cartaPagina('#dgCard'); else guidaCarta(); };
+    if (CARTA_PAGINA && !CARTA_SUL_SITO) cartaPagina();
     else { try { conModulo = moduloCarta(); } catch (e) { console.warn('Modulo carta', e); } }
-    passo('pagina-aperta', '', (CARTA_PAGINA ? 'carta su PayPal' : conModulo ? 'modulo carta' : 'guida carta') + (paypal ? '' : ' senza SDK') + (window.DGDaPagare && DGDaPagare.app() ? ' dentro ' + DGDaPagare.app() : ''));
-    if (!CARTA_PAGINA && !conModulo) guidaCarta();
+    passo('pagina-aperta', '', (conModulo ? 'modulo carta' : CARTA_PAGINA ? 'carta su PayPal' : 'guida carta') + (paypal ? '' : ' senza SDK') + (window.DGDaPagare && DGDaPagare.app() ? ' dentro ' + DGDaPagare.app() : ''));
+    if (!conModulo && (CARTA_SUL_SITO || !CARTA_PAGINA)) { if (CARTA_PAGINA) cartaPagina(); else guidaCarta(); }
     if (paypal) button(paypal.FUNDING.PAYPAL, '#dgPayPal', 'paypal');
 
     /* Apple Pay: solo su iPhone, iPad e Mac con Safari */
