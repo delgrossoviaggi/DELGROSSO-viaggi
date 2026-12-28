@@ -9,6 +9,7 @@ import { newVapidKeys, sendPush } from "./push.ts";
 // - Riepilogo della sera: "sera" alle 20, chiamata dal database (pg_cron) con il codice segreto del Vault.
 // - Sito (senza accesso): "nuova" subito dopo una prenotazione, con il codice segreto della prenotazione:
 //   avvisa tutti i telefoni iscritti, una volta sola e solo per prenotazioni fatte da meno di 30 minuti.
+//   La chiama anche il database, per ogni prenotazione: dal sito o dal gestionale.
 // - Pagamenti: "pagamento", chiamata dal database a ogni pagamento registrato; "pagata", dal sito dopo il pagamento online.
 // Le chiavi VAPID stanno nel Vault del database (create qui la prima volta): non passano mai dalla chat.
 const url = Deno.env.get("SUPABASE_URL") || "", key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
@@ -163,8 +164,8 @@ async function avvisaPagamento(id) {
     const br = p.prenotazione_id ? await sb.from("prenotazioni").select("cliente,cliente_nome,posti,fermata_partenza,viaggio_id,totale,pagato").eq("id", p.prenotazione_id).maybeSingle() : { data: null };
     const b = br.data || {}, tr = b.viaggio_id ? await sb.from("viaggi").select("titolo,destinazione,data_partenza").eq("id", b.viaggio_id).maybeSingle() : { data: null };
     const w = tr.data || {}, n = Number(b.posti) || 1, resta = Math.max(0, (Number(b.totale) || 0) - (Number(b.pagato) || 0)), online = !p.incassato_da_user_id, rimborso = v < 0 || /rimbors/i.test(T(p.tipo));
-    /* chi l'ha registrato lo sa già: si avvisano gli altri telefoni */
-    const subs = (await phones(br.data ? b.fermata_partenza : null)).filter((x) => online || x.user_id !== p.incassato_da_user_id);
+    /* anche a chi l'ha registrato: Nicola vuole tutte le notifiche (28/12/2026) */
+    const subs = await phones(br.data ? b.fermata_partenza : null);
     res = await deliver(subs, JSON.stringify({
       title: rimborso ? `Rimborsati ${eur(Math.abs(v))}` : online ? `Pagati online ${eur(v)}` : `Incassati ${eur(v)}`,
       body: `${nice(b.cliente_nome || b.cliente || p.cliente || "Cliente")}${b.viaggio_id ? `: ${n} ${n === 1 ? "posto" : "posti"} per ${tripLabel(w)}${dm(w.data_partenza) ? " del " + dm(w.data_partenza) : ""}` : ""}${online ? "" : `. ${T(p.metodo) || "Pagamento"}${T(p.incassato_da) ? ", registrato da " + nice(p.incassato_da) : ""}`}${br.data && !rimborso ? (resta >= 0.01 ? `. Restano ${eur(resta)}` : ". Tutto pagato") : ""}`,
@@ -205,7 +206,7 @@ Deno.serve(async (req) => {
     if (action === "nuova") {
       const id = T(body.bookingId);
       if (!UUID.test(id)) return J({ success: false, error: "ID non valido" }, 400);
-      const r = await sb.from("prenotazioni").select("id,cliente,cliente_nome,posti,fermata_partenza,created_at,push_notified_at,viaggio_id,riserva_aziendale,confirmation_token,telefono,totale,pagato,stato").eq("id", id).maybeSingle();
+      const r = await sb.from("prenotazioni").select("id,cliente,cliente_nome,posti,fermata_partenza,created_at,push_notified_at,viaggio_id,riserva_aziendale,confirmation_token,telefono,totale,pagato,stato,request_id").eq("id", id).maybeSingle();
       if (r.error) throw r.error;
       if (!r.data) return J({ success: false, error: "Prenotazione non trovata" }, 404);
       if (!await dalDatabase(body.segreto) && (!T(r.data.confirmation_token) || T(body.token) !== T(r.data.confirmation_token))) return J({ success: false, error: "Richiesta non autorizzata" }, 403);
@@ -219,10 +220,10 @@ Deno.serve(async (req) => {
       const v = tr.data || {}, n = Number(r.data.posti) || 1;
       const who = nice(r.data.cliente_nome || r.data.cliente || "Cliente");
       const regola = await sb.rpc("dg_paypal_credentials").then((x) => x.data?.obbligatorio === true, () => false);
-      const daPagare = regola && !(Number(r.data.pagato) > 0) && Number(r.data.totale) > 0;
+      const dalSito = !!r.data.request_id, daPagare = dalSito && regola && !(Number(r.data.pagato) > 0) && Number(r.data.totale) > 0;
       const subs = { data: await phones(r.data.fermata_partenza) };
       const payload = JSON.stringify({
-        title: daPagare ? "Prenotazione DA PAGARE dal sito" : "Nuova prenotazione dal sito",
+        title: daPagare ? "Prenotazione DA PAGARE dal sito" : dalSito ? "Nuova prenotazione dal sito" : "Nuova prenotazione dal gestionale",
         body: `${who}: ${n} ${n === 1 ? "posto" : "posti"} per ${tripLabel(v)}${dm(v.data_partenza) ? " del " + dm(v.data_partenza) : ""}${T(r.data.fermata_partenza) ? ", sale a " + nice(r.data.fermata_partenza) : ""}${daPagare ? `. Deve ancora pagare ${eur(Number(r.data.totale) || 0)}${T(r.data.telefono) ? ", tel. " + T(r.data.telefono) : ""}` : ""}`,
         tag: "pren-" + id,
         url: `/GESTIONALE/nuovo/#/viaggio/${r.data.viaggio_id}?tab=passeggeri&b=${id}`,
@@ -335,7 +336,7 @@ Deno.serve(async (req) => {
       const subs = await sb.from("push_subscriptions").select("id,endpoint,p256dh,auth").eq("active", true).eq("endpoint", ep);
       if (subs.error) throw subs.error;
       if (!(subs.data || []).length) return J({ success: false, error: "Questo telefono non è iscritto agli avvisi" }, 404);
-      const res = await deliver(subs.data, JSON.stringify({ title: "Avvisi attivi", body: `Ciao ${name.split(" ")[0]}! Da ora ti arriva un avviso a ogni prenotazione dal sito.`, tag: "prova", url: "/GESTIONALE/nuovo/#/oggi" }));
+      const res = await deliver(subs.data, JSON.stringify({ title: "Avvisi attivi", body: `Ciao ${name.split(" ")[0]}! Da ora ti arriva un avviso a ogni prenotazione e a ogni pagamento.`, tag: "prova", url: "/GESTIONALE/nuovo/#/oggi" }));
       return J({ success: res.sent > 0, ...res, error: res.sent ? undefined : "L'avviso non è partito: riprova tra poco" });
     }
     return J({ success: false, error: "Azione sconosciuta" }, 400);

@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 const U = n => `00000000-0000-4000-8000-0000000000${String(n).padStart(2, '0')}`, ora = () => new Date().toISOString();
 const DB = {
   viaggi: [{ id: U(1), titolo: 'NAPOLI', data_partenza: '2026-12-30' }],
-  prenotazioni: [{ id: U(2), viaggio_id: U(1), cliente: 'GIULIA PROVA', posti: 2, fermata_partenza: 'San Severo', totale: 70, pagato: 70, confirmation_token: 'tok', created_at: ora(), push_notified_at: null, riserva_aziendale: false }],
+  prenotazioni: [{ id: U(2), viaggio_id: U(1), cliente: 'GIULIA PROVA', posti: 2, fermata_partenza: 'San Severo', totale: 70, pagato: 70, confirmation_token: 'tok', request_id: 'r1', created_at: ora(), push_notified_at: null, riserva_aziendale: false }],
   pagamenti: [{ id: U(3), prenotazione_id: U(2), importo: 70, tipo: 'saldo', stato: 'registrato', metodo: 'PayPal', created_at: ora(), incassato_da_user_id: null },
     { id: U(4), prenotazione_id: U(2), importo: 20, tipo: 'acconto', stato: 'registrato', metodo: 'Contanti', created_at: ora(), incassato_da_user_id: 'u-raf', incassato_da: 'Raffaele' },
     { id: U(5), prenotazione_id: U(2), importo: 20, tipo: 'saldo', stato: 'registrato', metodo: 'PayPal', created_at: new Date(Date.now() - 864e5).toISOString(), incassato_da_user_id: null }],
@@ -46,8 +46,10 @@ stato = 500; await chiama({ action: 'pagamento', id: U(3), segreto }); assert.eq
 await chiama({ action: 'pagamento', id: U(3), segreto }); assert.equal(mandati.length, 2); assert.equal(mandati[0].title, 'Pagati online 70 €'); assert.match(mandati[0].body, /Giulia Prova: 2 posti per Napoli del 30\/12\. Tutto pagato/); assert.notEqual(mandati[0].tag, tag);
 DB.pagamenti = DB.pagamenti.filter(p => p.id !== U(5)); assert.equal((await chiama({ action: 'pagata', bookingId: U(2), token: 'tok' })).alreadySent, true); assert.equal(mandati.length, 0);
 assert.equal((await chiama({ action: 'pagata', bookingId: U(2), token: 'altro' })).s, 403);
-/* contanti presi da Raffaele: avvisa solo Nicola */
-await chiama({ action: 'pagamento', id: U(4), segreto }); assert.deepEqual(mandati.map(m => m.a), ['nic']); assert.equal(mandati[0].title, 'Incassati 20 €'); assert.match(mandati[0].body, /Contanti, registrato da Raffaele/);
+/* contanti presi da Raffaele: avvisa tutti, anche chi li registra */
+await chiama({ action: 'pagamento', id: U(4), segreto }); assert.deepEqual(mandati.map(m => m.a), ['nic', 'raf']); assert.equal(mandati[0].title, 'Incassati 20 €'); assert.match(mandati[0].body, /Contanti, registrato da Raffaele/);
+/* inserita dal gestionale */
+DB.prenotazioni.push({ ...DB.prenotazioni[0], id: U(6), request_id: null, push_notified_at: null }); await chiama({ action: 'nuova', bookingId: U(6), segreto }); assert.equal(mandati.length, 2); assert.equal(mandati[0].title, 'Nuova prenotazione dal gestionale');
 /* un pagamento vecchio non avvisa */
 DB.pagamenti.push({ id: U(5), importo: 20, stato: 'registrato', created_at: new Date(Date.now() - 864e5).toISOString() }); assert.equal((await chiama({ action: 'pagamento', id: U(5), segreto })).skipped, 'pagamento non recente');
 console.log('DG108 avvisi per chi prenota e chi paga: PASS');
