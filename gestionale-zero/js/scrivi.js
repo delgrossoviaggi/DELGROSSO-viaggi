@@ -7,6 +7,18 @@ import * as U from './ufficio.js';
 import * as AT from './attesa.js';
 import { API, CHIAVE, entrato, nomeOperatore, partiFermata } from './veri.js';
 export const ATTIVO = false;
+/* PROVA autorizzata da Nicola il 28/12/2026: si apre solo con ?dati=veri&prova=1 e solo da un'anteprima Vercel, mai dal sito.
+   Passa soltanto una prenotazione di nome «Prova Gestionale», senza telefono e senza soldi, e il suo annullamento. Si chiude da sola il 4 gennaio 2027; finita la prova questa riga diventa false */
+export const PROVA_APERTA = Date.now() < Date.parse('2027-01-04T00:00:00+01:00');
+export const inProva = (l = globalThis.location) => PROVA_APERTA && !ATTIVO && !!l && /^delgrosso-viaggi-[a-z0-9-]+\.vercel\.app$/.test(l.hostname) && new URLSearchParams(l.search).get('prova') === '1';
+export const acceso = () => ATTIVO || inProva();
+const finta = n => /^prova gestionale$/i.test(String(n || '').trim().replace(/\s+/g, ' '));
+export function soloProva(s, ops) {
+  const no = t => { throw new Error('Prova del salvataggio: ' + t); }, [op, d] = ops; if (ops.length > 3 || ![R.prenota, R.annulla].includes(op)) no('qui si può solo creare una prenotazione finta senza soldi e poi annullarla.');
+  if (op === R.annulla) { if (!finta(R.prenDi(s, d.pren).nome) || R.pagato(s, d.pren)) no('si può annullare solo la prenotazione finta.'); return; }
+  if (!finta(d.nome)) no('scrivi come nome «Prova Gestionale».'); if (String(d.tel || '').trim() || d.consenso) no('lascia vuoto il telefono e togli il consenso.'); if (d.posti.length !== 1) no('scegli un solo posto.');
+  if (s.prenotazioni.some(p => finta(p.nome) && !p.annullata)) no('c’è già una prenotazione finta: annullala.');
+}
 
 const euro = c => Math.round(c) / 100, cent = x => Math.round((Number(x) || 0) * 100), via = x => /annull|cancel|eliminat/i.test(String(x || ''));
 const ferma = (t, o) => Object.assign(new Error(t), o);

@@ -31,7 +31,13 @@ const vista = s => ({ pren: s.prenotazioni.map(p => [p.id, p.gita, p.bus, p.nome
 const torna = x => assert.deepEqual(vista(x.s), vista(x.atteso));
 
 test('è spento, e una sola riga lo accende', () => {
-  assert.equal(W.ATTIVO, false); const h = readFileSync(new URL('../gestionale-zero/studio.html', import.meta.url), 'utf8'); assert.match(h, /if \(VERO\) \{ if \(!W\.ATTIVO\) throw new Error\('Sola lettura/); assert.equal(h.match(/W\.linea\(/g).length, 2);
+  assert.equal(W.ATTIVO, false); const h = readFileSync(new URL('../gestionale-zero/studio.html', import.meta.url), 'utf8'); assert.match(h, /if \(VERO\) \{ if \(!SCRIVE\) throw new Error\('Sola lettura/); assert.equal(h.match(/W\.linea\(/g).length, 2);
+});
+test('la prova si apre solo dall’anteprima e lascia passare solo una prenotazione finta', () => {
+  const l = (hostname, search) => ({ hostname, search }), A = 'delgrosso-viaggi-abc123-delgrossoviaggis-projects.vercel.app'; assert.equal(W.inProva(l(A, '?dati=veri&prova=1')), W.PROVA_APERTA); for (const x of [l(A, '?dati=veri'), l('delgrossoviaggi.it', '?prova=1'), l('delgrosso-viaggi.vercel.app', '?prova=1'), l('localhost', '?prova=1'), l(A + '.altro.it', '?prova=1')]) assert.equal(W.inProva(x), false);
+  const s = finto().leggi(), d = { gita: 'v1', bus: 'v1', nome: 'Prova Gestionale', tel: '', fermata: 'San Severo', posti: [9] }; W.soloProva(s, [R.prenota, d, 'x']); for (const x of [{ nome: 'Mario Rossi' }, { nome: 'Provanzano Ugo' }, { tel: '555' }, { consenso: true }, { posti: [9, 10] }]) assert.throws(() => W.soloProva(s, [R.prenota, { ...d, ...x }, 'x']), /Prova del salvataggio/);
+  assert.throws(() => W.soloProva(s, [R.prenota, d, 'x', R.incassa, { pren: 'x', cent: 100, metodo: 'POS' }, '']), /senza soldi/); assert.throws(() => W.soloProva(s, [R.incassa, { pren: 'p2', cent: 1, metodo: 'POS' }, '']), /senza soldi/); assert.throws(() => W.soloProva(s, [R.annulla, { pren: 'p1' }, '']), /finta/);
+  const v = structuredClone(s); v.prenotazioni.push({ ...v.prenotazioni.find(p => p.id === 'p4'), id: 'f1', nome: 'Prova Gestionale', annullata: false }); W.soloProva({ ...v, movimenti: [] }, [R.annulla, { pren: 'f1' }, '']); assert.throws(() => W.soloProva(v, [R.prenota, d, 'x']), /già una prenotazione finta/);
 });
 test('prenotare con acconto, consenso e lista d’attesa', async () => {
   const f = finto(), x = await f.fai(R.prenota, { gita: 'v1', bus: 'v1', nome: 'Prova Nuova', tel: '555 0123 456', fermata: 'San Giovanni Rotondo', posti: [8, 7], consenso: true, nota: 'Due valigie' }, 'b9', R.incassa, { pren: 'b9', cent: 1050, metodo: 'POS' }, '', R.togliAttesa, { id: 'a1' }, '');
