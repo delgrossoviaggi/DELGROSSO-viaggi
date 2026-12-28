@@ -65,4 +65,6 @@ h1,#pagina h1{font-weight:650;letter-spacing:-.045em;line-height:1.02}#pagina h1
 #pagina .el:not(.pan *,.telefono *,.gruppi *,.pianta2 *){background:var(--carta);border-radius:var(--r);box-shadow:var(--ombra);padding:4px 18px;margin-top:14px}#pagina .el:not(.pan *,.telefono *)>:last-child{border-bottom:0}#pagina .el:not(.pan *,.telefono *):not(:has(>*)){display:none}
 .pan.parte:not(:has(.banda)){padding:20px 10px}#pagina>.seg{margin-left:max(0px,calc((100% - 1240px)/2));margin-right:0}
 @media(max-width:899px){#pagina .pan .tw:not([data-tw]) :is(td,th){padding-inline:4px;min-width:0!important}#pagina .pan .tw:not([data-tw]) table{font-size:13.5px}}
-@media(max-width:899px){#pagina .pan.tw{margin-inline:0;padding-inline:14px}#pagina .pan.tw :is(td,th){padding-inline:3px;min-width:0;font-size:13.5px;letter-spacing:-.02em}#pagina .pan.tw td:first-child{position:static}}
+@media(max-width:899px){#pagina .pan.scorre{padding-inline:16px}#pagina .pan.scorre :is(td,th){padding-inline:3px;min-width:0;font-size:13.5px;letter-spacing:-.02em}#pagina .pan.scorre td:first-child{position:static}}
+/* tabelle della versione web su una scheda, come gli elenchi */
+#pagina>.tw{background:var(--carta);border-radius:var(--r);box-shadow:var(--ombra);padding:8px 14px 10px}.tw .sp{background:none!important;width:44px;max-width:44px}@media(max-width:899px){#pagina>.tw{margin-inline:0;padding-inline:8px}}
