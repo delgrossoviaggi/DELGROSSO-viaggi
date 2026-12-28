@@ -6,6 +6,8 @@ import * as M from './gestione.js';
 import * as U from './ufficio.js';
 import * as AT from './attesa.js';
 import { gestione } from './scrivi-gestione.js';
+import { altro } from './scrivi-altro.js';
+import { cambiate } from './extra.js';
 import { API, CHIAVE, entrato, nomeOperatore, partiFermata } from './veri.js';
 export const ATTIVO = false;
 /* PROVA: si apre solo da un'anteprima Vercel con ?dati=veri&prova=1 e lascia passare soltanto una prenotazione di nome «Prova Gestionale», senza telefono e senza soldi, e il suo annullamento.
@@ -24,23 +26,25 @@ export function soloProva(s, ops) {
 const euro = c => Math.round(c) / 100, cent = x => Math.round((Number(x) || 0) * 100), via = x => /annull|cancel|eliminat/i.test(String(x || ''));
 const ferma = (t, o) => Object.assign(new Error(t), o);
 export const INCERTO = 'Non so se è stato registrato: controlla prima di ripetere.';
-const DETTI = { IMPORTO_SUPERIORE_AL_RESIDUO: 'L’importo supera quanto resta da pagare.', RIMBORSO_SUPERIORE_AL_PAGATO: 'Non puoi restituire più di quanto ha pagato.', POSTI_INSUFFICIENTI: 'Non ci sono abbastanza posti liberi su questo viaggio.', DATI_PRENOTAZIONE_NON_VALIDI: 'Mancano il nome o la fermata.', OPERATORE_NON_AUTORIZZATO: 'Operatore non autorizzato.', AUTH_REQUIRED: 'Operatore non autorizzato.', PRENOTAZIONE_NON_TROVATA: 'Prenotazione non trovata: aggiorna.', VIAGGIO_NON_TROVATO: 'Viaggio non trovato: aggiorna.', VIAGGIO_CHIUSO: 'Il viaggio è chiuso.', POSTO_GIA_OCCUPATO: 'Un posto è appena stato preso: scegline un altro.', POSTO_NON_PRENOTABILE_O_BLOCCATO: 'Uno dei posti scelti è bloccato: scegline un altro.', PRENOTAZIONE_ANNULLATA: 'La prenotazione è annullata: si possono fare solo rimborsi.', TOTALE_INFERIORE_AL_PAGATO: 'Ha già pagato più del nuovo totale: registra prima il rimborso.', CLIENTE_BLOCCATO: 'Questo cliente è bloccato.', CAPIENZA_INFERIORE: 'Il bus ha meno posti di quelli già prenotati.', CHECKIN_GIA_EFFETTUATO: 'Qualcuno è già segnato a bordo: togli prima l’appello.', VIAGGIO_CHIUSO_CONTABILMENTE: 'La gita è chiusa: riaprila prima.', RIAPERTURA_RISERVATA_ADMIN: 'Solo un amministratore può riaprire una gita.', NESSUNA_CHIUSURA_ATTIVA: 'Questa gita non risulta chiusa: aggiorna.', ACCONTO_OBBLIGATORIO: 'Per confermare serve un acconto.', MEZZO_OCCUPATO: 'Il mezzo è già impegnato in quei giorni.', MEZZO_BLOCCATO: 'Il mezzo è fermo in quei giorni.', IMPORTO_SUPERA_RESIDUO: 'L’importo supera quanto resta da pagare.', FERMATE_SITO: 'Almeno una fermata deve essere sul sito.' };
+const DETTI = { DATI_CAMBIATI: 'Nel frattempo questi dati sono cambiati: ho riletto, ricontrolla.', CASSA_GIA_CHIUSA: 'Oggi hai già contato la cassa: registra questa spesa domani, o con un altro metodo.', QUOTA_INSUFFICIENTE: 'La tua quota su questo pagamento è più bassa: aggiorna.', 'Cassa insufficiente': 'Non ci sono abbastanza contanti in cassa.', POSTI_GIA_OCCUPATI: 'Un posto è appena stato preso: scegline un altro.', POSTO_GIA_PRENOTATO_NON_COMPATIBILE: 'Qualcuno resterebbe senza posto: prima cambiagli posto.', NUMERAZIONE_NON_COMPLETA: 'La piantina deve avere tutti i posti del bus, numerati da 1 in poi.', AUTOBUS_GT_NON_VALIDO: 'La piantina si pubblica solo per i GT da 53 e da 63 posti.', IMPORTO_SUPERIORE_AL_RESIDUO: 'L’importo supera quanto resta da pagare.', RIMBORSO_SUPERIORE_AL_PAGATO: 'Non puoi restituire più di quanto ha pagato.', POSTI_INSUFFICIENTI: 'Non ci sono abbastanza posti liberi su questo viaggio.', DATI_PRENOTAZIONE_NON_VALIDI: 'Mancano il nome o la fermata.', OPERATORE_NON_AUTORIZZATO: 'Operatore non autorizzato.', AUTH_REQUIRED: 'Operatore non autorizzato.', PRENOTAZIONE_NON_TROVATA: 'Prenotazione non trovata: aggiorna.', VIAGGIO_NON_TROVATO: 'Viaggio non trovato: aggiorna.', VIAGGIO_CHIUSO: 'Il viaggio è chiuso.', POSTO_GIA_OCCUPATO: 'Un posto è appena stato preso: scegline un altro.', POSTO_NON_PRENOTABILE_O_BLOCCATO: 'Uno dei posti scelti è bloccato: scegline un altro.', PRENOTAZIONE_ANNULLATA: 'La prenotazione è annullata: si possono fare solo rimborsi.', TOTALE_INFERIORE_AL_PAGATO: 'Ha già pagato più del nuovo totale: registra prima il rimborso.', CLIENTE_BLOCCATO: 'Questo cliente è bloccato.', CAPIENZA_INFERIORE: 'Il bus ha meno posti di quelli già prenotati.', CHECKIN_GIA_EFFETTUATO: 'Qualcuno è già segnato a bordo: togli prima l’appello.', VIAGGIO_CHIUSO_CONTABILMENTE: 'La gita è chiusa: riaprila prima.', RIAPERTURA_RISERVATA_ADMIN: 'Solo un amministratore può riaprire una gita.', NESSUNA_CHIUSURA_ATTIVA: 'Questa gita non risulta chiusa: aggiorna.', ACCONTO_OBBLIGATORIO: 'Per confermare serve un acconto.', MEZZO_OCCUPATO: 'Il mezzo è già impegnato in quei giorni.', MEZZO_BLOCCATO: 'Il mezzo è fermo in quei giorni.', IMPORTO_SUPERA_RESIDUO: 'L’importo supera quanto resta da pagare.', FERMATE_SITO: 'Almeno una fermata deve essere sul sito.' };
 export const spiega = m => { const s = String(m || ''), k = Object.keys(DETTI).find(k => s.includes(k)); return k ? DETTI[k] : s.slice(0, 240); };
 
 /* ---------- linea: una richiesta alla volta, mai ripetuta ---------- */
 export function linea({ fetch: f = (...a) => globalThis.fetch(...a), token = entrato, attesa = 20000 } = {}) {
-  async function manda(via, metodo, corpo) {
+  async function manda(via, metodo, corpo, tipo = 'application/json') {
     const scrive = metodo !== 'GET', t = await token();
     if (scrive && globalThis.navigator?.onLine === false) throw ferma('Sei senza linea: non è stato registrato niente.');
     const c = new AbortController(), o = setTimeout(() => c.abort(), attesa); let r, d = null;
-    try { r = await f(API + via, { method: metodo, signal: c.signal, cache: 'no-store', headers: { apikey: CHIAVE, Accept: 'application/json', Authorization: 'Bearer ' + t, ...(corpo ? { 'Content-Type': 'application/json' } : {}), ...(scrive && !via.includes('/rpc/') ? { Prefer: 'return=representation' } : {}) }, ...(corpo ? { body: JSON.stringify(corpo) } : {}) }); const x = await r.text(); try { d = x ? JSON.parse(x) : null; } catch { d = null; } }
+    try { r = await f(API + via, { method: metodo, signal: c.signal, cache: 'no-store', headers: { apikey: CHIAVE, Accept: 'application/json', Authorization: 'Bearer ' + t, ...(corpo ? { 'Content-Type': tipo } : {}), ...(scrive && via.startsWith('/rest/') && !via.includes('/rpc/') ? { Prefer: 'return=representation' } : {}) }, ...(corpo ? { body: corpo instanceof Blob ? corpo : JSON.stringify(corpo) } : {}) }); const x = await r.text(); try { d = x ? JSON.parse(x) : null; } catch { d = null; } }
     catch { throw scrive ? ferma(INCERTO, { incerto: true }) : ferma('Nessuna connessione, o linea lenta: non è stato registrato niente.'); } finally { clearTimeout(o); }
     if (r.ok) return d; const detto = d?.message || d?.error;
     if (r.status >= 500 && !detto) throw scrive ? ferma(INCERTO, { incerto: true }) : ferma('Il server non risponde: non è stato registrato niente.');
     throw ferma(spiega(detto) || 'Errore ' + r.status, { fuori: r.status === 401 });
   }
   const q = o => '?' + new URLSearchParams(o);
-  return { togli: async (tab, id) => { const x = await manda(`/rest/v1/${tab}${q({ id: 'eq.' + id })}`, 'DELETE'); if (!x?.length) throw ferma('Non c’era più: aggiorna.'); }, leggi: (tab, o) => manda(`/rest/v1/${tab}${q(o)}`, 'GET'), rpc: (nome, d) => manda('/rest/v1/rpc/' + nome, 'POST', d), metti: (tab, d) => manda('/rest/v1/' + tab, 'POST', d), cambia: async (tab, id, d) => { const x = await manda(`/rest/v1/${tab}${q({ id: 'eq.' + id })}`, 'PATCH', d); if (!x?.length) throw ferma('Non è stato modificato niente: aggiorna e riprova.'); return x[0]; } };
+  /* un file: data URL → deposito. Restituisce dove sta */
+  const carica = async (deposito, dove, dati) => { const [t, x] = dati.split(','), tipo = t.slice(5).split(';')[0], b = new Blob([Uint8Array.from(atob(x), c => c.charCodeAt(0))], { type: tipo }), via = `${dove}.${{ 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'application/pdf': 'pdf' }[tipo]}`; await manda(`/storage/v1/object/${deposito}/${via}`, 'POST', b, tipo); return { via, tipo, peso: b.size, pubblico: `${API}/storage/v1/object/public/${deposito}/${via}` }; };
+  return { carica, via: x => manda('/storage/v1/object/' + x, 'DELETE'), togli: async (tab, id, col = 'id') => { const x = await manda(`/rest/v1/${tab}${q({ [col]: 'eq.' + id })}`, 'DELETE'); if (!x?.length) throw ferma('Non c’era più: aggiorna.'); }, leggi: (tab, o) => manda(`/rest/v1/${tab}${q(o)}`, 'GET'), rpc: (nome, d) => manda('/rest/v1/rpc/' + nome, 'POST', d), metti: (tab, d) => manda('/rest/v1/' + tab, 'POST', d), cambia: async (tab, id, d) => { const x = await manda(`/rest/v1/${tab}${q({ id: 'eq.' + id })}`, 'PATCH', d); if (!x?.length) throw ferma('Non è stato modificato niente: aggiorna e riprova.'); return x[0]; } };
 }
 
 /* ---------- la prenotazione com'è adesso nel database ---------- */
@@ -89,7 +93,7 @@ const SA = new Map([
   }]],
   [R.incassa, ['L’incasso', (L, x) => paga(L, x, false)]],
   [R.rimborsa, ['Il rimborso', (L, x) => paga(L, x, true)]],
-  [R.annulla, ['L’annullamento', (L, x) => disdici(L, x.prima, x.d.pren), d => d.trattieni ? 'Annullare tenendo i soldi non si salva ancora sui dati veri: annulla senza la spunta.' : '']],
+  [R.annulla, ['L’annullamento', (L, x) => disdici(L, x.prima, x.d.pren), (d, s) => d.trattieni && !s.extra ? 'Annullare tenendo i soldi non si salva ancora sui dati veri: annulla senza la spunta.' : '']],
   [U.liberaScaduti, ['L’annullamento', async (L, x) => { let k = 0; for (const id of x.d.ids) try { await disdici(L, x.prima, id); k++; } catch (e) { throw k ? ferma(`${k} annullate su ${x.d.ids.length}. ${e.message}`, { parziale: true }) : e; } }]],
   [R.cambiaPosti, ['Il cambio di posto', trasferisci]],
   [R.sposta, ['Lo spostamento', trasferisci]],
@@ -101,19 +105,23 @@ const SA = new Map([
   [R.inAttesa, ['La richiesta', async (L, { dopo, ctx }) => { const a = dopo.attesa.find(a => a.id === ctx.id); await L.metti('lista_attesa', { id: a.id, viaggio_id: a.gita, nome: a.nome, telefono: a.tel, posti: a.quanti, stato: 'In attesa', priorita: 0 }); }]],
   [R.togliAttesa, ['La lista d’attesa', (L, { d, ctx, nuova }) => L.cambia('lista_attesa', d.id, { stato: nuova ? 'Convertita' : 'Annullata', ...(nuova ? { convertita_prenotazione_id: nuova } : {}), updated_at: ctx.ora }).then(() => '')]],
   [AT.segnaAvvisato, ['L’avviso', (L, { d, ctx }) => L.cambia('lista_attesa', d.id, { contattato_at: ctx.ora, updated_at: ctx.ora }).then(() => '')]],
-  ...gestione({ ferma, cent, euro, VECCHIA, conto })
+  ...gestione({ ferma, cent, euro, VECCHIA, conto }),
+  ...altro({ ferma, cent, euro, VECCHIA, fresca, adesso, salva, corpo, conferma, fermataVera })
 ]);
 export const siSalva = op => SA.has(op);
 /* l'appello si tocca in fretta: si vede subito e si invia dietro, uno alla volta */
-export const veloce = ops => ops.length <= 3 && ops[0] === R.segnaSalito;
+export const veloce = ops => ops.length <= 3 && [R.segnaSalito, U.segnaRientro].includes(ops[0]);
 
 /* prova le operazioni sui dati letti (le stesse regole della versione di prova) e prepara che cosa inviare. Se una non si può salvare non parte niente */
 export function prepara(s, ops, { chi, ora, nuovoId }) {
-  const passi = []; let n = s, nuova = '';
+  const passi = [], inizio = s; let n = s, nuova = '', vuole = '';
   for (let i = 0; i < ops.length; i += 3) {
     const [op, d] = [ops[i], ops[i + 1]], x = SA.get(op); if (!x) throw new Error('Questa parte non salva ancora sui dati veri: per ora falla dal gestionale attuale.');
-    const no = x[2]?.(d, n); if (no) throw new Error(no); const ctx = { id: ops[i + 2] || nuovoId(), chi, ora }, prima = n; n = op(n, d, ctx); if (op === R.prenota) nuova = ctx.id; passi.push({ nome: x[0], fa: x[1], x: { d, prima, dopo: n, ctx, nuova } });
+    const no = x[2]?.(d, n); if (no) throw new Error(no); const ctx = { id: ops[i + 2] || nuovoId(), chi, ora }, prima = n; n = op(n, d, ctx); if (op === R.prenota) nuova = ctx.id; if (x[3]) vuole = x[0]; if (x[1]) passi.push({ nome: x[0], fa: x[1], x: { d, prima, dopo: n, ctx, nuova } });
   }
+  /* quello che non ha un posto nel database attuale va nella tabella in più, tutto insieme e per ultimo */
+  const E = cambiate(inizio, n); if (E.length && !s.extra) { if (vuole) throw new Error('Questa parte ha bisogno della tabella nuova, che non è ancora stata creata.'); }
+  else if (E.length) passi.push({ nome: passi.length ? 'I dettagli della scheda' : vuole || 'I dettagli', x: {}, fa: async L => { for (const r of E) for (const k of ['foto', 'finita']) if (/^data:/.test(r.valore[k] || '')) r.valore = { ...r.valore, [k]: (await L.carica('locandine', `viaggi/${r.chiave.slice(2)}/${k}-${Date.parse(ora)}`, r.valore[k])).pubblico }; await L.rpc('dg_zero_salva_v1', { p_righe: E.map(r => ({ ...r, versione: s.extra[r.chiave] || 0 })) }); } });
   return { s: n, passi };
 }
 /* invia in ordine. Restituisce le avvertenze. Se si ferma dopo aver già salvato qualcosa lo dice, così nessuno ripete tutto da capo */

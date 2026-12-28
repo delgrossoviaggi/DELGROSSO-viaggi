@@ -43,7 +43,7 @@ export function ideePagine(K, { UF }) {
   function riparti(torna, sicuro) {
     const X = PT.tappe(s(), st.parG), k = st.parF ? X.findIndex(f => f.nome === st.parF) : Math.min(PT.fermataOra(X), X.length - 1), f = X[k], dopo = X.slice(k + 1).find(x => x.lista.length);
     if (!torna && !sicuro && f.mancano.length) return foglio(`<h2>${f.persone - f.salite === 1 ? 'Manca 1 persona' : `Mancano ${f.persone - f.salite} persone`}</h2><p>A ${esc(f.nome)} non risultano a bordo:</p><div class="el">${f.mancano.map(p => `<div><span><b>${esc(p.nome)}</b><small>${pl(p.posti.length, 'posto', 'posti')}</small></span>${p.tel ? `<a class="bt" href="tel:${esc(tel(p.tel))}">Chiama</a>` : ''}</div>`).join('')}</div><div class="fila">${bott('chiudi', 'Aspetto', 'si')}${bott('parSicuro', 'Riparti lo stesso', 'via')}</div>`);
-    if (A.vero) { if (dopo) vaiFermata(dopo.nome); return A.avviso(dopo ? 'Sola lettura: la partenza non viene salvata' : 'Sola lettura: qui l’appello non si salva'); }
+    if (A.vero && !s().extra) { if (dopo) vaiFermata(dopo.nome); return A.avviso(dopo ? 'Sola lettura: la partenza non viene salvata' : 'Sola lettura: qui l’appello non si salva'); }
     if (!A.fai([PT.riparti, { gita: st.parG, fermata: f.nome, torna }], torna ? `Tornati a ${f.nome}` : dopo ? `Ripartiti da ${f.nome}` : 'Buon viaggio!')) return; st.parF = torna ? f.nome : dopo?.nome || f.nome; giuP(); su0();
   }
 
@@ -60,7 +60,10 @@ export function ideePagine(K, { UF }) {
     ${x.cambiano.length ? `<div class="el camb">${x.cambiano.map(p => `<div><span><b>${esc(p.nome)}</b><small>${pl(p.posti.length, 'posto', 'posti')}${x.separati.includes(p) ? ', <em class="no">non tutti vicini</em>' : ''}</small></span><span class="q">${p.posti.join(', ')} <i>→</i> <b>${x.nuovi.get(p.id).join(', ')}</b></span></div>`).join('')}</div>` : '<p class="nota">La piantina è uguale: nessuno si sposta.</p>'}${x.riservati.length ? `<p class="nota">I posti DELGROSSO diventano ${x.riservati.map(r => r.n).join(', ')}.</p>` : ''}<p class="nota">Dopo ti preparo i messaggi per avvisare i clienti. L’invio lo fai tu.</p><div class="fila">${bott('cambioVa', 'Sposta tutti', 'si', `data-id="${id}" data-bus="${bus}" data-mezzo="${mezzo}"`)}${bott('cambioBus', 'Scegli un altro bus', '', `data-id="${id}" data-bus="${bus}"`)}</div>`);
   }
   function cambioVa({ id, bus, mezzo }) {
-    if (!A.fai([CB.cambiaBus, { gita: id, bus, mezzo }], 'Tutti spostati sul nuovo bus')) return; A.rimonta(); mostra(K.ora(), false); const g = gita(id), n = CB.daAvvisare(s(), id), c = n.filter(p => p.postiPrima).length, f = st.fermo, altre = f ? CB.gitePerFermo(s(), f.mezzo, f.da, f.a || f.da) : [];
+    if (A.vero) foglio('<h2>Cambio bus in corso</h2><p>Sto spostando i passeggeri uno alla volta: non chiudere la pagina.</p>'); A.fai([CB.cambiaBus, { gita: id, bus, mezzo }], 'Tutti spostati sul nuovo bus', () => cambiato(id, bus), e => foglio(`<h2>Cambio bus non riuscito</h2><p>${esc(e.message)}</p><div class="fila">${bott('chiudi', 'Chiudi', 'si')}</div>`));
+  }
+  function cambiato(id, bus) {
+    A.rimonta(); mostra(K.ora(), false); const g = gita(id), n = CB.daAvvisare(s(), id), c = n.filter(p => p.postiPrima).length, f = st.fermo, altre = f ? CB.gitePerFermo(s(), f.mezzo, f.da, f.a || f.da) : [];
     foglio(`<h2>Fatto</h2><p>${esc(g.nome)} viaggia su ${nomeBus(R.busDi(g, bus))}. ${c ? `${pl(c, 'prenotazione ha', 'prenotazioni hanno')} posti nuovi.` : 'Nessuno ha cambiato posto.'}</p><div class="fila">${n.length ? bott('messaggi', `Avvisa i clienti (${n.length})`, 'si', `data-id="${id}" data-tipo="bus"`) : ''}${altre.length ? bott('cambioBus', `Sistema anche ${esc(altre[0].g.nome)}`, '', `data-id="${altre[0].g.id}" data-bus="${altre[0].b.id}"`) : f ? bott('fermoOra', `Segna la sosta di ${esc(R.trova(s().mezzi, f.mezzo, 'Mezzo').breve)}`) : ''}${bott('chiudi', 'Chiudi')}</div>`);
   }
 

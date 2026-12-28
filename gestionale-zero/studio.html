@@ -122,7 +122,8 @@ function scegli(id) { if (id === g.id && !vet) return; vet = null; g = R.gitaDi(
 const esci = () => { if (vet) { vet = null; aperto = false; B?.apri(false); vai(); } };
 const A = { oggi, chi: vero?.chi || AC.dentro(s.operatori) || 'Nicola', get vero() { return vero; }, get s() { return s; }, gita: () => g, id: nuovoId, avviso, scegli,
   prova(ops, msg, definitivo) { if (VERO) { if (!SCRIVE) throw new Error('Sola lettura: qui i dati veri non si possono modificare. Fallo dal gestionale attuale.'); return salvaVero(ops, msg); } const era = s; let n = s; for (let i = 0; i < ops.length; i += 3) n = ops[i](n, ops[i + 1], { id: ops[i + 2] || nuovoId(), chi: A.chi, ora: new Date().toISOString() }); s = n; const ok = DB.salva(oggi, s), bello = daFesteggiare(era, s); if (bello) setTimeout(() => festa(bello), 250); S.liberato(era, s); ridisegna(); avviso(ok ? msg || 'Salvato' : 'Memoria piena: resta solo finché tieni aperta la pagina. Togli qualche immagine dalle locandine.', definitivo ? null : era); return true; },
-  fai(ops, msg) { try { const v = A.prova(ops, msg); if (v?.then) { v.catch(e => avviso(e.message)); return true; } return v; } catch (e) { avviso(e.message); return false; } },
+  /* `poi` parte quando è davvero registrato: subito nella prova, dopo la risposta del server con i dati veri */
+  fai(ops, msg, poi, seNo) { try { const v = A.prova(ops, msg); if (v?.then) { v.then(() => poi?.(), e => { seNo?.(e); avviso(e.message); }); return true; } if (v) poi?.(); return v; } catch (e) { avviso(e.message); return false; } },
   /* il bus in 3D si rifà quando cambia la piantina */
   rimonta() { vaiBus(true); },
   /* cambi che non sono operazioni, come segnare letto: si salvano e basta */

@@ -6,7 +6,7 @@ import * as R from '../gestionale-zero/js/regole.js';
 import * as M from '../gestionale-zero/js/gestione.js';
 import * as U from '../gestionale-zero/js/ufficio.js';
 import * as AT from '../gestionale-zero/js/attesa.js';
-import * as GR from '../gestionale-zero/js/gruppi.js';
+import * as P from '../gestionale-zero/js/posti.js';
 import { componi } from '../gestionale-zero/js/veri.js';
 import * as W from '../gestionale-zero/js/scrivi.js';
 import { righe, OGGI } from './gestionale-zero-righe.mjs';
@@ -69,7 +69,7 @@ test('se un collega l’ha cambiata nel frattempo non si scrive niente', async (
   for (const p of [a, b]) await assert.rejects(W.invia(p, f.L), e => e.rileggi && /è cambiata/.test(e.message)); assert.equal(f.log.length, n);
 });
 test('ciò che non si salva ancora viene fermato prima di inviare', async () => {
-  const f = finto(); await assert.rejects(f.fai(R.incassa, { pren: 'p2', cent: 1000, metodo: 'POS' }, '', R.togliBus, { gita: 'v1', bus: 'v2' }), /non salva ancora/); assert.equal(f.log.length, 0); assert.equal(W.siSalva(GR.nuovoGruppo), false); assert.equal(W.siSalva(R.prenota), true);
+  const f = finto(); await assert.rejects(f.fai(R.incassa, { pren: 'p2', cent: 1000, metodo: 'POS' }, '', P.fronte, { mezzo: 'x', stato: 'chiuso' }), /non salva ancora/); assert.equal(f.log.length, 0); assert.equal(W.siSalva(P.fronte), false); assert.equal(W.siSalva(R.prenota), true);
 });
 test('se si ferma a metà dice che cosa è salvato', async () => {
   const f = finto(), rpc = f.L.rpc; f.L.rpc = (n, x) => n === 'dg_register_payment' ? Promise.reject(Object.assign(new Error(W.INCERTO), { incerto: true })) : rpc(n, x);

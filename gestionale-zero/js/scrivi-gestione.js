@@ -4,6 +4,8 @@ import * as M from './gestione.js';
 import * as U from './ufficio.js';
 import { cambiaPrezzo } from './prezzo.js';
 import { partiFermata } from './veri.js';
+import { cambiaBus } from './cambio.js';
+import { INCLUSI } from './extra.js';
 
 const INTERO = 'Pagamento completo alla prenotazione.', RINTERO = /\s*pagamento\s+(?:intero\s+|completo\s+)?alla\s+prenotazione\.?|\s*pagamento\s+intero\.?/ig, ora5 = x => String(x || '').slice(0, 5), unisci = (...x) => x.filter(Boolean).join('. ');
 /* percorso scritto in una riga: «San Severo, Bari» diventa partenza e destinazione */
@@ -21,7 +23,8 @@ export function gestione({ ferma, cent, euro, VECCHIA, conto }) {
     catch { note.push('Controlla orari e prezzi delle fermate: qualcuno potrebbe non essere salvato'); }
     return note.join('. ');
   }
-  const nonSalvati = (g, era) => { const x = [g.fine && g.fine !== g.data && g.fine !== era?.fine ? 'ritorno in un altro giorno' : '', g.rientro && g.rientro !== era?.rientro ? 'ora di rientro' : '', g.foto && g.foto !== era?.foto ? 'foto' : ''].filter(Boolean); return x.length ? `Non si salva ancora: ${x.join(', ')}` : ''; };
+  /* con la tabella in più (js/extra.js) queste cose si salvano a parte */
+  const nonSalvati = (g, era, extra) => { if (extra) return g.fine && g.fine !== g.data && g.fine !== era?.fine ? 'Nel gestionale attuale il bus risulta impegnato solo il primo giorno' : ''; const x = [g.fine && g.fine !== g.data && g.fine !== era?.fine ? 'ritorno in un altro giorno' : '', g.rientro && g.rientro !== era?.rientro ? 'ora di rientro' : '', g.foto && g.foto !== era?.foto ? 'foto' : '', g.inclusi.join() !== (era?.inclusi || INCLUSI).join() ? 'quello che è compreso' : ''].filter(Boolean); return x.length ? `Non si salva ancora: ${x.join(', ')}` : ''; };
   const primaOra = F => F.map(f => ora5(f.ora ?? f.orario)).filter(Boolean).sort()[0] || null;
   const costo = async (L, id, c, era) => { if (c === era) return ''; try { await L.cambia('viaggi', id, { costo_totale: euro(c) }); return ''; } catch { return 'I costi previsti sono da riscrivere'; } };
 
@@ -29,7 +32,7 @@ export function gestione({ ferma, cent, euro, VECCHIA, conto }) {
     if (!d.id) {
       const g = R.gitaDi(dopo, ctx.id), F = g.fermate.map(f => ({ scritta: f.nome, sito: true, ora: f.ora, punto: f.luogo, prezzo: f.prezzo }));
       const n = await salvaViaggio(L, g.id, { titolo: g.nome, destinazione: g.nome, data_partenza: g.data, ora_partenza: primaOra(g.fermate), prezzo: euro(g.prezzo), ...await bus(L, d.mezzo), descrizione: unisci(g.inclusi.length ? 'Comprende: ' + g.inclusi.join(', ') : '', g.pagamentoIntero ? INTERO.slice(0, -1) : '') || null, pubblicato: 'NO', stato: 'Programmato', minimo_partecipanti: g.minimo || 40 }, F);
-      return unisci('Non è ancora sul sito', n, await costo(L, g.id, g.costi, 0), nonSalvati(g));
+      return unisci('Non è ancora sul sito', n, await costo(L, g.id, g.costi, 0), nonSalvati(g, null, dopo.extra));
     }
     const era = R.gitaDi(prima, d.id), g = R.gitaDi(dopo, d.id), note = [], lette = []; for (const b of era.bus) lette.push([b, await viaggio(L, b.id, b.id === era.id ? era : null), await fermate(L, b.id)]);
     const V = [...lette[0][2]]; if (V.some(f => partiFermata(f.nome).length > 1)) throw ferma('In questa gita una riga contiene più fermate: modificala dal gestionale attuale.');
@@ -43,7 +46,20 @@ export function gestione({ ferma, cent, euro, VECCHIA, conto }) {
       if (b.id === era.id && d.mezzo !== b.mezzo) Object.assign(o, await bus(L, d.mezzo));
       try { note.push(await salvaViaggio(L, b.id, corpo(v, o), F)); } catch (e) { throw b.id === era.id ? e : ferma(`Il primo bus è salvato, il secondo no: ${e.message}`, { parziale: true }); }
     }
-    return unisci(...new Set(note), await costo(L, g.id, g.costi, era.costi), nonSalvati(g, era), g.inclusi.join() !== era.inclusi.join() ? 'Quello che è compreso resta scritto com’era' : '');
+    return unisci(...new Set(note), await costo(L, g.id, g.costi, era.costi), nonSalvati(g, era, dopo.extra));
+  }
+  /* CAMBIO BUS: il bus e poi i posti, o i posti e poi il bus se quello nuovo è più piccolo. Ogni prenotazione si sposta quando i suoi posti nuovi sono liberi;
+     se due si scambiano, la prima lascia i suoi per un momento. Nel database non è un'operazione sola: se si ferma a metà lo dice */
+  async function sostituisci(L, { d, prima, dopo }) {
+    const era = R.gitaDi(prima, d.gita), b = R.busDi(era, d.bus), ora = R.busDi(R.gitaDi(dopo, d.gita), d.bus), v = await viaggio(L, b.id, b.id === era.id ? era : null), nuovo = await bus(L, d.mezzo), mosse = new Map(), adesso = new Map(), num = x => String(x).split(/[,;\s]+/).map(Number).filter(n => n > 0).sort((a, b) => a - b), S = await L.leggi('prenotazione_posti', { viaggio_id: 'eq.' + b.id, select: 'prenotazione_id,posto' });
+    for (const x of S) adesso.set(x.prenotazione_id, num([...(adesso.get(x.prenotazione_id) || []), x.posto].join()));
+    for (const p of R.sulBus(prima, era.id, b.id)) { if ((adesso.get(p.id) || []).join() !== [...p.posti].sort((a, b) => a - b).join()) throw ferma('Nel frattempo i posti sono cambiati: ho riletto i dati, riprova.', { rileggi: true }); const q = R.prenDi(dopo, p.id).posti; if (q.join() !== p.posti.join()) mosse.set(p.id, q); }
+    (b.riservati || []).forEach((r, i) => { const q = ora.riservati[i].n; if (q !== r.n && r.pren) mosse.set(r.pren, []); }); for (const id of mosse.keys()) if (!mosse.get(id).length) mosse.set(id, b.riservati.map((r, i) => r.pren === id ? ora.riservati[i].n : 0).filter(Boolean));
+    let fatto = false; const segna = (id, posti) => L.rpc('dg_sync_booking_seats', { p_booking_id: id, p_seats: posti.map(String) }).then(() => { fatto = true; adesso.set(id, posti); });
+    const siedi = async () => { while (mosse.size) { const libera = posti => ![...adesso].some(([id, q]) => q.some(n => posti.includes(n) && !(mosse.get(id) === posti))), pronta = [...mosse].find(([, q]) => libera(q)); if (pronta) { await segna(...pronta); mosse.delete(pronta[0]); } else { const id = [...mosse.keys()].find(id => adesso.get(id)?.length); if (!id) throw ferma('Un posto è appena stato preso da un’altra prenotazione.'); await segna(id, []); } } };
+    const cambia = async () => { if (b.id === era.id) { const n = await salvaViaggio(L, b.id, corpo(v, nuovo), (await fermate(L, b.id)).map(f => ({ scritta: f.nome, sito: f.sul_sito !== false, ora: ora5(f.orario), punto: f.punto_incontro || '', prezzo: cent(f.prezzo) || undefined }))); if (/senza bus/.test(n)) throw ferma('Il bus nuovo risulta già impegnato: la gita è rimasta senza bus, assegnalo subito.', { parziale: true }); return n; } await L.rpc('dg_update_trip_bis_v1', { p_bis_trip_id: b.id, p_bus_id: d.mezzo, p_publish: /si/i.test(v.pubblicato || '') }); return ''; };
+    try { if (nuovo.posti_totali >= Number(v.posti_totali)) { const n = await cambia(); fatto = true; await siedi(); return n; } await siedi(); return await cambia(); }
+    catch (e) { throw fatto && !e.parziale ? ferma(`Cambio fatto solo a metà: controlla subito bus e posti di questa gita. ${e.message}`, { parziale: true, fuori: e.fuori }) : e; }
   }
   const forzate = new Set();
   const daChiudere = async (L, g) => { const P = []; for (const b of g.bus) P.push(await L.rpc('dg_trip_closure_preview_v1', { p_trip_id: b.id })); return P; };
@@ -61,6 +77,8 @@ export function gestione({ ferma, cent, euro, VECCHIA, conto }) {
     }]],
     [M.sitoGita, ['Il sito', async (L, { d, prima }) => { for (const b of R.gitaDi(prima, d.gita).bus) await L.rpc('dg_set_trip_online_state', { p_trip_id: b.id, p_action: d.si ? 'ONLINE' : 'OFFLINE' }); }]],
     [R.aggiungiBus, ['Il secondo bus', async (L, { d, prima }) => { const g = R.gitaDi(prima, d.gita), v = await viaggio(L, g.id), r = await L.rpc('dg_open_trip_bis_v1', { p_source_trip_id: g.id, p_bus_id: d.mezzo, p_publish: /si/i.test(v.pubblicato || '') }); return r?.bus_conflict ? 'Il bus risulta già impegnato: il secondo è aperto senza bus' : ''; }, (d, s) => s.mezzi.find(m => m.id === d.mezzo)?.esterno ? 'Un bus esterno si aggiunge dal gestionale attuale.' : '']],
+    [R.togliBus, ['Il secondo bus', async (L, { d }) => { const X = (await L.leggi('prenotazioni', { viaggio_id: 'eq.' + d.bus, select: 'id,stato' })).filter(b => !/annull|cancel/i.test(b.stato || '')); if (X.length) throw ferma('Nel frattempo qualcuno ha prenotato su questo bus: ho riletto i dati.', { rileggi: true }); await L.rpc('dg26_annulla_viaggio_e_prenotazioni_v1', { p_viaggio_id: d.bus, p_motivo: 'Secondo bus tolto dalla gita', p_conferma: 'ANNULLA VIAGGIO' }); }, (d, s) => d.bus === d.gita ? 'Il primo bus non si toglie: usa «Cambia bus».' : R.busDi(R.gitaDi(s, d.gita), d.bus).riservati?.length ? 'Su questo bus ci sono posti DELGROSSO: prima liberali.' : '']],
+    [cambiaBus, ['Il cambio di bus', sostituisci]],
     /* le cose che non tornano si leggono prima; al secondo tocco si chiude lo stesso, come nel gestionale attuale */
     [R.chiudiGita, ['La chiusura', async (L, { d, prima }) => {
       const g = R.gitaDi(prima, d.gita), P = await daChiudere(L, g), no = P.flatMap(p => p.blockers || []), forse = [...new Set(P.flatMap(p => p.warnings || []))]; if (no.length) throw ferma(no[0]);

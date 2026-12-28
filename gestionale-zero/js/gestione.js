@@ -55,7 +55,7 @@ export const salvaGita = (s, d, ctx) => esegui(s, ctx, '', n => {
 export const sitoGita = (s, d, ctx) => esegui(s, ctx, '', n => { const g = aperta(R.gitaDi(n, d.gita)); g.online = !!d.si; return `${g.nome}: ${d.si ? 'adesso è sul sito' : 'tolta dal sito'}`; });
 /* locandina già pronta, usata così com'è: ricorda i dati della gita di quel momento, per avvisare se poi cambiano */
 export const allegaLocandina = (s, d, ctx) => esegui(s, ctx, '', n => { const g = R.gitaDi(n, d.gita); g.allegata = d.foto || ''; g.allegataDati = d.foto ? testoPost(n, g.id) : ''; return d.foto ? `Locandina allegata, ${g.nome}` : `Locandina allegata tolta, ${g.nome}`; });
-export const allegataSuperata = (s, gitaId) => { const g = R.gitaDi(s, gitaId); return !!g.allegata && g.allegataDati !== testoPost(s, gitaId); };
+export const allegataSuperata = (s, gitaId) => { const g = R.gitaDi(s, gitaId); return !!g.allegata && g.allegataDati !== undefined && g.allegataDati !== testoPost(s, gitaId); };
 export const finitaGita = (s, d, ctx) => esegui(s, ctx, '', n => { const g = R.gitaDi(n, d.gita); g.finita = d.foto || ''; g.finitaAutore = d.autore || ''; return `Immagine rifinita, ${g.nome}`; });
 export const sfondoGita = (s, d, ctx) => esegui(s, ctx, '', n => { const g = R.gitaDi(n, d.gita); g.sfondo = d.sfondo || ''; return `Sfondo della locandina, ${g.nome}`; });
 export const fotoGita = (s, d, ctx) => esegui(s, ctx, '', n => { const g = R.gitaDi(n, d.gita); g.foto = d.foto || ''; return `Foto della locandina, ${g.nome}`; });
