@@ -1,5 +1,5 @@
 -- NUOVO GESTIONALE: tabella in più per ciò che oggi non ha un posto (capigruppo, ritorno in un altro giorno, messaggi già mandati, avvisi, traguardo, saldo della banca).
--- NON ESEGUITA. Si esegue a mano, una volta sola, con il sì di Nicola. Aggiunge soltanto: non tocca tabelle, funzioni o dati esistenti.
+-- ESEGUITA il 28/12/2026 con il sì di Nicola: non rieseguire. Aggiunge soltanto: non tocca tabelle, funzioni o dati esistenti.
 -- Per tornare indietro: drop function public.dg_zero_salva_v1(jsonb); drop table public.dg_zero_extra;
 begin;
 

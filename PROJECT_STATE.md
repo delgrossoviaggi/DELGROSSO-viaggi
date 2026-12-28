@@ -49,7 +49,8 @@
 
 **Nota test:** `tests/booking-page-smoke.mjs` fallisce da prima (cerca la vecchia pagina di prenotazione).
 
-## Nuovo gestionale (`gestionale-zero/`, solo branch, non in `main`)
+## Nuovo gestionale (`gestionale-zero/`, online dal 28/12/2026)
+- Salvataggio ACCESO e tabella `dg_zero_extra` creata il 28/12/2026 con il sì di Nicola. Per spegnere: `ATTIVO = false` in `js/scrivi.js`. Le righe sotto che dicono «spento» o «non eseguita» sono la storia precedente.
 - Prova con dati finti: `studio.html`. Dati veri in sola lettura: `studio.html?dati=veri`.
 - `js/scrivi.js`: salvataggio vero con le stesse funzioni del gestionale attuale, SPENTO (`ATTIVO = false`). Si accende solo con il sì di Nicola. Salva: prenotazioni, incassi, rimborsi in contanti/POS/bonifico, annullamenti, cambi posto, spostamenti, note, appello, spese ed entrate, consegne, lista d'attesa. Seconda parte in `js/scrivi-gestione.js` (stesso interruttore): gite (nuove fuori dal sito), prezzi, orari, secondo bus, sul sito/fuori, chiusura e riapertura, annullo gita, noleggi (si confermano con l'acconto), soste, scadenze, guasti, attività, clienti bloccati; provata solo con database finto. DA FARE: la prova sul database vero sempre annullata, in particolare `dg_register_rental_payment` (sospetto: scrive uno `stato_pagamento` che il vincolo di `noleggi_bus` rifiuta). Restano fuori: capigruppo, ritorno in altro giorno, autisti, km, fornitori, PayPal: il resto viene rifiutato.
 - 28/12/2026: stesse chiamate provate sul database vero dentro un blocco annullato (nessuna riga rimasta): prenota, posto doppio rifiutato, acconto, saldo, cambio posto, spostamento, appello, annullamento, rimborso, spesa, attesa. Non provate: accesso vero dalla pagina, consegna contanti.

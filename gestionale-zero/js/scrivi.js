@@ -1,5 +1,5 @@
-/* SALVATAGGIO VERO, SPENTO. Traduce le operazioni del nuovo gestionale nelle stesse funzioni e tabelle che usa il gestionale attuale.
-   Finché ATTIVO è false da qui non parte nessuna richiesta. Si accende solo con il sì di Nicola, cambiando questa riga.
+/* SALVATAGGIO VERO, ACCESO il 28/12/2026 con il sì di Nicola. Traduce le operazioni del nuovo gestionale nelle stesse funzioni e tabelle che usa il gestionale attuale.
+   Per spegnerlo basta rimettere ATTIVO a false: da qui non parte più nessuna richiesta e il gestionale torna in sola lettura.
    Regole: una scrittura non si ripete mai da sola; prima di cambiare una prenotazione si rilegge com'è adesso; ciò che non è in SA viene rifiutato prima di inviare qualcosa. */
 import * as R from './regole.js';
 import * as M from './gestione.js';
@@ -9,7 +9,7 @@ import { gestione } from './scrivi-gestione.js';
 import { altro } from './scrivi-altro.js';
 import { cambiate } from './extra.js';
 import { API, CHIAVE, entrato, nomeOperatore, partiFermata } from './veri.js';
-export const ATTIVO = false;
+export const ATTIVO = true;
 /* PROVA: si apre solo da un'anteprima Vercel con ?dati=veri&prova=1 e lascia passare soltanto una prenotazione di nome «Prova Gestionale», senza telefono e senza soldi, e il suo annullamento.
    Chiusa il 28/12/2026: la prova sul database vero è stata fatta senza lasciare traccia */
 export const PROVA_APERTA = false;

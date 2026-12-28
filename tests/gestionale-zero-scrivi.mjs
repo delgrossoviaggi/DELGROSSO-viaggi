@@ -30,8 +30,8 @@ function finto(prima = () => {}) {
 const vista = s => ({ pren: s.prenotazioni.map(p => [p.id, p.gita, p.bus, p.nome, p.tel, p.fermata, p.annullata ? 'liberi' : p.posti, p.totale, p.annullata, p.salito, p.nota || '', R.pagato(s, p.id)]).sort((a, b) => a[0] < b[0] ? -1 : 1), cassa: s.operatori.map(o => R.cassa(s, o)), attesa: s.attesa.map(a => [a.id, a.nome, a.tel, a.quanti, a.avvisato || '']), gite: s.gite.map(g => R.contoGita(s, g.id).incassato) });
 const torna = x => assert.deepEqual(vista(x.s), vista(x.atteso));
 
-test('è spento, e una sola riga lo accende', () => {
-  assert.equal(W.ATTIVO, false); const h = readFileSync(new URL('../gestionale-zero/studio.html', import.meta.url), 'utf8'); assert.match(h, /if \(VERO\) \{ if \(!SCRIVE\) throw new Error\('Sola lettura/); assert.equal(h.match(/W\.linea\(/g).length, 2);
+test('è acceso, e una sola riga lo spegne', () => {
+  assert.equal(W.ATTIVO, true); const h = readFileSync(new URL('../gestionale-zero/studio.html', import.meta.url), 'utf8'); assert.match(h, /if \(VERO\) \{ if \(!SCRIVE\) throw new Error\('Sola lettura/); assert.equal(h.match(/W\.linea\(/g).length, 2);
 });
 test('la prova si apre solo dall’anteprima e lascia passare solo una prenotazione finta', () => {
   const l = (hostname, search) => ({ hostname, search }), A = 'delgrosso-viaggi-abc123-delgrossoviaggis-projects.vercel.app'; assert.equal(W.inProva(l(A, '?dati=veri&prova=1')), W.PROVA_APERTA); for (const x of [l(A, '?dati=veri'), l('delgrossoviaggi.it', '?prova=1'), l('delgrosso-viaggi.vercel.app', '?prova=1'), l('localhost', '?prova=1'), l(A + '.altro.it', '?prova=1')]) assert.equal(W.inProva(x), false);

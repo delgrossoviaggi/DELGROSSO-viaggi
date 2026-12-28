@@ -1,4 +1,4 @@
-/* SALVATAGGIO VERO, SECONDA PARTE (spenta come la prima, vedi scrivi.js): gite, noleggi, flotta, scadenze, guasti e cose da fare. */
+/* SALVATAGGIO VERO, SECONDA PARTE (stesso interruttore della prima, vedi scrivi.js): gite, noleggi, flotta, scadenze, guasti e cose da fare. */
 import * as R from './regole.js';
 import * as M from './gestione.js';
 import * as U from './ufficio.js';

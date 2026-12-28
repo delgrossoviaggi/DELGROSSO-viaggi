@@ -100,7 +100,7 @@ test('se un altro ha appena cambiato gli stessi dettagli non si sovrascrive', as
 });
 test('senza la tabella in più: chi ne ha bisogno si ferma prima, gli altri salvano lo stesso', async () => {
   const f = finto(undefined, null); for (const ops of [[VV.scegliTraguardo, { cent: 1 }], [U.segnaInviato, { pren: 'p1', tipo: 'promemoria' }], [G.nuovoGruppo, { gita: 'v1', nome: 'Scuola di prova', referente: 'Paola', tel: '320 555 0190', quanti: 2, gratis: 0, prezzo: 100, fermata: 'San Severo' }]]) await assert.rejects(f.fai(...ops), /tabella nuova/); await assert.rejects(f.fai(R.annulla, { pren: 'p1', trattieni: true }), /tenendo i soldi/); assert.equal(f.log.length, 0);
-  torna(await f.fai(cambiaBus, { gita: 'v1', bus: 'v1', mezzo: 'gt53' }), posti); torna(await f.fai(M.allegaLocandina, { gita: 'v1', foto: FOTO }), posti); assert.equal(f.log.some(l => l[0] === 'dg_zero_salva_v1'), false); assert.equal(W.ATTIVO, false);
+  torna(await f.fai(cambiaBus, { gita: 'v1', bus: 'v1', mezzo: 'gt53' }), posti); torna(await f.fai(M.allegaLocandina, { gita: 'v1', foto: FOTO }), posti); assert.equal(f.log.some(l => l[0] === 'dg_zero_salva_v1'), false);
 });
 test('leggere e basta non fa risultare cambiamenti', () => { const f = finto(), s = f.leggi(); assert.deepEqual(cambiate(s, f.leggi()), []); assert.deepEqual([...proietta(s).keys()], []); });
 test('i testi della tabella in più si ripuliscono e le immagini valgono solo dal nostro deposito', async () => {
