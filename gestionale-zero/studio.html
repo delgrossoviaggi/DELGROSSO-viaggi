@@ -6,10 +6,10 @@
 <meta name="claude:search" content="Prova di gestionale per gite in autobus, con dati finti. Si apre sul pullman vero in uno studio scuro: si apre il tetto, si vedono posti e pagamenti, si prenota e si incassa. Ha calendario, inserimento viaggi con conto dei costi, contabilità, locandine per i social create da sole, flotta, scadenze, clienti, noleggi e un assistente che capisce le frasi scritte e prepara i moduli.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Geist:wght@400..900&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:dark;--bg:#0a0c10;--ink:#f4f5f7;--sof:#a4abb6;--v:#ff6a3d;--riga:#ffffff1f}[data-l=bianca]{--v:#f7b733}[data-l=grigia]{--v:#f08fb4}[data-l=limo]{--v:#ff4a63}#app.vetrina :is(.gite,#prossima,.numeri){display:none}#app.vetrina .sotto{padding-bottom:calc(18px + env(safe-area-inset-bottom))}
-*{box-sizing:border-box;min-width:0;margin:0;-webkit-tap-highlight-color:transparent}body{font:16px/1.35 Archivo,system-ui,sans-serif;background:var(--bg);color:var(--ink);overflow:hidden}
+*{box-sizing:border-box;min-width:0;margin:0;-webkit-tap-highlight-color:transparent}body{font:16px/1.35 var(--car);background:var(--bg);color:var(--ink);overflow:hidden}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-action:manipulation}ul{list-style:none;padding:0}:focus-visible{outline:3px solid var(--v);outline-offset:2px}
 #app{position:relative;height:100dvh;min-height:580px;display:grid;grid-template-rows:auto auto auto minmax(0,1fr) auto auto}
 canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}#app>:not(canvas){position:relative}
@@ -34,11 +34,11 @@ header{display:flex;justify-content:space-between;align-items:center;padding:cal
 [hidden]{display:none!important}
 .gite{display:flex;margin:14px 0 0;padding:0 12px calc(10px + env(safe-area-inset-bottom));overflow-x:auto;scrollbar-width:none;background:var(--bg)}.gite button{flex:1 0 84px;min-height:58px;padding:8px 8px 0;text-align:left;border-top:2px solid var(--riga);color:var(--sof);font-size:14px;line-height:1.2;transition:color .3s,border-color .3s}.gite b{display:block;font-size:18px;font-weight:700}.gite [aria-pressed=true]{color:var(--ink);border-color:var(--v)}
 #nome{position:absolute!important;left:0;top:0;pointer-events:none;background:var(--ink);color:#0a0c10;border-radius:10px;padding:6px 11px;font-weight:700;font-size:15px;white-space:nowrap;opacity:0;transition:opacity .15s}#nome.su{opacity:1}
-#foglio{border:0;padding:24px 20px calc(22px + env(safe-area-inset-bottom));width:100%;max-width:560px;max-height:82dvh;margin:auto auto 0;border-radius:22px 22px 0 0;background:#171a20;color:var(--ink)}#foglio::backdrop{background:#000a}#foglio h2{font-size:25px;letter-spacing:-.02em;line-height:1.1}#foglio p{color:var(--sof);margin:4px 0 8px}#foglio li{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:12px 0;border-bottom:1px solid var(--riga)}#foglio small{display:block;color:var(--sof);font-size:14px}
+#foglio{border:0;padding:24px 20px calc(22px + env(safe-area-inset-bottom));width:100%;max-width:560px;max-height:82dvh;margin:auto auto 0;border-radius:22px 22px 0 0;background:var(--foglio);color:var(--ink)}#foglio::backdrop{background:#000a}#foglio h2{font-size:25px;letter-spacing:-.02em;line-height:1.1}#foglio p{color:var(--sof);margin:4px 0 8px}#foglio li{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:12px 0;border-bottom:1px solid var(--riga)}#foglio small{display:block;color:var(--sof);font-size:14px}
 @media(min-width:900px){#app{grid-template-columns:1fr auto;grid-template-rows:auto auto auto minmax(0,1fr) auto auto}header{grid-column:1/-1;padding:26px 44px 0}header img{width:172px}.titolo{padding:28px 44px 0}h1{font-size:clamp(46px,5vw,78px)}.titolo p{font-size:20px;margin-top:12px}#zona{grid-column:1/-1}.sotto{grid-column:1/-1;padding:0 44px;background:none;display:grid;grid-template-columns:auto 1fr;gap:0 60px;align-items:end}.numeri{grid-template-columns:auto auto auto;gap:0 52px}.numeri b{font-size:50px}.numeri .g{font-size:104px}.numeri span{font-size:16px}#chiuso,#aperto{justify-self:end}#aperto{width:min(620px,48vw)}.az{width:auto;min-width:180px;margin:0}.filtri{margin:0;padding:0}.dice{min-height:78px}.gite{grid-column:1/-1;margin:26px 0 0;padding:0 44px 24px;background:none;gap:18px}.gite button{padding:12px 0 0;font-size:16px}.gite b{font-size:21px}#foglio{margin:auto;border-radius:22px}}
 @media(max-height:720px) and (max-width:899px){.numeri .g{font-size:50px}.numeri b{font-size:30px}.az{min-height:48px;margin-top:10px}}
 </style>
-<link rel="stylesheet" href="studio.css"><link rel="stylesheet" href="web.css">
+<link rel="stylesheet" href="studio.css"><link rel="stylesheet" href="web.css"><link rel="stylesheet" href="tema.css">
 </head>
 <body>
 <div id="app"><canvas id="tela" aria-label="Il bus della gita in 3D: trascina per girarlo, tocca un sedile per vedere chi c'è"></canvas>
