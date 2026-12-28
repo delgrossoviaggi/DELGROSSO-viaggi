@@ -4,7 +4,7 @@
 import * as R from './regole.js';
 import * as M from './gestione.js';
 import { completa } from './ufficio.js';
-const API = 'https://chkuayhbmitdmzmmvona.supabase.co', CHIAVE = 'sb_publishable_H29K1BV5ZE1rT8xo0PIzVA_wF6zC7je', KS = 'dg-zero-sessione', KL = 'dg-zero-lette-vere';
+export const API = 'https://chkuayhbmitdmzmmvona.supabase.co', CHIAVE = 'sb_publishable_H29K1BV5ZE1rT8xo0PIzVA_wF6zC7je', KS = 'dg-zero-sessione', KL = 'dg-zero-lette-vere';
 
 /* ---------- collegamento ---------- */
 let ses = null, rinnovo = null;
@@ -22,6 +22,8 @@ async function token() {
   await rinnovo; return ses.access_token;
 }
 const leggi = async (via, o) => { try { return await chiedi(via, o, await token()); } catch (e) { if (e.stato === 401) { tieni(null); e.fuori = true; } throw e; } };
+/* per js/scrivi.js: la chiave della sessione, rinnovata se serve */
+export const entrato = () => token();
 /* tutte le righe, a pagine da 1000 */
 async function tutte(tab, q) { const out = []; for (let k = 0; ; k += 1000) { const r = await leggi(`/rest/v1/${tab}?${new URLSearchParams({ order: 'id.asc', ...q, limit: '1000', offset: String(k) })}`); out.push(...r); if (r.length < 1000) return out; } }
 
@@ -39,7 +41,7 @@ const TABELLE = {
   dg28_bus_layouts: { select: 'autobus_id,configurazione', order: 'autobus_id.asc', forse: 1 }, dg28_trip_layouts: { select: 'viaggio_id,configurazione', order: 'viaggio_id.asc', forse: 1 }, dg3_autobus_esterni_viaggio: { select: 'viaggio_id,posti_totali,configurazione', attivo: 'eq.true', order: 'viaggio_id.asc', forse: 1 },
   dg_viaggi_chiusure: { select: 'id,viaggio_id', stato_chiusura: 'eq.CHIUSA', forse: 1 }, dg_quote_transfers_v61: { select: 'id,tipo_origine,pagamento_id,da_operatore_user_id,a_operatore_user_id,importo,created_at', forse: 1 },
   dg_compensi_nicola: { select: 'id,data_compenso,viaggio_id,descrizione,importo_compenso', forse: 1 }, dg_compensi_nicola_liquidazioni: { select: 'id,compenso_id,trasferimento_id', forse: 1 },
-  lista_attesa: { select: 'id,viaggio_id,nome,cognome,telefono,posti,created_at', stato: 'eq.In attesa', forse: 1 }, scadenze_gestionale: { select: 'id,titolo,tipo,stato,data_scadenza,riferimento_tipo,riferimento_id,importo', forse: 1 },
+  lista_attesa: { select: 'id,viaggio_id,nome,cognome,telefono,posti,created_at,contattato_at', stato: 'eq.In attesa', forse: 1 }, scadenze_gestionale: { select: 'id,titolo,tipo,stato,data_scadenza,riferimento_tipo,riferimento_id,importo', forse: 1 },
   dg_clienti_bloccati: { select: 'id,nome,telefono,motivo,creato_il', forse: 1 }, attivita_gestionale: { select: 'id,titolo,stato,priorita,scadenza,created_at', forse: 1 }, anomalie_gestionale: { select: 'id,flotta_id,titolo,priorita,stato,created_at', forse: 1 }, paypal_ordini: { select: 'order_id,prenotazione_id,cliente,importo,ambiente,stato,capture_id,pagamento_id,fonte,created_at,pagato_at', order: 'order_id.asc', forse: 1 }
 };
 export async function scarica() {
@@ -57,6 +59,9 @@ export const bello = x => pulisci(x).replace(/\bg\.?\s*co\b\.?/i, 'Garganico').t
 const titolo = v => bello(String(v.titolo || v.destinazione || 'Gita').replace(/\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}/g, ' ').replace(/[—–]\s*BIS.*$/i, ' ').replace(/[\s\-–—·&]+$/, '')), via = x => /annull|cancel|eliminat/i.test(String(x || '')), nullo = p => /annull|storn|bozza/i.test(String(p.stato || ''));
 const chiaro = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\bg\.?\s*co\b/g, 'garganico').replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
 const spezza = n => /\s-|-\s|\|/.test(String(n || '')) ? String(n).split(/\s*\|\s*|\s*-\s*/).map(x => x.trim()).filter(Boolean) : [String(n || '').trim()].filter(Boolean);
+export const nomeOperatore = o => bello(o.nome || o.username).split(' ')[0];
+/* una riga può contenere più fermate: come si leggono qui e come sono scritte nel database */
+export const partiFermata = nome => { const X = spezza(nome); return X.map(x => ({ nome: bello(x), scritta: x, sola: X.length === 1 })); };
 const METODO = x => /contant/i.test(x || '') ? 'Contanti' : /paypal/i.test(x || '') ? 'PayPal' : /pos|carta/i.test(x || '') ? 'POS' : /bonif/i.test(x || '') ? 'Bonifico' : 'Contanti';
 export function piantina(conf) {
   const file = [], bloccati = []; for (const r of conf?.rows || []) file.push((r.cells || []).slice(0, 5).map(c => { if (c.type !== 'seat') return ['aisle', 'door'].includes(c.type) ? c.type : 'empty'; const n = parseInt(c.label || c.id, 10); if (!(n > 0)) return 'empty'; if (c.status && c.status !== 'available') bloccati.push(n); return n; }));
@@ -67,7 +72,7 @@ const semplice = n => { const f = []; for (let i = 1; i <= n; i += 4) f.push([0,
 const LIVREE = { '36b63883-d331-499c-8a32-78757ff0c556': ['rossa', 'GT 63 rosso', 'Rosso'], 'ad552f9c-ea54-4442-85fa-963e31255675': ['bianca', 'GT 63 bianco', 'Bianco'], 'ff4fc293-8b0d-41c6-a375-d39f34648bf8': ['grigia', 'GT 53', 'GT 53'], 'a302b7a7-3ef4-49ff-949b-984831b3df81': ['limo', 'Limousine Bus', 'Limousine'] };
 
 export function componi(d, oggi, lette = {}) {
-  const op = new Map(d.operatori_gestionale.filter(o => o.attivo !== false).map(o => [o.user_id, bello(o.nome || o.username).split(' ')[0]])), chi = id => op.get(id) || '', note = [];
+  const op = new Map(d.operatori_gestionale.filter(o => o.attivo !== false).map(o => [o.user_id, nomeOperatore(o)])), chi = id => op.get(id) || '', note = [];
   const s = completa({ operatori: [...op.values()].sort(), mezzi: [], autisti: [], noleggi: [], scadenze: [], fermi: [], imp: { kmLitro: 3.3, gasolio: 170 }, gite: [], prenotazioni: [], movimenti: [], attesa: [], consensi: {}, registro: [], pp: { partenza: 0, conto: [] }, lette });
   const lay = new Map(d.dg28_bus_layouts.map(x => [x.autobus_id, piantina(x.configurazione)])), layV = new Map(d.dg28_trip_layouts.map(x => [x.viaggio_id, piantina(x.configurazione)])), est = new Map(d.dg3_autobus_esterni_viaggio.map(x => [x.viaggio_id, x]));
   for (const f of d.flotta) { if (f.attivo === false) continue; const [livrea, nome, breve] = LIVREE[f.id] || ['', bello(f.titolo || `${f.marca} ${f.modello}`), bello(f.titolo || f.modello)], gt = /gt/i.test(f.categoria || ''); s.mezzi.push({ id: f.id, nome, breve, livrea, km: 0, ...(gt ? {} : { soloNoleggio: true, postiDichiarati: num(f.posti) }), ...(gt ? lay.get(f.id) || { file: semplice(num(f.posti)) } : { file: [] }) }); }
@@ -93,7 +98,7 @@ export function componi(d, oggi, lette = {}) {
     if (!annullata && ps.length !== num(b.posti)) note.push(`${nome}, ${g.nome}: ${num(b.posti)} persone ma ${ps.length} posti numerati`);
     const k = chiaro(b.fermata_partenza), f = g.fermate.map(x => [x.nome, chiaro(x.nome)]).filter(([, n]) => n && k && (k.includes(n) || n.includes(k))).sort((x, y) => (y[1] === k) - (x[1] === k) || k.indexOf(x[1]) - k.indexOf(y[1]) || y[1].length - x[1].length)[0]?.[0]; let fermata = f || bello(b.fermata_partenza) || g.fermate[0].nome;
     if (!f && !g.fermate.some(x => x.nome === fermata)) g.fermate.push({ nome: fermata, ora: '', luogo: '' });
-    s.prenotazioni.push({ id: b.id, gita: g.id, bus: b.viaggio_id, nome, tel: pulisci(b.telefono), fermata, posti: ps, totale: cent(b.totale), creata: b.created_at, annullata, salito: b.checkin_effettuato === true || /presente/i.test(b.checkin_stato || ''), ...(b.request_id ? { fonte: 'sito' } : {}), ...(pulisci(b.note) ? { nota: pulisci(b.note) } : {}) });
+    s.prenotazioni.push({ id: b.id, gita: g.id, bus: b.viaggio_id, nome, tel: pulisci(b.telefono), fermata, posti: ps, totale: cent(b.totale), creata: b.created_at, annullata, salito: b.checkin_effettuato === true || /^\s*presente/i.test(b.checkin_stato || ''), ...(b.request_id ? { fonte: 'sito' } : {}), ...(pulisci(b.note) ? { nota: pulisci(b.note) } : {}) });
     if (b.request_id) s.registro.push({ id: b.id, ora: b.created_at, chi: 'Sito', testo: `Dal sito: prenotazione di ${nome}, ${g.nome}` });
   }
   const P = new Map(s.prenotazioni.map(p => [p.id, p])), ordini = new Map(d.paypal_ordini.filter(o => o.ambiente !== 'sandbox').map(o => [o.pagamento_id || o.order_id, o])), pagGita = new Map();
@@ -121,7 +126,7 @@ export function componi(d, oggi, lette = {}) {
 
   for (const q of d.dg_quote_transfers_v61) if (pagGita.get(q.pagamento_id) && chi(q.da_operatore_user_id) && chi(q.a_operatore_user_id)) s.passaggi.push({ id: q.id, gita: pagGita.get(q.pagamento_id), da: chi(q.da_operatore_user_id), a: chi(q.a_operatore_user_id), cent: cent(q.importo), ora: q.created_at });
   const nicola = s.operatori.find(o => /nicola/i.test(o)); if (nicola) for (const c of d.dg_compensi_nicola) s.compensi.push({ id: c.id, per: nicola, testo: pulisci(c.descrizione) || 'Compenso', cent: cent(c.importo_compenso), data: c.data_compenso, gita: gitaDi.get(c.viaggio_id) || '' });
-  for (const a of d.lista_attesa) if (gitaDi.has(a.viaggio_id)) s.attesa.push({ id: a.id, gita: gitaDi.get(a.viaggio_id), nome: bello(`${a.nome || ''} ${a.cognome || ''}`) || 'Cliente', tel: pulisci(a.telefono), quanti: num(a.posti) || 1, ora: a.created_at });
+  for (const a of d.lista_attesa) if (gitaDi.has(a.viaggio_id)) s.attesa.push({ id: a.id, gita: gitaDi.get(a.viaggio_id), nome: bello(`${a.nome || ''} ${a.cognome || ''}`) || 'Cliente', tel: pulisci(a.telefono), quanti: num(a.posti) || 1, ora: a.created_at, ...(a.contattato_at ? { avvisato: a.contattato_at } : {}) });
   for (const x of d.scadenze_gestionale) if (x.data_scadenza && !/complet|chius|annull/i.test(x.stato || '')) { const tipo = Object.keys(M.TIPI_SCADENZA).find(t => t.toLowerCase() === String(x.tipo || '').toLowerCase()) || 'Altro'; s.scadenze.push({ id: x.id, tipo, ...(x.riferimento_tipo === 'flotta' && mezzi.has(x.riferimento_id) ? { mezzo: x.riferimento_id } : {}), data: x.data_scadenza, ogni: 0, nota: pulisci(x.titolo) || 'Scadenza', ...(cent(x.importo) > 0 ? { importo: cent(x.importo) } : {}), storico: [] }); }
   for (const b of d.dg_clienti_bloccati) { const k = R.telKey(b.telefono); if (k) s.bloccati.push({ k, nome: bello(b.nome) || 'Cliente', motivo: pulisci(b.motivo) || 'senza motivo', ora: b.creato_il, chi: '' }); }
   for (const a of d.attivita_gestionale) if (!/complet|chius|annull/i.test(a.stato || '')) s.attivita.push({ id: a.id, testo: pulisci(a.titolo) || 'Attività', data: a.scadenza || R.giornoDi(a.created_at), urgente: /alta|urgent/i.test(a.priorita || ''), di: '', fatta: '', chi: '' });
@@ -145,12 +150,12 @@ export const salvaLette = l => { try { localStorage.setItem(KL, JSON.stringify(l
 export const carica = async oggi => { const x = componi(await scarica(), oggi, letteVere()); if (!x.chi) throw Object.assign(new Error('Questo accesso non è di un operatore attivo.'), { fuori: true }); if (!x.s.gite.length) throw new Error('Non ci sono gite da leggere.'); return x; };
 export const esci = () => { tieni(null); location.reload(); };
 /* mostra l'accesso finché non si entra e i dati non sono arrivati */
-export function entra(el, oggi) {
+export function entra(el, oggi, salva) {
   try { ses = JSON.parse(localStorage.getItem(KS)); } catch {}
   return new Promise(ok => {
     const fine = x => { el.hidden = true; el.innerHTML = ''; document.body.classList.remove('fuori'); ok(x); };
     document.body.classList.add('fuori'); el.hidden = false;
-    el.innerHTML = '<div class="ac-foto"><img src="img/bus-rosso.webp" alt=""></div><form><img src="img/logo.png" alt="DELGROSSO Viaggi"><h1>Gestionale</h1><p class="ac-dice">Entra con il nome e la password che usi già.</p><label>Nome operatore<input name="nome" autocapitalize="none" autocomplete="username" required></label><label>Password<input name="pw" type="password" autocomplete="current-password" required></label><p class="err" role="alert"></p><button class="bt acc">Entra</button><p class="ac-nota">Dati veri in <b>sola lettura</b>: qui si guarda e basta, non si può modificare niente.</p></form>';
+    el.innerHTML = '<div class="ac-foto"><img src="img/bus-rosso.webp" alt=""></div><form><img src="img/logo.png" alt="DELGROSSO Viaggi"><h1>Gestionale</h1><p class="ac-dice">Entra con il nome e la password che usi già.</p><label>Nome operatore<input name="nome" autocapitalize="none" autocomplete="username" required></label><label>Password<input name="pw" type="password" autocomplete="current-password" required></label><p class="err" role="alert"></p><button class="bt acc">Entra</button><p class="ac-nota">' + (salva ? 'Dati veri: quello che registri qui viene salvato.' : 'Dati veri in <b>sola lettura</b>: qui si guarda e basta, non si può modificare niente.') + '</p></form>';
     const f = el.querySelector('form'), b = f.querySelector('button'), prova = async prima => { b.disabled = true; b.textContent = 'Leggo i dati…'; f.querySelector('.err').textContent = ''; try { await prima?.(); fine(await carica(oggi)); } catch (e) { if (e.fuori) tieni(null); f.querySelector('.err').textContent = e.message; b.disabled = false; b.textContent = ses ? 'Riprova' : 'Entra'; for (const i of f.querySelectorAll('input')) i.required = !ses; } };
     f.onsubmit = e => { e.preventDefault(); const nome = f.nome.value.trim(), password = f.pw.value; prova(nome && password ? async () => { accetta(await chiedi('/functions/v1/dg2-operator-login', { method: 'POST', body: JSON.stringify({ username: nome, password }) })); f.pw.value = ''; } : null); };
     if (ses) prova();

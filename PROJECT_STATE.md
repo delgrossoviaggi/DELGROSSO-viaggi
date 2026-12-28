@@ -44,3 +44,9 @@
 - Locandine aggiornate in `assets/locandine/`, collegate alle tre gite (`viaggi.locandina`).
 
 **Nota test:** `tests/booking-page-smoke.mjs` fallisce da prima (cerca la vecchia pagina di prenotazione).
+
+## Nuovo gestionale (`gestionale-zero/`, solo branch, non in `main`)
+- Prova con dati finti: `studio.html`. Dati veri in sola lettura: `studio.html?dati=veri`.
+- `js/scrivi.js`: salvataggio vero con le stesse funzioni del gestionale attuale, SPENTO (`ATTIVO = false`). Si accende solo con il sì di Nicola. Salva: prenotazioni, incassi, rimborsi in contanti/POS/bonifico, annullamenti, cambi posto, spostamenti, note, appello, spese ed entrate, consegne, lista d'attesa. Il resto viene rifiutato.
+- Da fare: gite e fermate, chiusura gita, flotta e scadenze, noleggi, capigruppo (serve una tabella nuova), PayPal.
+- Test: `node --test tests/gestionale-zero.mjs tests/gestionale-zero-veri.mjs tests/gestionale-zero-scrivi.mjs`.

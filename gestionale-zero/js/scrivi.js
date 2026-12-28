@@ -1,0 +1,111 @@
+/* SALVATAGGIO VERO, SPENTO. Traduce le operazioni del nuovo gestionale nelle stesse funzioni e tabelle che usa il gestionale attuale.
+   Finché ATTIVO è false da qui non parte nessuna richiesta. Si accende solo con il sì di Nicola, cambiando questa riga.
+   Regole: una scrittura non si ripete mai da sola; prima di cambiare una prenotazione si rilegge com'è adesso; ciò che non è in SA viene rifiutato prima di inviare qualcosa. */
+import * as R from './regole.js';
+import * as M from './gestione.js';
+import * as U from './ufficio.js';
+import * as AT from './attesa.js';
+import { API, CHIAVE, entrato, nomeOperatore, partiFermata } from './veri.js';
+export const ATTIVO = false;
+
+const euro = c => Math.round(c) / 100, cent = x => Math.round((Number(x) || 0) * 100), via = x => /annull|cancel|eliminat/i.test(String(x || ''));
+const ferma = (t, o) => Object.assign(new Error(t), o);
+export const INCERTO = 'Non so se è stato registrato: controlla prima di ripetere.';
+const DETTI = { IMPORTO_SUPERIORE_AL_RESIDUO: 'L’importo supera quanto resta da pagare.', RIMBORSO_SUPERIORE_AL_PAGATO: 'Non puoi restituire più di quanto ha pagato.', POSTI_INSUFFICIENTI: 'Non ci sono abbastanza posti liberi su questo viaggio.', DATI_PRENOTAZIONE_NON_VALIDI: 'Mancano il nome o la fermata.', OPERATORE_NON_AUTORIZZATO: 'Operatore non autorizzato.', AUTH_REQUIRED: 'Operatore non autorizzato.', PRENOTAZIONE_NON_TROVATA: 'Prenotazione non trovata: aggiorna.', VIAGGIO_NON_TROVATO: 'Viaggio non trovato: aggiorna.', VIAGGIO_CHIUSO: 'Il viaggio è chiuso.', POSTO_GIA_OCCUPATO: 'Un posto è appena stato preso: scegline un altro.', POSTO_NON_PRENOTABILE_O_BLOCCATO: 'Uno dei posti scelti è bloccato: scegline un altro.', PRENOTAZIONE_ANNULLATA: 'La prenotazione è annullata: si possono fare solo rimborsi.', TOTALE_INFERIORE_AL_PAGATO: 'Ha già pagato più del nuovo totale: registra prima il rimborso.', CLIENTE_BLOCCATO: 'Questo cliente è bloccato.' };
+export const spiega = m => { const s = String(m || ''), k = Object.keys(DETTI).find(k => s.includes(k)); return k ? DETTI[k] : s.slice(0, 240); };
+
+/* ---------- linea: una richiesta alla volta, mai ripetuta ---------- */
+export function linea({ fetch: f = (...a) => globalThis.fetch(...a), token = entrato, attesa = 20000 } = {}) {
+  async function manda(via, metodo, corpo) {
+    const scrive = metodo !== 'GET', t = await token();
+    if (scrive && globalThis.navigator?.onLine === false) throw ferma('Sei senza linea: non è stato registrato niente.');
+    const c = new AbortController(), o = setTimeout(() => c.abort(), attesa); let r, d = null;
+    try { r = await f(API + via, { method: metodo, signal: c.signal, cache: 'no-store', headers: { apikey: CHIAVE, Accept: 'application/json', Authorization: 'Bearer ' + t, ...(corpo ? { 'Content-Type': 'application/json' } : {}), ...(scrive && !via.includes('/rpc/') ? { Prefer: 'return=representation' } : {}) }, ...(corpo ? { body: JSON.stringify(corpo) } : {}) }); const x = await r.text(); try { d = x ? JSON.parse(x) : null; } catch { d = null; } }
+    catch { throw scrive ? ferma(INCERTO, { incerto: true }) : ferma('Nessuna connessione, o linea lenta: non è stato registrato niente.'); } finally { clearTimeout(o); }
+    if (r.ok) return d; const detto = d?.message || d?.error;
+    if (r.status >= 500 && !detto) throw scrive ? ferma(INCERTO, { incerto: true }) : ferma('Il server non risponde: non è stato registrato niente.');
+    throw ferma(spiega(detto) || 'Errore ' + r.status, { fuori: r.status === 401 });
+  }
+  const q = o => '?' + new URLSearchParams(o);
+  return { leggi: (tab, o) => manda(`/rest/v1/${tab}${q(o)}`, 'GET'), rpc: (nome, d) => manda('/rest/v1/rpc/' + nome, 'POST', d), metti: (tab, d) => manda('/rest/v1/' + tab, 'POST', d), cambia: async (tab, id, d) => { const x = await manda(`/rest/v1/${tab}${q({ id: 'eq.' + id })}`, 'PATCH', d); if (!x?.length) throw ferma('Non è stato modificato niente: aggiorna e riprova.'); return x[0]; } };
+}
+
+/* ---------- la prenotazione com'è adesso nel database ---------- */
+const VECCHIA = 'Nel frattempo questa prenotazione è cambiata: ho riletto i dati, ricontrolla.';
+async function adesso(L, p) {
+  const [b] = await L.leggi('prenotazioni', { id: 'eq.' + p.id, select: '*' }); if (!b) throw ferma('Prenotazione non trovata: aggiorna.', { rileggi: true });
+  const righe = await L.leggi('prenotazione_posti', { prenotazione_id: 'eq.' + p.id, select: 'posto' }), posti = (righe.length ? righe.map(x => String(x.posto).trim()) : String(b.posti_selezionati || '').split(/[,;\s]+/)).filter(Boolean); return { b, posti };
+}
+const uguali = (x, y) => [...new Set(x.map(Number))].sort((a, b) => a - b).join() === [...y].sort((a, b) => a - b).join();
+async function fresca(L, p) {
+  const x = await adesso(L, p); if (x.b.viaggio_id !== p.bus || via(x.b.stato) !== p.annullata || cent(x.b.totale) !== p.totale || !uguali(x.posti, p.posti)) throw ferma(VECCHIA, { rileggi: true });
+  if (Number(x.b.posti) !== p.posti.length) throw ferma(`Ha ${x.b.posti} persone ma ${p.posti.length} posti numerati: sistemala prima dal gestionale attuale.`); return x;
+}
+const corpo = (b, o = {}) => { const nome = (b.cliente || b.cliente_nome || '').trim(); return { viaggio_id: b.viaggio_id, fermata_partenza: b.fermata_partenza || 'Non indicata', giorni_acconto: Number(b.giorni_acconto) || 2, cliente: nome, cliente_nome: nome, telefono: b.telefono || null, email: b.email || null, posti: Number(b.posti), totale: Number(b.totale), stato: b.stato || 'In attesa acconto', note: b.note || null, ...o }; };
+/* il nome della fermata come è scritto nel viaggio: il prezzo per fermata del database si aggancia a quello */
+async function fermataVera(L, viaggio, nome) { const F = await L.leggi('viaggi_fermate', { viaggio_id: 'eq.' + viaggio, select: 'nome,attiva', order: 'ordine.asc' }); for (const f of F) if (f.attiva !== false) for (const x of partiFermata(f.nome)) if (x.nome === nome) return x.sola ? f.nome : x.scritta; return nome; }
+const salva = (L, id, dati, posti) => L.rpc('dg_save_booking_v13', { p_id: id, p_seats: posti.map(String), p_data: dati });
+const totale = (r, atteso) => r && r.totale != null && cent(r.totale) !== atteso ? `Attenzione: il totale salvato è ${euro(cent(r.totale)).toFixed(2).replace('.', ',')} €` : '';
+/* la conferma in PDF si può rifare quando si vuole: se non riesce la prenotazione resta valida */
+const conferma = async (L, id) => { try { await L.rpc('dg_generate_confirmation', { p_booking_id: id }); return ''; } catch { return 'La conferma in PDF è da rifare'; } };
+const unisci = (...x) => x.filter(Boolean).join('. ');
+const pren = (s, id) => R.prenDi(s, id), oggiDi = c => R.giornoDi(c.ora);
+
+async function paga(L, { d, prima, ctx }, rimborso) {
+  const p = pren(prima, d.pren), { b } = await adesso(L, p); if (cent(b.pagato) !== R.pagato(prima, p.id) || cent(b.totale) !== p.totale) throw ferma(VECCHIA, { rileggi: true });
+  await L.rpc('dg_register_payment', { p_booking_id: p.id, p_tipo: rimborso ? 'Rimborso' : !cent(b.pagato) && d.cent < p.totale ? 'Acconto' : 'Saldo', p_importo: euro(d.cent), p_metodo: d.metodo, p_data: oggiDi(ctx), p_note: 'Registrato dal nuovo gestionale' });
+}
+async function trasferisci(L, { d, prima, dopo }) {
+  const era = pren(prima, d.pren), p = pren(dopo, d.pren), { b } = await fresca(L, era), f = p.fermata === era.fermata && p.gita === era.gita ? b.fermata_partenza : await fermataVera(L, p.gita, p.fermata);
+  const r = await salva(L, p.id, corpo(b, { viaggio_id: p.bus, fermata_partenza: f, totale: euro(p.totale) }), p.posti); let n = '';
+  if (era.salito && !p.salito) try { await L.cambia('prenotazioni', p.id, { checkin_effettuato: false, checked_in_at: null, checkin_stato: 'NON_PRESENTE', checkin_operatore: null }); } catch { n = 'Risulta ancora salito: controlla l’appello'; }
+  return unisci(totale(r, p.totale), n, await conferma(L, p.id));
+}
+const disdici = async (L, prima, id) => { const { b } = await fresca(L, pren(prima, id)); await salva(L, id, corpo(b, { stato: 'Annullata' }), []); };
+async function conto(L, { dopo, ctx }) {
+  const m = dopo.movimenti.find(x => x.id === ctx.id);
+  await L.metti('economia_movimenti', { id: m.id, tipo: m.tipo === 'entrata' ? 'Entrata' : 'Uscita', categoria: m.categoria, descrizione: m.nota || m.categoria, importo: euro(m.cent), data_movimento: m.giorno || oggiDi(ctx), metodo: m.metodo, viaggio_id: m.gita || null, flotta_id: m.mezzo || null, origine: 'manuale', note: 'Registrata dal nuovo gestionale' + (m.iva ? `, IVA ${m.iva}% compresa` : '') });
+}
+
+/* ---------- che cosa si può salvare: [che cos'è, invio, controllo prima di inviare] ---------- */
+const SA = new Map([
+  [R.prenota, ['La prenotazione', async (L, { d, dopo, ctx }) => {
+    const p = pren(dopo, ctx.id), r = await salva(L, p.id, corpo({ cliente: p.nome, telefono: p.tel, note: p.nota, posti: p.posti.length, totale: euro(p.totale), viaggio_id: p.bus, fermata_partenza: await fermataVera(L, p.gita, p.fermata) }), p.posti); let n = '';
+    if (d.consenso && R.telKey(p.tel).length >= 9) try { await L.rpc('dg_whatsapp_consenso', { p_telefono: p.tel, p_nome: p.nome, p_consenso: 'si' }); } catch { n = 'Il consenso a WhatsApp è da rifare'; }
+    return unisci(totale(r, p.totale), n, await conferma(L, p.id));
+  }]],
+  [R.incassa, ['L’incasso', (L, x) => paga(L, x, false)]],
+  [R.rimborsa, ['Il rimborso', (L, x) => paga(L, x, true)]],
+  [R.annulla, ['L’annullamento', (L, x) => disdici(L, x.prima, x.d.pren), d => d.trattieni ? 'Annullare tenendo i soldi non si salva ancora sui dati veri: annulla senza la spunta.' : '']],
+  [U.liberaScaduti, ['L’annullamento', async (L, x) => { let k = 0; for (const id of x.d.ids) try { await disdici(L, x.prima, id); k++; } catch (e) { throw k ? ferma(`${k} annullate su ${x.d.ids.length}. ${e.message}`, { parziale: true }) : e; } }]],
+  [R.cambiaPosti, ['Il cambio di posto', trasferisci]],
+  [R.sposta, ['Lo spostamento', trasferisci]],
+  [U.scriviNota, ['La nota', async (L, { d, prima, dopo }) => { const { b, posti } = await fresca(L, pren(prima, d.pren)); await salva(L, d.pren, corpo(b, { note: pren(dopo, d.pren).nota || null }), posti); }]],
+  [R.segnaSalito, ['L’appello', async (L, { d, dopo, ctx }) => { const su = pren(dopo, d.pren).salito; await L.cambia('prenotazioni', d.pren, { checkin_effettuato: su, checked_in_at: su ? ctx.ora : null, checkin_stato: su ? 'PRESENTE' : 'NON_PRESENTE', checkin_operatore: su ? ctx.chi : null }); }]],
+  [M.registra, ['La registrazione', conto, (d, s) => s.mezzi.find(m => m.id === d.mezzo)?.esterno ? 'Il bus esterno non è nella flotta: togli il bus e scrivilo nella descrizione.' : '']],
+  [R.spesa, ['La spesa', conto]],
+  [R.consegna, ['La consegna', async (L, { d }) => { const O = (await L.leggi('operatori_gestionale', { select: 'user_id,username,nome,attivo' })).filter(o => o.attivo !== false && nomeOperatore(o) === d.a); if (O.length !== 1) throw ferma('Non riconosco il collega: fai la consegna dal gestionale attuale.'); await L.rpc('dg_transfer_cash', { p_to_user_id: O[0].user_id, p_amount: euro(d.cent), p_note: 'Registrata dal nuovo gestionale' }); }]],
+  [R.inAttesa, ['La richiesta', async (L, { dopo, ctx }) => { const a = dopo.attesa.find(a => a.id === ctx.id); await L.metti('lista_attesa', { id: a.id, viaggio_id: a.gita, nome: a.nome, telefono: a.tel, posti: a.quanti, stato: 'In attesa', priorita: 0 }); }]],
+  [R.togliAttesa, ['La lista d’attesa', (L, { d, ctx, nuova }) => L.cambia('lista_attesa', d.id, { stato: nuova ? 'Convertita' : 'Annullata', ...(nuova ? { convertita_prenotazione_id: nuova } : {}), updated_at: ctx.ora }).then(() => '')]],
+  [AT.segnaAvvisato, ['L’avviso', (L, { d, ctx }) => L.cambia('lista_attesa', d.id, { contattato_at: ctx.ora, updated_at: ctx.ora }).then(() => '')]]
+]);
+export const siSalva = op => SA.has(op);
+/* l'appello si tocca in fretta: si vede subito e si invia dietro, uno alla volta */
+export const veloce = ops => ops.length <= 3 && ops[0] === R.segnaSalito;
+
+/* prova le operazioni sui dati letti (le stesse regole della versione di prova) e prepara che cosa inviare. Se una non si può salvare non parte niente */
+export function prepara(s, ops, { chi, ora, nuovoId }) {
+  const passi = []; let n = s, nuova = '';
+  for (let i = 0; i < ops.length; i += 3) {
+    const [op, d] = [ops[i], ops[i + 1]], x = SA.get(op); if (!x) throw new Error('Questa parte non salva ancora sui dati veri: per ora falla dal gestionale attuale.');
+    const no = x[2]?.(d, n); if (no) throw new Error(no); const ctx = { id: ops[i + 2] || nuovoId(), chi, ora }, prima = n; n = op(n, d, ctx); if (op === R.prenota) nuova = ctx.id; passi.push({ nome: x[0], fa: x[1], x: { d, prima, dopo: n, ctx, nuova } });
+  }
+  return { s: n, passi };
+}
+/* invia in ordine. Restituisce le avvertenze. Se si ferma dopo aver già salvato qualcosa lo dice, così nessuno ripete tutto da capo */
+export async function invia(passi, L) {
+  const fatti = [], note = [];
+  for (const p of passi) try { const n = await p.fa(L, p.x); if (n) note.push(n); fatti.push(p.nome); }
+    catch (e) { throw fatti.length ? ferma(`${fatti.join(' e ')}: salvato. ${p.nome}: ${e.incerto ? '' : 'non salvato. '}${e.message}`, { parziale: true, fuori: e.fuori }) : e; }
+  return note.join('. ');
+}
