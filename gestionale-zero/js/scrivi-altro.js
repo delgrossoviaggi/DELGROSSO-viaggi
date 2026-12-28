@@ -1,4 +1,4 @@
-/* SALVATAGGIO VERO, TERZA PARTE (spenta come le altre, vedi scrivi.js): quote, compensi, conta di cassa, fornitori, controlli del bus, ritorno, posti DELGROSSO, piantine, locandine, archivio, capigruppo.
+/* SALVATAGGIO VERO, TERZA PARTE (stesso interruttore, vedi scrivi.js): quote, compensi, conta di cassa, fornitori, controlli del bus, ritorno, posti DELGROSSO, piantine, locandine, archivio, capigruppo.
    Quarto valore = 1: l'operazione vive solo nella tabella in più (js/extra.js); se non c'è un invio proprio, basta quella. */
 import * as R from './regole.js';
 import * as M from './gestione.js';
