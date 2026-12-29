@@ -15,6 +15,8 @@ on:
       - "supabase/patches/dg119_cambio_bus_unico_20261229.sql"
       - "tests/dg119-cambio-bus.mjs"
       - "tests/dati/dg119-funzioni-posti.sql"
+      - "supabase/patches/dg120_bus_esterno_20261229.sql"
+      - "tests/dg120-bus-esterno.mjs"
       - ".github/workflows/dg118-gestionale-nuovo.yml"
   pull_request:
     paths: *file
@@ -50,3 +52,5 @@ jobs:
         run: node --test tests/dg117-conta-cassa.mjs
       - name: Test del cambio bus
         run: node --test tests/dg119-cambio-bus.mjs
+      - name: Test del bus esterno
+        run: node --test tests/dg120-bus-esterno.mjs

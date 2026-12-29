@@ -3,13 +3,16 @@ import * as R from './regole.js';
 import * as M from './gestione.js';
 import * as U from './ufficio.js';
 import { cambiaPrezzo } from './prezzo.js';
-import { partiFermata } from './veri.js';
+import { partiFermata, piantina } from './veri.js';
 import { cambiaBus } from './cambio.js';
+import { configurazione } from './scrivi-altro.js';
 import { INCLUSI } from './extra.js';
 
 const INTERO = 'Pagamento completo alla prenotazione.', RINTERO = /\s*pagamento\s+(?:intero\s+|completo\s+)?alla\s+prenotazione\.?|\s*pagamento\s+intero\.?/ig, ora5 = x => String(x || '').slice(0, 5), unisci = (...x) => x.filter(Boolean).join('. ');
 /* percorso scritto in una riga: «San Severo, Bari» diventa partenza e destinazione */
 export const percorso = t => { const x = String(t).split(/\s*[,→]\s*|\s+[-–]\s+/).filter(Boolean); return x.length > 1 ? [x[0], x.slice(1).join(', ')] : ['Da definire', x[0]]; };
+/* la piantina del bus esterno come la vuole il database; il nome lo vedono solo gli operatori */
+const esterna = m => configurazione({ file: m.file, bloccati: [] }, m.di), pari = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 export function gestione({ ferma, cent, euro, VECCHIA, conto }) {
   const viaggio = async (L, id, g) => { const [v] = await L.leggi('viaggi', { id: 'eq.' + id, select: '*' }); if (!v || g && (v.data_partenza !== g.data || cent(v.prezzo) !== g.prezzo)) throw ferma(VECCHIA, { rileggi: true }); return v; };
   const fermate = (L, id) => L.leggi('viaggi_fermate', { viaggio_id: 'eq.' + id, select: '*', order: 'ordine.asc' }).then(F => F.filter(f => f.attiva !== false));
@@ -59,10 +62,11 @@ export function gestione({ ferma, cent, euro, VECCHIA, conto }) {
     for (const p of R.sulBus(prima, era.id, b.id)) { if (num(adesso[p.id] || []).join() !== num(p.posti).join()) throw ferma('Nel frattempo i posti sono cambiati: ho riletto i dati, riprova.', { rileggi: true }); const q = R.prenDi(dopo, p.id).posti; if (num(q).join() !== num(p.posti).join()) nuovi[p.id] = testo(q); }
     /* i posti DELGROSSO: una prenotazione può tenerne più di uno */
     const ris = {}; (b.riservati || []).forEach((r, i) => { if (r.pren) (ris[r.pren] ||= []).push(ora.riservati[i].n); }); for (const [id, q] of Object.entries(ris)) if (num(q).join() !== num(adesso[id] || []).join()) nuovi[id] = testo(q);
-    try { await L.rpc('dg_cambia_bus_v1', { p_trip_id: b.id, p_bus_id: d.mezzo, p_bus_prima: v.autobus_id || null, p_prima: adesso, p_posti: nuovi }); }
+    const chiede = { p_trip_id: b.id, p_bus_prima: v.autobus_id || null, p_prima: adesso, p_posti: nuovi }, conf = d.esterno && esterna(R.trova(dopo.mezzi, ora.mezzo, 'Mezzo'));
+    try { await (conf ? L.rpc('dg_bus_esterno_v1', { ...chiede, p_configurazione: conf }) : L.rpc('dg_cambia_bus_v1', { ...chiede, p_bus_id: d.mezzo })); }
     catch (e) {
-      if (!e.incerto) throw e; let x, s; try { [x] = await L.leggi('viaggi', { id: 'eq.' + b.id, select: 'id,autobus_id' }); s = await siedono(); } catch { throw e; }
-      if (x?.autobus_id === d.mezzo && Object.entries({ ...adesso, ...nuovi }).every(([id, q]) => num(s[id] || []).join() === num(q).join())) return '';
+      if (!e.incerto) throw e; let x, s, est; try { [x] = await L.leggi('viaggi', { id: 'eq.' + b.id, select: 'id,autobus_id' }); s = await siedono(); if (conf) [est] = await L.leggi('dg3_autobus_esterni_viaggio', { viaggio_id: 'eq.' + b.id, select: 'viaggio_id,configurazione' }); } catch { throw e; }
+      if ((conf ? x && !x.autobus_id && est?.configurazione?.name === conf.name && pari(piantina(est.configurazione), piantina(conf)) : x?.autobus_id === d.mezzo) && Object.entries({ ...adesso, ...nuovi }).every(([id, q]) => num(s[id] || []).join() === num(q).join())) return '';
       throw ferma('La linea è caduta e il cambio non risulta fatto: bus e posti sono quelli di prima. Aspetta un minuto, aggiorna e riprova.', { incerto: true, rete: true });
     }
   }
@@ -81,7 +85,7 @@ export function gestione({ ferma, cent, euro, VECCHIA, conto }) {
       for (const [v, F] of X) { const era = primaOra(F); for (const f of F) { const P = partiFermata(f.nome); if (P.slice(1).some(p => d.ore[p.nome] && d.ore[p.nome] !== (g.fermate.find(x => x.nome === p.nome)?.ora || ''))) throw ferma(`${P[1].nome} è scritta insieme a ${P[0].nome}: cambia l’orario dal gestionale attuale.`); const o = d.ore[P[0]?.nome]; if (o && o !== ora5(f.orario)) { await L.cambia('viaggi_fermate', f.id, { orario: o }); f.orario = o; } } const nuova = primaOra(F); if (nuova && nuova !== ora5(v.ora_partenza) && (!v.ora_partenza || ora5(v.ora_partenza) === era)) await L.cambia('viaggi', v.id, { ora_partenza: nuova }); }
     }]],
     [M.sitoGita, ['Il sito', async (L, { d, prima }) => { for (const b of R.gitaDi(prima, d.gita).bus) await L.rpc('dg_set_trip_online_state', { p_trip_id: b.id, p_action: d.si ? 'ONLINE' : 'OFFLINE' }); }]],
-    [R.aggiungiBus, ['Il secondo bus', async (L, { d, prima }) => { const g = R.gitaDi(prima, d.gita), v = await viaggio(L, g.id), r = await L.rpc('dg_open_trip_bis_v1', { p_source_trip_id: g.id, p_bus_id: d.mezzo, p_publish: /si/i.test(v.pubblicato || '') }); return r?.bus_conflict ? 'Il bus risulta già impegnato: il secondo è aperto senza bus' : ''; }, (d, s) => s.mezzi.find(m => m.id === d.mezzo)?.esterno ? 'Un bus esterno si aggiunge dal gestionale attuale.' : '']],
+    [R.aggiungiBus, ['Il secondo bus', async (L, { d, prima, dopo, ctx }) => { const g = R.gitaDi(prima, d.gita), v = await viaggio(L, g.id); if (d.esterno) { await L.rpc('dg_bis_esterno_v1', { p_trip_id: g.id, p_nuovo_id: ctx.id, p_configurazione: esterna(R.trova(dopo.mezzi, 'est-' + ctx.id, 'Mezzo')), p_publish: /si/i.test(v.pubblicato || '') }); return ''; } const r = await L.rpc('dg_open_trip_bis_v1', { p_source_trip_id: g.id, p_bus_id: d.mezzo, p_publish: /si/i.test(v.pubblicato || '') }); return r?.bus_conflict ? 'Il bus risulta già impegnato: il secondo è aperto senza bus' : ''; }]],
     [R.togliBus, ['Il secondo bus', async (L, { d }) => { const X = (await L.leggi('prenotazioni', { viaggio_id: 'eq.' + d.bus, select: 'id,stato' })).filter(b => !/annull|cancel/i.test(b.stato || '')); if (X.length) throw ferma('Nel frattempo qualcuno ha prenotato su questo bus: ho riletto i dati.', { rileggi: true }); await L.rpc('dg26_annulla_viaggio_e_prenotazioni_v1', { p_viaggio_id: d.bus, p_motivo: 'Secondo bus tolto dalla gita', p_conferma: 'ANNULLA VIAGGIO' }); }, (d, s) => d.bus === d.gita ? 'Il primo bus non si toglie: usa «Cambia bus».' : R.busDi(R.gitaDi(s, d.gita), d.bus).riservati?.length ? 'Su questo bus ci sono posti DELGROSSO: prima liberali.' : '']],
     [cambiaBus, ['Il cambio di bus', sostituisci]],
     /* le cose che non tornano si leggono prima; al secondo tocco si chiude lo stesso, come nel gestionale attuale */

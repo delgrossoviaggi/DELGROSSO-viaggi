@@ -240,9 +240,21 @@ export const nuovaGita = (s, d, ctx) => esegui(s, ctx, '', n => {
   n.gite.push({ id: ctx.id, nome, data: d.data, prezzo: importo(d.prezzo), costi: d.costi || 0, minimo: d.minimo || 0, fermate, bus: [{ id: 'b1', mezzo: d.mezzo }], pagamentoIntero: !!d.pagamentoIntero, chiusa: false });
   return `Nuova gita: ${nome}`;
 });
+/* piantina normale: due posti, corridoio, due posti */
+export const semplice = n => { const f = []; for (let i = 1; i <= n; i += 4) f.push([0, 1, 'aisle', 2, 3].map(k => k === 'aisle' ? k : i + k <= n ? i + k : 'empty')); return f; };
+export const nomeEsterno = (nome, posti) => `Bus esterno${nome ? ' ' + nome : ''}, ${posti} posti`;
+/* bus esterno, di un collega: vale solo per quella corsa. La piantina è quella normale oppure copiata da un bus o da una bozza (`come`). I posti vanno sempre da 1 in su e sono tutti in vendita */
+export function mezzoEsterno(s, d, id) {
+  const nome = String(d.nome || '').replace(/[<>"'`&]/g, ' ').trim().replace(/\s+/g, ' ').slice(0, 60), posti = Number(d.posti); if (nome.length < 2) throw new Error('Scrivi di chi è il bus.'); if (!Number.isInteger(posti) || posti < 1 || posti > 100) throw new Error('Scrivi quanti posti ha il bus, da 1 a 100.');
+  let file = semplice(posti); if (d.come) {
+    const x = s.mezzi.find(m => m.id === d.come) || s.piante?.find(p => p.id === d.come); if (!x) throw new Error('Piantina non trovata.'); const suoi = x.file.flat().filter(Number.isInteger).sort((a, b) => a - b); if (suoi.length !== posti) throw new Error(`La piantina «${x.nome}» ha ${suoi.length} posti, qui ne hai scritti ${posti}.`);
+    file = x.file.map(f => f.map(c => Number.isInteger(c) ? suoi.indexOf(c) + 1 : c));
+  }
+  return { id, nome: nomeEsterno(nome, posti), breve: 'Esterno', livrea: '', esterno: true, di: nome, file };
+}
 /* bus BIS: si aggiunge quando il primo è quasi pieno; si toglie solo se è vuoto */
 export const aggiungiBus = (s, d, ctx) => esegui(s, ctx, '', n => {
-  const g = aperta(gitaDi(n, d.gita)), m = mezzoDi(n, { mezzo: d.mezzo });
+  const g = aperta(gitaDi(n, d.gita)); if (d.esterno) n.mezzi.push(mezzoEsterno(n, d.esterno, 'est-' + ctx.id)); const m = mezzoDi(n, { mezzo: d.esterno ? 'est-' + ctx.id : d.mezzo });
   if (g.bus.some(b => b.mezzo === d.mezzo)) throw new Error('Questo bus è già sulla gita.');
   if (n.gite.some(x => x.id !== g.id && x.data === g.data && x.bus.some(b => b.mezzo === d.mezzo))) throw new Error('Quel giorno il bus è già impegnato.');
   g.bus.push({ id: 'b' + (Math.max(...g.bus.map(b => +b.id.slice(1))) + 1), mezzo: m.id }); return `${m.nome} aggiunto a ${g.nome}`;

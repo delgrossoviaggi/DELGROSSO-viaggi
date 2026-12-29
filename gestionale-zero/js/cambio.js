@@ -41,8 +41,10 @@ export function possibili(s, { gita, bus }) {
     const x = g.bus.some(q => q.mezzo === m.id) ? { nome: 'è già su questa gita' } : M.impegniMezzo(s, m.id, g.data, M.fineGita(g), g.id)[0]; return { ...piano(s, { gita, bus, mezzo: m.id }), id: m.id, occupato: x ? x.nome : '' };
   }).sort((a, b) => !!a.occupato - !!b.occupato || a.mancano - b.mancano || a.separati.length - b.separati.length || a.cambiano.length - b.cambiano.length);
 }
+/* lo stesso conto per un bus esterno, che nella flotta non c'è */
+export function pianoEsterno(s, { gita, bus, esterno }, id = 'est-prova') { const n = structuredClone(s), m = R.mezzoEsterno(n, esterno, id); n.mezzi.push(m); return { ...piano(n, { gita, bus, mezzo: id }), id, occupato: '', mezzo: m }; }
 export const cambiaBus = (s, d, ctx) => R.esegui(s, ctx, '', n => {
-  const g = R.aperta(R.gitaDi(n, d.gita)), b = R.busDi(g, d.bus), x = possibili(n, d).find(m => m.id === d.mezzo); if (!x) throw new Error('Scegli un altro bus.');
+  const g = R.aperta(R.gitaDi(n, d.gita)), b = R.busDi(g, d.bus), x = d.esterno ? pianoEsterno(n, d, 'est-' + ctx.id) : possibili(n, d).find(m => m.id === d.mezzo); if (x?.mezzo) n.mezzi.push(x.mezzo); if (!x) throw new Error('Scegli un altro bus.');
   if (x.occupato) throw new Error(`${x.m.nome} non si può usare: ${x.occupato}.`); if (!x.basta) throw new Error(`Su ${x.m.nome} non c’è posto per tutti: ${x.mancano === 1 ? 'manca 1 posto' : `mancano ${x.mancano} posti`}.`);
   const era = R.trova(n.mezzi, b.mezzo, 'Mezzo').nome; b.mezzo = x.id; delete b.pianta; if (x.riservati.length) b.riservati = x.riservati; b.cambiato = { da: era, ora: ctx.ora };
   for (const p of R.sulBus(n, g.id, b.id)) { const v = x.nuovi.get(p.id); if (p.posti.join() !== v.join()) { p.postiPrima ||= p.posti; p.posti = v; if (p.postiPrima.join() === v.join()) delete p.postiPrima; } if (n.inviati?.[p.id]) delete n.inviati[p.id].bus; }
