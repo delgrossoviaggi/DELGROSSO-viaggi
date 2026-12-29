@@ -1,0 +1,23 @@
+// Anteprima dei link delle gite (middleware.js) e dati per Google: con dati finti, senza rete.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const src=fs.readFileSync('middleware.js','utf8'),sito=fs.readFileSync('js/sito.js','utf8');
+const m=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
+const riga=t=>t.slice(t.indexOf('const nice=s=>'),t.indexOf('return s};',t.indexOf('const nice=s=>')));
+assert.equal(riga(src),riga(sito),'«nice» uguale in middleware.js e js/sito.js');
+const gita={id:'g1',titolo:'GITA <PROVA> 03/01/2099',data_partenza:'2099-01-03',prezzo:'21',locandina:'https://www.delgrossoviaggi.it/assets/locandine/prova.jpg',stato:'Programmato'};
+let modo='ok',chiamate=0;
+globalThis.fetch=async(u,o={})=>{chiamate++;if(modo==='guasto')throw new Error('rete');if(o.method==='HEAD')return new Response(null,{status:modo==='senza-copia'?404:200});return Response.json([gita,{...gita,id:'g2',stato:'Annullato'},{...gita,id:'g3',data_partenza:'2020-01-01'}])};
+const chiedi=(p,ua='WhatsApp/2.23')=>m.default(new Request('https://www.delgrossoviaggi.it'+p,{headers:{'user-agent':ua}}));
+const normale=r=>r.headers.get('x-middleware-next')==='1';
+for(const ua of ['Mozilla/5.0 (iPhone) Safari/604.1','Mozilla/5.0 (iPhone) Instagram 300 [FBAN/FBIOS]','Googlebot/2.1'])assert(normale(await chiedi('/viaggio.html?id=g1',ua)),'pagina normale per '+ua);
+assert.equal(chiamate,0,'clienti e Google non fanno partire richieste');
+let h=await(await chiedi('/viaggio.html?id=g1')).text();
+assert(h.includes('og:title" content="Gita &lt;prova&gt; · sabato 3 gennaio 2099"'),h);assert(h.includes('Da € 21 a persona'));assert(h.includes('prova-anteprima.jpg'));assert(!/<prova>/i.test(h));
+assert((await(await chiedi('/prenota.html?viaggio=g1')).text()).includes('prenota.html?viaggio=g1'));
+modo='senza-copia';h=await(await chiedi('/viaggio.html?id=g1')).text();assert(h.includes('locandine/prova.jpg')&&!h.includes('og:image:width'));
+modo='ok';for(const p of ['/viaggio.html','/viaggio.html?id=boh','/viaggio.html?id=g2','/viaggio.html?id=g3'])assert(normale(await chiedi(p)),p);
+modo='guasto';assert(normale(await chiedi('/viaggio.html?id=g1')),'se il gestionale non risponde si apre la pagina normale');
+JSON.parse(/ld\+json">(.*?)<\/script>/.exec(fs.readFileSync('index.html','utf8'))[1]);
+assert(!fs.readFileSync('viaggio.html','utf8').includes('rel="canonical"'),'viaggio.html: indirizzo messo da js/sito.js per ogni gita');
+console.log('Anteprime delle gite: tutto a posto.');

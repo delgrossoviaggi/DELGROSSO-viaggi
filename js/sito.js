@@ -245,13 +245,26 @@ if(typeof dgRegolePagamento==='function')dgRegolePagamento().then(r=>{
   const h=document.getElementById('payStep');if(h&&window.DGManutenzione&&DGManutenzione.attiva())h.textContent='Pagamenti online in manutenzione: per prenotare scrivici su WhatsApp al 320 881 5899.';
   else if(h&&r&&!r.obbligatorio)h.textContent='Ricevi il PDF con il numero WhatsApp a cui scrivere: il posto si blocca quando paghi, in contanti.';
 }).catch(()=>{});
+/* Per Google: indirizzo proprio di ogni gita e dati leggibili (nome, data, prezzo, fermate). Non si vedono nella pagina. */
+function perGoogle(tag,attr,testo){const e=document.createElement(tag);Object.entries(attr).forEach(([k,v])=>e.setAttribute(k,v));if(testo)e.textContent=testo;document.head.appendChild(e)}
+function datiGoogle(t,name,st,a){
+  const url=`https://www.delgrossoviaggi.it/viaggio.html?id=${encodeURIComponent(t.id)}`,img=String(t.locandina||t.immagine||''),prezzo=Number(t.prezzo);
+  perGoogle('link',{rel:'canonical',href:url});
+  const testo=`${name}, ${dLong(t.data_partenza)}: viaggio in pullman Gran Turismo${st.length?' da '+st.join(', '):''}. Scegli il posto e prenota online.`;
+  const m=$('meta[name="description"]');if(m)m.content=testo;
+  const d={'@context':'https://schema.org','@type':'TouristTrip',name:`${name} · ${dLong(t.data_partenza)}`,description:testo,url,departureTime:String(t.data_partenza).slice(0,10),provider:{'@type':'Organization','@id':'https://www.delgrossoviaggi.it/#azienda',name:'DELGROSSO Viaggi & Limousine Bus',url:'https://www.delgrossoviaggi.it/'}};
+  if(/^https:\/\//.test(img))d.image=img;
+  if(prezzo>0){d.offers={'@type':'Offer',price:prezzo.toFixed(2),priceCurrency:'EUR',url};if(a.sold)d.offers.availability='https://schema.org/SoldOut';else if(a.known)d.offers.availability='https://schema.org/InStock'}
+  perGoogle('script',{type:'application/ld+json'},JSON.stringify(d));
+}
 async function detail(){
   const host=$('#tripDetail'),id=new URLSearchParams(location.search).get('id');
   let list;try{list=await trips()}catch(e){host.innerHTML=tripsError;$('#tripTitle').textContent='Gita';return}
   const t=list.find(x=>String(x.id)===String(id));
-  if(!t){$('#tripTitle').textContent='Gita non disponibile';host.innerHTML=`<div class="empty">Questa gita non è più in programma o è già partita. <a href="viaggi.html">Guarda le prossime partenze</a>.</div>`;return}
+  if(!t){if(!window.__dgOfflineCatalog)perGoogle('meta',{name:'robots',content:'noindex'});$('#tripTitle').textContent='Gita non disponibile';host.innerHTML=`<div class="empty">Questa gita non è più in programma o è già partita. <a href="viaggi.html">Guarda le prossime partenze</a>.</div>`;return}
   const a=avail(t),img=poster(t),st=stopsOf(t),name=tripName(t);
   document.title=`${name} · ${dLong(t.data_partenza)} | DELGROSSO Viaggi`;
+  datiGoogle(t,name,st,a);
   $('#tripTitle').textContent=name;$('#tripLead').textContent=dLong(t.data_partenza).replace(/^./,c=>c.toUpperCase())+(hhmm(t.ora_partenza)&&hhmm(t.ora_partenza)!=='00:00'?' · prima partenza ore '+hhmm(t.ora_partenza):'');
   const msg=encodeURIComponent(`Buongiorno, vorrei informazioni sulla gita ${name} del ${dLong(t.data_partenza)}.`);
   const cta=a.sold

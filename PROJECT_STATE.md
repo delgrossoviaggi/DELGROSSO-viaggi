@@ -57,6 +57,12 @@
 - +1 € su tutte le fermate: Campitello 3 e 10/1 a 21/31 €, Roma 6/1 a 51/61 €. Prenotazioni precedenti invariate.
 - Locandine aggiornate in `assets/locandine/`, collegate alle tre gite (`viaggi.locandina`).
 
+**Anteprime dei link e Google (29/12, ramo `claude/anteprime-e-google`, da approvare)**
+- `middleware.js`: solo i programmi che fanno l'anteprima (WhatsApp, Facebook, Telegram…) ricevono titolo, data, prezzo e locandina della gita; clienti e Google vedono la pagina normale. Se il gestionale non risponde, pagina normale.
+- Locandine in `assets/locandine/`: accanto a `nome.jpg` mettere `nome-anteprima.jpg` (1200x630, leggera). Se manca si usa la locandina intera.
+- `datiGoogle` in `js/sito.js`: indirizzo proprio e dati di ogni gita; dati dell'azienda in `index.html`. Indirizzo e partita IVA da aggiungere quando ci sono.
+- `scripts/build-sito.py` è rimasto indietro rispetto alle pagine: non eseguirlo. Test: `node tests/anteprime-gite.mjs`.
+
 **Nota test:** `tests/booking-page-smoke.mjs` fallisce da prima (cerca la vecchia pagina di prenotazione).
 
 ## Nuovo gestionale (`gestionale-zero/`, online dal 28/12/2026)
