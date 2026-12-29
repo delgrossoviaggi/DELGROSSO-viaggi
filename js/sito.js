@@ -282,7 +282,7 @@ async function detail(){
     // orario, ritrovo e prezzo di ogni fermata, come sono scritti nel gestionale
     const ul=host.querySelector('#tripStops');
     if(ul&&list.length)ul.innerHTML=list.map(r=>{const o=hhmm(r.orario),p=r.prezzo!=null&&r.prezzo!==''&&Number.isFinite(Number(r.prezzo))?Number(r.prezzo):base;
-      return `<li class="con-ora"><span class="so${o?'':' vuoto'}">${o||'Orario in arrivo'}</span><span class="sn">${esc(nice(r.nome))}${small(r.punto_incontro)?`<small>${esc(small(r.punto_incontro))}</small>`:''}</span><span class="sp">${eur(p)}</span></li>`}).join('');
+      return `<li class="con-ora"><span class="so${o?'':' vuoto'}">${o||'da definire'}</span><span class="sn">${esc(nice(r.nome))}${small(r.punto_incontro)?`<small>${esc(small(r.punto_incontro))}</small>`:''}</span><span class="sp">${eur(p)}</span></li>`}).join('');
     const pOf=r=>r.prezzo!=null&&r.prezzo!==''&&Number.isFinite(Number(r.prezzo))?Number(r.prezzo):base;
     if(!list.some(r=>pOf(r)!==base))return;
     const min=Math.min(base,...list.map(pOf)),da=`<small class="muted" style="font:500 .95rem var(--f-ui)">da</small> `;
