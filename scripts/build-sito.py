@@ -88,8 +88,6 @@ def footer(scripts=("js/sito.js",)):
     <h3>Prenotazioni e informazioni</h3>
     <ul>
      <li><a href="{WA}" target="_blank" rel="noopener">WhatsApp prenotazioni · 320 881 5899</a></li>
-     <li><a href="tel:+393205730466">Raffaele · 320 573 0466</a></li>
-     <li><a href="tel:+393662127916">Nicola · 366 212 7916</a></li>
      <li><a href="mailto:info@delgrossoviaggi.it">info@delgrossoviaggi.it</a></li>
     </ul>
    </div>
@@ -126,13 +124,11 @@ def top(crumb, h1, lead, photo=""):
 
 
 PEOPLE = f"""<div class="people">
- <a class="person" href="tel:+393205730466"><b>Raffaele</b><span class="tel">320 573 0466</span><span>Tocca per chiamare</span></a>
- <a class="person" href="tel:+393662127916"><b>Nicola</b><span class="tel">366 212 7916</span><span>Tocca per chiamare</span></a>
- <a class="person wa" href="{WA}" target="_blank" rel="noopener"><b>WhatsApp prenotazioni</b><span class="tel">320 881 5899</span><span>Scrivici per posti, acconti e informazioni</span></a>
+ <a class="person wa" href="{WA}" target="_blank" rel="noopener"><b>WhatsApp prenotazioni</b><span class="tel">320 881 5899</span><span>Solo messaggi: posti, pagamenti e informazioni</span></a>
 </div>"""
 
 CONTACT_BAND = f"""<section class="section"><div class="wrap"><div class="contact-band">
- <div><h2>Hai una domanda prima di partire?</h2><p style="margin-top:10px">Chiamaci o scrivici su WhatsApp: ti rispondiamo noi, non un call center.</p></div>
+ <div><h2>Hai una domanda prima di partire?</h2><p style="margin-top:10px">Scrivici su WhatsApp: ti rispondiamo noi, non un call center.</p></div>
  {PEOPLE}
 </div></div></section>"""
 
@@ -304,11 +300,11 @@ page("chi-siamo.html", "Chi siamo | DELGROSSO Viaggi",
 """, "chi")
 
 page("contatti.html", "Contatti | DELGROSSO Viaggi",
-     "Contatti di DELGROSSO Viaggi: WhatsApp prenotazioni 320 881 5899, Raffaele 320 573 0466, Nicola 366 212 7916.",
+     "Contatti di DELGROSSO Viaggi: scrivici su WhatsApp al 320 881 5899, solo messaggi.",
      "contatti.html", f"""
-{top(None, "Contatti", "Per una gita, un noleggio o una festa sul Limousine Bus: chiamaci o scrivici, ti rispondiamo noi.", "trip")}
+{top(None, "Contatti", "Per una gita, un noleggio o una festa sul Limousine Bus: scrivici su WhatsApp, ti rispondiamo noi.", "trip")}
 <section class="section" style="padding-top:28px"><div class="wrap">
- <div class="contact-band" style="margin-bottom:22px"><div><h2>Chi chiamare</h2><p style="margin-top:10px">Per acconti e informazioni sulle gite chiamaci o scrivici su WhatsApp.</p></div>{PEOPLE}</div>
+ <div class="contact-band" style="margin-bottom:22px"><div><h2>Scrivici su WhatsApp</h2><p style="margin-top:10px">Per acconti e informazioni sulle gite chiamaci o scrivici su WhatsApp.</p></div>{PEOPLE}</div>
  <div class="card" style="max-width:760px">
   <h2>Scrivici un messaggio</h2><p class="muted" style="margin:6px 0 16px">Prepariamo l’e-mail con il tuo messaggio: dovrai solo premere «Invia» nella tua app di posta.</p>
   <form class="form" id="contactForm" novalidate>

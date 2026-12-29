@@ -46,10 +46,8 @@
       return info?{bytes:b,...info}:null;
     }catch(e){return null}
   }
-  // Referente per fermata: San Severo, Apricena, Lesina -> Raffaele; San Nicandro Garganico -> Nicola.
-  // Fermate diverse o miste: entrambi.
-  const RAFFAELE={nome:'Raffaele DELGROSSO',tel:'320 573 0466'},NICOLA={nome:'Nicola',tel:'366 212 7916'};
-  function stopContacts(f){const s=String(f||'').toLowerCase(),n=/nicandro/.test(s),r=/severo|foggia|apricena|lesina/.test(s);return n&&!r?[NICOLA]:r&&!n?[RAFFAELE]:[RAFFAELE,NICOLA]}
+  // Contatto unico per tutti i clienti: 320 881 5899, solo messaggi WhatsApp.
+  function stopContacts(){return [{nome:'WhatsApp',tel:'320 881 5899'}]}
   function buildPdf(data,logo){
     const W=595,H=842, objects=[];
     function add(body){objects.push(body);return objects.length}
@@ -111,7 +109,7 @@
     // Contatto per la fermata scelta, in basso a sinistra.
     const contacts=stopContacts(data.fermataPartenza);
     line(50,112,po?'Per informazioni contatta:':data.intero?'Per il pagamento e per informazioni contatta:':'Per l\'acconto e per informazioni contatta:',8.6,false);
-    contacts.forEach((c,i)=>line(50,94-i*18,c.nome+'  -  Tel. e WhatsApp '+c.tel,12,true));
+    contacts.forEach((c,i)=>line(50,94-i*18,c.nome+'  '+c.tel+'  (solo messaggi)',12,true));
     line(330,60,'DELGROSSO Viaggi & Limousine Bus',8,false);
     line(330,47,'Conferma generata dal sito ufficiale.',7.5,false);
     const stream=content.join('\n');

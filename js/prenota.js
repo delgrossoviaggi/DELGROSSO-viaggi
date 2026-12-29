@@ -164,7 +164,7 @@ function viewData(){
    <form class="card form" id="dataForm" novalidate>
     <h2 style="font-size:1.35rem">I tuoi dati</h2>
     <div class="two"><label class="field">Nome<input name="nome" required autocomplete="given-name" value="${esc(f.nome)}"></label><label class="field">Cognome<input name="cognome" required autocomplete="family-name" value="${esc(f.cognome)}"></label></div>
-    <label class="field">Telefono <small>ti chiamiamo solo per questa prenotazione</small><input name="telefono" type="tel" inputmode="tel" required autocomplete="tel" value="${esc(f.telefono)}"></label>
+    <label class="field">Telefono <small>ti contattiamo solo per questa prenotazione</small><input name="telefono" type="tel" inputmode="tel" required autocomplete="tel" value="${esc(f.telefono)}"></label>
     <fieldset class="field" style="border:0;padding:0;margin:0"><legend style="margin-bottom:8px">Da dove sali?</legend>
      <div class="filters" style="flex-wrap:wrap;overflow:visible">${S.stops.map(s=>`<button class="chip" type="button" data-stop="${esc(s)}" aria-pressed="${f.fermata===s}">${esc(nice(s))}${S.info[s]&&S.info[s].ora?` · ${S.info[s].ora}`:''}</button>`).join('')||'<span class="muted">Fermate da confermare con noi.</span>'}</div>
     </fieldset>
@@ -187,7 +187,7 @@ function checkData(){
 }
 
 /* ---------- passo 3: conferma ---------- */
-function contacts(){return window.DGReceipt&&DGReceipt.stopContacts?DGReceipt.stopContacts(S.form.fermata):[{nome:'Raffaele DELGROSSO',tel:'320 573 0466'},{nome:'Nicola',tel:'366 212 7916'}]}
+function contacts(){return window.DGReceipt&&DGReceipt.stopContacts?DGReceipt.stopContacts(S.form.fermata):[{nome:'WhatsApp',tel:'320 881 5899'}]}
 const intero=()=>typeof dgPagamentoIntero==='function'&&dgPagamentoIntero(S.trip);
 /* pagamento online obbligatorio (come Trenitalia): vale quando PayPal è collegato e la regola è attiva nel gestionale */
 const obbl=()=>!!(S.pay&&S.pay.enabled&&S.pay.obbligatorio);
@@ -209,7 +209,7 @@ function viewConfirm(){
     <div class="sum-line"><span>Telefono</span><b>${esc(f.telefono)}</b></div>
    </div>
    <div class="sum-total">${eur(total())} <small class="muted" style="font:500 .95rem var(--f-ui)">totale</small></div>
-   <div class="note-box">${obbl()?`<b>Si paga solo online, non in contanti.</b> Dopo la conferma paghi subito ${eur(total())} con carta (anche prepagata), Apple Pay, Google Pay o PayPal. Hai ${durata()} di tempo: se non paghi, la prenotazione si annulla da sola e i posti tornano liberi. ${typeof dgTestoMinimo==='function'?dgTestoMinimo():''} Per informazioni: ${contacts().map(c=>`<b>${esc(c.nome)}</b> (${esc(c.tel)})`).join(' o ')}.`:intero()?`<b>I posti si bloccano solo con il pagamento.</b> Finché non paghi non sono garantiti e possono essere dati ad altri. Appena confermi, chiama e paga subito ${eur(total())} in contanti a `:'<b>Acconto entro 2 giorni.</b> Trascorsi 2 giorni dalla prenotazione, se i posti non sono stati bloccati con un acconto, verranno svincolati immediatamente. L’acconto si versa in contanti a '}${obbl()?'':contacts().map(c=>`<b>${esc(c.nome)}</b> (${esc(c.tel)})`).join(' o ')+'.'}</div>
+   <div class="note-box">${obbl()?`<b>Si paga solo online, non in contanti.</b> Dopo la conferma paghi subito ${eur(total())} con carta (anche prepagata), Apple Pay, Google Pay o PayPal. Hai ${durata()} di tempo: se non paghi, la prenotazione si annulla da sola e i posti tornano liberi. ${typeof dgTestoMinimo==='function'?dgTestoMinimo():''} Per informazioni scrivici: ${contacts().map(c=>`<b>${esc(c.nome)}</b> (${esc(c.tel)})`).join(' o ')}.`:intero()?`<b>I posti si bloccano solo con il pagamento.</b> Finché non paghi non sono garantiti e possono essere dati ad altri. Appena confermi, scrivici e paga subito ${eur(total())} in contanti a `:'<b>Acconto entro 2 giorni.</b> Trascorsi 2 giorni dalla prenotazione, se i posti non sono stati bloccati con un acconto, verranno svincolati immediatamente. L’acconto si versa in contanti a '}${obbl()?'':contacts().map(c=>`<b>${esc(c.nome)}</b> (${esc(c.tel)})`).join(' o ')+'.'}</div>
    <p class="err" id="sendErr" hidden></p>
    <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn btn-chiaro" type="button" data-a="back2">Modifica</button><button class="btn btn-oro" type="button" data-a="send" id="sendBtn" style="flex:1">${obbl()?'Conferma e paga':'Conferma la prenotazione'}</button></div>
   </div>`;
@@ -272,8 +272,8 @@ async function done(result,t,seats){
    <section class="pay-online" id="payOnline" hidden></section>
    <a class="btn btn-oro" id="pdfBtn" aria-disabled="true">Preparo la conferma in PDF…</a>
    <p class="muted small" id="pdfStatus" role="status"></p>
-   <div class="note-box">${data.intero?`<b>Paga subito ${eur(tot)} per bloccare i posti.</b> Chiama ora uno dei numeri qui sotto e paga l’intero importo in contanti. Finché non paghi, i posti non sono garantiti e possono essere dati ad altri.`:'<b>Ora manca solo l’acconto.</b> Versalo in contanti entro 2 giorni dalla prenotazione. Trascorsi 2 giorni, se i posti non sono stati bloccati con un acconto, verranno svincolati immediatamente.'}</div>
-   <div class="people">${contacts().map(c=>`<a class="person" href="tel:+39${esc(c.tel.replace(/\s+/g,''))}"><b>${esc(c.nome)}</b><span class="tel">${esc(c.tel)}</span><span>Tocca per chiamare</span></a>`).join('')}</div>
+   <div class="note-box">${data.intero?`<b>Paga subito ${eur(tot)} per bloccare i posti.</b> Scrivici ora su WhatsApp e paga l’intero importo in contanti. Finché non paghi, i posti non sono garantiti e possono essere dati ad altri.`:'<b>Ora manca solo l’acconto.</b> Versalo in contanti entro 2 giorni dalla prenotazione. Trascorsi 2 giorni, se i posti non sono stati bloccati con un acconto, verranno svincolati immediatamente.'}</div>
+   <div class="people">${contacts().map(c=>`<a class="person wa" href="${WA}" target="_blank" rel="noopener"><b>${esc(c.nome)}</b><span class="tel">${esc(c.tel)}</span><span>Solo messaggi, niente chiamate</span></a>`).join('')}</div>
    <p style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn btn-chiaro" href="viaggi.html">Torna alle partenze</a><a class="btn btn-wa" href="${WA}?text=${encodeURIComponent('Buongiorno, ho prenotato online. Codice '+code+', posti '+posti.join(', ')+'.')}" target="_blank" rel="noopener">Scrivici su WhatsApp</a></p>
   </div>`;
   const pdfBtn=$('#pdfBtn'),st=$('#pdfStatus');
@@ -290,11 +290,11 @@ function payOnline(result,data,posti,tot,pdfBtn,st){
   DGPagaOnline.mount(el,{bookingId,token,intero:data.intero,onPaid:async p=>{
     const ok=box.querySelector('.ok-box'),nb=box.querySelector('.note-box');
     if(ok)ok.innerHTML=`<b>Prenotazione pagata.</b> I posti ${esc(posti.join(', '))} sono bloccati per te.`;
-    if(nb)nb.innerHTML=`<b>Hai pagato ${eur(p.importo)} online.</b> Non devi versare altro in contanti. Conserva la conferma in PDF; per qualsiasi domanda chiamaci o scrivici su WhatsApp.`;
+    if(nb)nb.innerHTML=`<b>Hai pagato ${eur(p.importo)} online.</b> Non devi versare altro in contanti. Conserva la conferma in PDF; per qualsiasi domanda scrivici su WhatsApp.`;
     try{const b=await DGReceipt.generate({...data,pagatoOnline:p});pdfBtn.href=URL.createObjectURL(b);pdfBtn.removeAttribute('aria-disabled');pdfBtn.textContent='Scarica la conferma in PDF';st.textContent='Conferma aggiornata con il pagamento: salvala.'}catch(e){console.error(e)}
   }}).then(r=>{
     if(!r||!r.ok)return;const nb=box.querySelector('.note-box');if(!nb||!data.intero)return;
-    nb.innerHTML=`<b>Paga subito ${eur(tot)} per bloccare i posti:</b> online qui sopra, oppure in contanti chiamando uno dei numeri qui sotto. Finché non paghi, i posti non sono garantiti e possono essere dati ad altri.`;
+    nb.innerHTML=`<b>Paga subito ${eur(tot)} per bloccare i posti:</b> online qui sopra, oppure in contanti scrivendoci su WhatsApp. Finché non paghi, i posti non sono garantiti e possono essere dati ad altri.`;
   }).catch(e=>console.warn('Pagamento online',e));
 }
 /* ---------- pagamento online obbligatorio: posti bloccati per pochi minuti, conferma e PDF solo a pagamento fatto ---------- */
@@ -314,7 +314,7 @@ function doneOnline(result,t,seats){
    <p class="muted small" id="pdfStatus" role="status"></p>
    <div id="payLink"></div>
    <div class="note-box" id="payNote"><b>La prenotazione è confermata solo dopo il pagamento online.</b> Non si accettano contanti. Se non paghi entro il tempo indicato, la prenotazione si annulla da sola e i posti tornano liberi.</div>
-   <div class="people">${contacts().map(c=>`<a class="person" href="tel:+39${esc(c.tel.replace(/\s+/g,''))}"><b>${esc(c.nome)}</b><span class="tel">${esc(c.tel)}</span><span>Per informazioni</span></a>`).join('')}</div>
+   <div class="people">${contacts().map(c=>`<a class="person wa" href="${WA}" target="_blank" rel="noopener"><b>${esc(c.nome)}</b><span class="tel">${esc(c.tel)}</span><span>Solo messaggi, niente chiamate</span></a>`).join('')}</div>
    <p style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn btn-chiaro" href="viaggi.html">Torna alle partenze</a><a class="btn btn-wa" href="${WA}?text=${encodeURIComponent('Buongiorno, ho prenotato online. Codice '+code+', posti '+posti.join(', ')+'.')}" target="_blank" rel="noopener">Scrivici su WhatsApp</a></p>
   </div>`;
   const el=$('#payOnline'),timer=$('#payTimer'),pdfBtn=$('#pdfBtn'),st=$('#pdfStatus');
