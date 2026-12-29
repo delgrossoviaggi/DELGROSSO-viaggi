@@ -9,6 +9,7 @@ import * as E from './economia.js';
 import * as VV from './vivo.js';
 import { riparti } from './partenza.js';
 import { nomeOperatore } from './veri.js';
+import { salvataggi as gruppiWa } from './gruppi-wa.js';
 import { CONTROLLI, PUBBLICATA, chiaveDoppia } from './extra.js';
 
 /* la piantina come la vuole il database */
@@ -68,6 +69,7 @@ export function altro({ ferma, cent, euro, VECCHIA, fresca, adesso, salva, corpo
 
     [U.salvaControllo, ['Il controllo', async (L, { dopo, ctx }) => { const c = dopo.controlliBus.find(c => c.id === ctx.id), K = Object.keys(CONTROLLI); await L.metti('checklist_mezzi', { id: c.id, flotta_id: c.mezzo, viaggio_id: c.gita || null, data_check: R.giornoDi(ctx.ora), ...Object.fromEntries(K.map(k => [CONTROLLI[k], c.ok.includes(k)])), note: c.note || null, esito: c.ok.length === K.length ? 'OK' : 'Incompleta', created_by: await chiE(L, ctx.chi) }); }]],
     [R.consenso, ['Il consenso', async (L, { d, prima }) => { const c = R.clienti(prima).find(c => c.k === d.k); if (R.telKey(c.tel).length < 9) throw ferma('Manca il telefono completo: scrivilo nella prenotazione.'); await L.rpc('dg_whatsapp_consenso', { p_telefono: c.tel, p_nome: c.nome, p_consenso: d.si ? 'si' : 'no' }); }]],
+    ...gruppiWa({ ferma, chiE }),
     [U.doppiaOk, ['Il controllo', async (L, { d, ctx }) => vuoto(L.metti('dg3_anomalie_verifiche', { chiave: chiaveDoppia(d.k), tipo: 'doppia', note: 'Doppia prenotazione controllata: va bene così', stato: 'risolta', created_by: await chiE(L, ctx.chi) }))]],
 
     [P.pubblica, ['La piantina', (L, { d, prima, ctx }) => vuoto(piantina(L, d, d.pianta, d.gita ? R.gitaDi(prima, d.gita).nome : R.mezzoDi(prima, d).nome, ctx.chi, d.gita ? [] : prima.gite.filter(g => !g.chiusa && !g.annullata && g.data >= R.giornoDi(ctx.ora)).flatMap(g => g.bus.filter(b => b.mezzo === d.mezzo && b.copia).map(b => b.id))))]],
