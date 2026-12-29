@@ -8,6 +8,7 @@ import * as AT from './attesa.js';
 import * as PP from './paypal.js';
 import { gestione } from './scrivi-gestione.js';
 import { altro } from './scrivi-altro.js';
+import { salvataggi } from './preventivi.js';
 import { cambiate } from './extra.js';
 import { API, CHIAVE, entrato, nomeOperatore, partiFermata } from './veri.js';
 export const ATTIVO = true;
@@ -119,6 +120,7 @@ const SA = new Map([
   [R.inAttesa, ['La richiesta', async (L, { dopo, ctx }) => { const a = dopo.attesa.find(a => a.id === ctx.id); await L.metti('lista_attesa', { id: a.id, viaggio_id: a.gita, nome: a.nome, telefono: a.tel, posti: a.quanti, stato: 'In attesa', priorita: 0 }); }]],
   [R.togliAttesa, ['La lista d’attesa', (L, { d, ctx, nuova }) => L.cambia('lista_attesa', d.id, { stato: nuova ? 'Convertita' : 'Annullata', ...(nuova ? { convertita_prenotazione_id: nuova } : {}), updated_at: ctx.ora }).then(() => '')]],
   [AT.segnaAvvisato, ['L’avviso', (L, { d, ctx }) => L.cambia('lista_attesa', d.id, { contattato_at: ctx.ora, updated_at: ctx.ora }).then(() => '')]],
+  ...salvataggi({ ferma, euro }),
   ...gestione({ ferma, cent, euro, VECCHIA, conto }),
   ...altro({ ferma, cent, euro, VECCHIA, fresca, adesso, salva, corpo, conferma, fermataVera })
 ]);
