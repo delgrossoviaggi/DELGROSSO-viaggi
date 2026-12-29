@@ -20,12 +20,15 @@
   const PAGINA_CARTA = eur => `<div class="pay-form"><button type="button" class="pay-card-go" id="dgCartaVai">Paga ${eur} con la carta</button>
       <p class="muted small">Anche prepagata, senza conto PayPal. Si apre la pagina sicura di PayPal: scrivi email e dati della carta, conferma e torni qui da solo. Se ti chiede di accedere, scegli <b>«Paga con una carta»</b>.</p></div>`;
   /* Carta scritta direttamente sulla pagina: i quattro campi sono riquadri di PayPal, il sito non vede i dati. */
-  const MODULO_CARTA = eur => `<div class="pay-form">
+  const ICONA_CARTA = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19M6 15h4"/></svg>';
+  /* chiuso finché non si sceglie la carta: i campi si preparano subito, così all'apertura sono già pronti e della misura giusta */
+  const MODULO_CARTA = eur => `<button type="button" class="pay-scelta" id="dgCartaApri" aria-expanded="false" aria-controls="dgCartaCampi">${ICONA_CARTA}<span><b>Paga con la carta</b>Anche prepagata</span></button>
+      <div class="pay-form" id="dgCartaCampi" data-aperta="no">
       <label>Numero della carta</label><div class="pf" id="dgNumero"></div>
       <div class="pf-due"><div><label>Scadenza</label><div class="pf" id="dgScadenza"></div></div><div><label>CVV <span class="small">(sul retro)</span></label><div class="pf" id="dgCvv"></div></div></div>
       <label>Nome e cognome sulla carta</label><div class="pf" id="dgNome"></div>
       <button type="button" class="pay-card-go" id="dgCardVai">Paga ${eur}</button>
-      <p class="muted small">Anche prepagata. Se la banca lo chiede, approva il pagamento dalla sua app.</p></div>`;
+      <p class="muted small">Se la banca lo chiede, approva il pagamento dalla sua app.</p></div>`;
   /* Riserva, se il modulo sulla pagina non è disponibile. Guida per chi paga con la carta. La finestra di PayPal copre la pagina: la guida si legge prima, poi si tocca il pulsante PayPal.
      Le voci tra «» sono quelle del modulo PayPal in italiano (controllate il 26/12/2026). */
   const GUIDA_CARTA = `<button type="button" class="pay-card-open" id="dgCardOpen" aria-expanded="false" aria-controls="dgCardGuida"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19M6 15h4"/></svg>Paga con la carta</button>
@@ -105,7 +108,7 @@
     el.innerHTML = `<h3>${o.intero || o.obbligatorio ? 'Scegli come pagare' : 'Vuoi pagare subito tutto online? ' + esc(eur(amount))}</h3>
       ${o.intero || o.obbligatorio ? '' : '<p class="muted small">Così non devi versare l’acconto in contanti.</p>'}
       <div class="pay-wallets"><div id="dgApple" hidden></div><div id="dgGoogle" hidden></div></div>
-        ${paypal ? '<div id="dgPayPal"></div><p class="pay-oppure">oppure con la carta</p>' : ''}
+        ${paypal ? '<div id="dgPayPal"></div>' : ''}
       <div id="dgModulo" hidden></div>
       <p class="pay-msg" id="dgPayMsg" role="status" hidden></p>
       <div class="pay-aiuto" id="dgAiuto" hidden></div>
@@ -231,8 +234,10 @@
       });
       if (!cf.isEligible()) return false;
       const box = el.querySelector('#dgModulo'); box.innerHTML = MODULO_CARTA(esc(eur(amount))); box.hidden = false;
+      const apri = el.querySelector('#dgCartaApri'), corpo = el.querySelector('#dgCartaCampi'); let aperta = false;
+      apri.addEventListener('click', () => { if (occupato) return; aperta = !aperta; corpo.setAttribute('data-aperta', aperta ? 'si' : 'no'); apri.setAttribute('aria-expanded', String(aperta)); if (aperta) { say(''); if (apri.scrollIntoView) apri.scrollIntoView({ behavior: 'smooth', block: 'start' }); } });
       /* i campi li disegna PayPal: se non arrivano, compare comunque un modo per pagare */
-      let campi = false; const lenti = setTimeout(() => { if (campi || finished) return; passo('campi-lenti', 'card'); riserva(); }, ATTESA_CAMPI);
+      let campi = false; const lenti = setTimeout(() => { if (campi || finished) return; passo('campi-lenti', 'card'); if (!aperta) box.hidden = true; riserva(); }, ATTESA_CAMPI);
       Promise.all([cf.NumberField({ placeholder: '1234 5678 9012 3456' }).render('#dgNumero'), cf.ExpiryField({ placeholder: 'MM/AA' }).render('#dgScadenza'), cf.CVVField({ placeholder: '123' }).render('#dgCvv'), cf.NameField({ placeholder: 'Mario Rossi' }).render('#dgNome')])
         .then(() => { campi = true; clearTimeout(lenti); })
         .catch(e => { clearTimeout(lenti); console.warn('Modulo carta', e); segnala('card', e); box.hidden = true; riserva(); });
@@ -373,13 +378,34 @@
   /* ritorno dalla pagina di PayPal: la funzione chiede a PayPal com'è andata e, se il cliente ha approvato, incassa */
   const ritorno = orderId => call('ritorno', { orderId });
 
-  /* biglietto in cima alla schermata, uguale in prenota.html e paga.html. «tempo» è HTML già pronto, il resto è testo */
-  const riepilogo = r => `<div class="pay-tk${r.pagata ? ' pagata' : ''}">
-      ${r.pagata ? '<p class="pay-tk-ok"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Pagamento ricevuto</p>' : ''}
-      ${r.gita ? `<h2>${esc(r.gita)}</h2>` : ''}${r.dettagli ? `<p class="pay-tk-d">${esc(r.dettagli)}</p>` : ''}
-      <div class="pay-tk-r"><span>${r.pagata ? 'Hai pagato' : 'Da pagare'}</span><b>${esc(eur(r.importo))}</b></div>
-      ${r.codice ? `<p class="pay-tk-c"><span>Prenotazione</span><b>${esc(r.codice)}</b></p>` : ''}${r.ricevuta ? `<p class="pay-tk-c"><span>Ricevuta</span><b>${esc(r.ricevuta)}</b></p>` : ''}
-      ${r.tempo || ''}</div>`;
+  /* BIGLIETTO in cima alla schermata, uguale in prenota.html e paga.html. «tempo» è HTML già pronto, il resto è testo.
+     I dati che mancano (per esempio la fermata, per chi apre il link da un altro telefono) non si mostrano. */
+  const riepilogo = r => {
+    const voce = (n, v) => v ? `<div><dt>${n}</dt><dd>${esc(v)}</dd></div>` : '';
+    return `<article class="pay-tk${r.pagata ? ' pagata' : ''}">
+      <div class="pay-tk-f"${r.foto ? '' : ' hidden'}><img src="${esc(r.foto || '')}" alt="" decoding="async" onerror="this.parentNode.hidden=true">${r.pagata ? '<span class="pay-tk-b" aria-hidden="true">Pagato</span>' : ''}</div>
+      <div class="pay-tk-i">${r.pagata ? '<p class="pay-tk-ok"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Pagamento ricevuto</p>' : ''}
+      ${r.gita ? `<h2>${esc(r.gita)}</h2>` : ''}${r.data ? `<p class="pay-tk-d">${esc(r.data)}</p>` : ''}
+      <dl class="pay-tk-g">${voce('Sali a', r.fermata)}${voce('Orario', r.orario)}${voce(/^\d+$/.test(r.posti || '') ? 'Posto' : 'Posti', r.posti)}${voce('Persone', r.quanti)}${voce('Prenotazione', r.codice)}${voce('Ricevuta', r.ricevuta)}</dl>${piantina(r.mappa, r.pagata)}</div>
+      <div class="pay-tk-r"><div><span>${r.pagata ? 'Hai pagato' : 'Da pagare'}</span>${r.tempo || ''}</div><b>${esc(eur(r.importo))}</b></div></article>`;
+  };
+  /* PIANTINA: solo le file dei posti scelti e quelle vicine. mappa = { file: [[1, 2, 0, 3, 4], …], miei: ['5', '6'] }, 0 = corridoio o porta */
+  function piantina(m, pagata) {
+    if (!m || !Array.isArray(m.file) || !Array.isArray(m.miei) || !m.miei.length) return '';
+    const miei = new Set(m.miei.map(String)), mia = i => (m.file[i] || []).some(c => c && miei.has(String(c)));
+    const vedi = m.file.map((_, i) => mia(i - 1) || mia(i) || mia(i + 1)); if (!vedi.includes(true)) return '';
+    let righe = '', prima = -1;
+    vedi.forEach((si, i) => { if (!si) return; if (prima >= 0 && i > prima + 1) righe += '<div class="pay-bus-s"></div>'; prima = i;
+      righe += `<div class="pay-bus-r" style="grid-template-columns:repeat(${m.file[i].length},1fr)">${m.file[i].map(c => !c ? '<span></span>' : miei.has(String(c)) ? `<i class="mio">${esc(c)}</i>` : '<i></i>').join('')}</div>`; });
+    const n = m.miei.length;
+    return `<div class="pay-bus"><p>Fronte del pullman</p><div aria-hidden="true">${righe}</div><p><b>${pagata ? (n === 1 ? 'Il posto è tuo' : 'I posti sono tuoi') : (n === 1 ? 'Il tuo posto' : 'I tuoi posti')}</b></p></div>`;
+  }
+  /* foto del biglietto: la locandina della gita; se manca, un nostro pullman */
+  const FOTO_BUS = 'assets/bus-bianco-reale-1400.jpg';
+  const foto = t => {
+    const u = String((t && (t.locandina || t.immagine)) || ''), x = /assets\/locandine\/([\w-]+)\.jpg$/.exec(u);
+    return x ? `assets/locandine/${x[1]}${/^(campitello-neve-gennaio-2027-21|epifania-roma-2027-51)$/.test(x[1]) ? '-leggera.webp' : '.jpg'}` : /^https:\/\//.test(u) ? u : FOTO_BUS;
+  };
 
-  window.DGPagaOnline = { mount, regole, ritorno, manutenzione, riepilogo, inCorso };
+  window.DGPagaOnline = { mount, regole, ritorno, manutenzione, riepilogo, foto, inCorso };
 })();

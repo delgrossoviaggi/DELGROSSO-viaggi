@@ -13,7 +13,7 @@
     const m = String(t || '').match(/^(.*?)\s+(\d{2})\/(\d{2})\/(\d{4}) - (\d+ posti?)$/i);
     if (!m) return { gita: nice(t || '') };
     const g = new Date(+m[4], m[3] - 1, +m[2], 12).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-    return { gita: nice(m[1].replace(/\s*[-–—]?\s*\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}$/, '')), dettagli: g.charAt(0).toUpperCase() + g.slice(1) + ' · ' + m[5].toLowerCase() };
+    return { gita: nice(m[1].replace(/\s*[-–—]?\s*\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}$/, '')), data: g.charAt(0).toUpperCase() + g.slice(1), posti: m[5].toLowerCase().replace(/ posti?$/, ''), giorno: `${m[4]}-${m[3]}-${m[2]}` };
   };
   const eur = n => new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' }).format(Number(n) || 0);
   const box = document.getElementById('pay');
@@ -65,7 +65,7 @@
     box.innerHTML = `<div class="pay-sum" id="paySum" hidden></div><div class="pay-online" id="payPanel"><p class="muted">Preparo il pagamento…</p></div><div id="payLink"></div>${CONTATTI}`;
     const panel = document.getElementById('payPanel'), sum = document.getElementById('paySum');
     if (!window.DGPagaOnline) { show('Pagamento non disponibile', 'La pagina non si è caricata del tutto: ricaricala e riprova.', 'err'); return; }
-    let gita = salvata ? { gita: salvata.viaggio, codice: salvata.ricevuta && salvata.ricevuta.riferimento } : {};
+    let gita = salvata ? salvata.biglietto || { gita: salvata.viaggio, codice: salvata.ricevuta && salvata.ricevuta.riferimento } : {};
     const pagato = d => {
         document.getElementById('payLink').innerHTML = '';
         if (rip) rip.togli(bookingId);
@@ -103,8 +103,19 @@
       return show('Pagamento non disponibile', (r && r.message) || 'Il pagamento online non si è caricato: controlla la connessione e ricarica la pagina.', 'err');
     }
     sum.hidden = false;
-    gita = { ...dividi(r.descrizione), codice: r.codice };
-    sum.innerHTML = window.DGPagaOnline.riepilogo({ ...gita, importo: r.importo, tempo: r.scadeAlle && rip ? `<p class="pay-tk-t">Paga entro le <b>${esc(rip.ora(r.scadeAlle))}</b>, poi la prenotazione si annulla.</p>` : '' });
+    /* da questo telefono si sa tutto (fermata, posti, piantina); con il link aperto altrove restano gita, giorno, quanti posti e codice */
+    const letto = dividi(r.descrizione);
+    gita = salvata && salvata.biglietto ? { ...salvata.biglietto, codice: r.codice || salvata.biglietto.codice } : { ...letto, posti: '', quanti: letto.posti, codice: r.codice };
+    const mostra = () => {
+    sum.innerHTML = window.DGPagaOnline.riepilogo({ ...gita, importo: r.importo, tempo: r.scadeAlle && rip ? `<p class="pay-tk-t">entro le <b>${esc(rip.ora(r.scadeAlle))}</b></p>` : '' });
+    };
+    mostra();
+    /* foto della gita per chi apre il link da un altro telefono: si cerca tra le partenze pubbliche, senza far aspettare il pagamento */
+    if (!gita.foto && typeof getGestionaleTrips === 'function') getGestionaleTrips().then(tt => {
+      const stesse = (tt || []).filter(t => String(t.data_partenza).slice(0, 10) === letto.giorno), t = stesse.find(x => dividi(`${x.titolo || x.destinazione} ${letto.giorno.split('-').reverse().join('/')} - 1 posto`).gita === letto.gita) || (stesse.length === 1 ? stesse[0] : null);
+      gita.foto = window.DGPagaOnline.foto(t);
+      const f = sum.querySelector('.pay-tk-f'); if (f) { f.querySelector('img').src = gita.foto; f.hidden = false; }
+    }).catch(e => console.warn('Foto della gita', e));
     if (avviso) { const a = document.createElement('p'); a.className = 'pay-msg err'; a.setAttribute('role', 'status'); a.textContent = avviso; panel.prepend(a); }
     if (rip) rip.riquadro(document.getElementById('payLink'), { id: bookingId, token });
   }

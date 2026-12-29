@@ -497,23 +497,48 @@ body[data-page="home"] .nav a{color:#fff}
 .people:has(>:only-child){grid-template-columns:1fr}
 
 /* SCHERMATA DEL PAGAMENTO (prenota.html dopo la conferma e paga.html): biglietto della gita, poi i modi per pagare */
-.pay-tk{background:var(--pannello);border-radius:18px;padding:18px;box-shadow:inset 0 0 0 1px var(--linea)}
-.pay-tk h2{font-size:1.25rem;line-height:1.2}
-.pay-tk p{margin:0}
-.pay-tk .pay-tk-d{margin-top:6px;color:var(--grigio)}
-.pay-tk-r{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:14px 0 10px;padding-top:14px;border-top:1px dashed rgba(255,255,255,.25);font-weight:600}
-.pay-tk-r b{font:400 1.9rem/1 var(--f-titolo);color:#fff;white-space:nowrap}
-.pay-tk .pay-tk-c{display:flex;justify-content:space-between;gap:12px;margin-top:4px;font-size:.92rem;color:var(--grigio)}
-.pay-tk-c b{color:var(--testo);text-align:right;overflow-wrap:anywhere}
-.pay-tk .pay-tk-t{margin-top:14px;padding:10px 12px;border-radius:12px;background:rgba(255,181,71,.12);color:#FFE2B5;font-size:.95rem}
-.pay-tk .pay-tk-t:empty{display:none}
-.pay-tk-t b{color:var(--sodio);font-variant-numeric:tabular-nums}
-.pay-tk .pay-tk-ok{display:flex;align-items:center;gap:8px;margin-bottom:12px;font-weight:700;color:var(--acqua)}
+.pay-tk{background:#FFF8EA;color:#141826;border-radius:20px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.pay-tk p,.pay-tk dl,.pay-tk dd{margin:0}
+.pay-tk-f{position:relative;aspect-ratio:35/19;background:#141C42}
+.pay-tk-f[hidden]{display:none}
+.pay-tk-f img{width:100%;height:100%;object-fit:cover;object-position:50% 15%;display:block}
+.pay-tk-b{position:absolute;right:14px;bottom:16px;transform:rotate(-10deg);padding:4px 16px;border:4px solid #1B8A4F;border-radius:10px;background:rgba(255,255,255,.94);color:#1B8A4F;font:400 1.7rem/1.25 var(--f-titolo);text-transform:uppercase;letter-spacing:.04em;animation:timbro .45s cubic-bezier(.2,1.4,.4,1) both}
+@keyframes timbro{from{opacity:0;transform:rotate(-10deg) scale(2.2)}}
+@media (prefers-reduced-motion:reduce){.pay-tk-b{animation:none}}
+.pay-tk-i{padding:16px 18px}
+.pay-tk h2{font-size:1.3rem;line-height:1.2;color:#141826}
+.pay-tk .pay-tk-d{margin-top:4px;color:#4A5168}
+.pay-tk-g{display:grid;grid-template-columns:1fr 1fr;gap:12px 14px;margin-top:14px!important}
+.pay-tk-g:empty{display:none}
+.pay-tk-g dt{font-size:.82rem;color:#5E6479}
+.pay-tk-g dd{font-weight:700;overflow-wrap:anywhere}
+.pay-tk-r{position:relative;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 18px 16px;border-top:2px dashed #C9BFA6;font-weight:600}
+.pay-tk-r::before,.pay-tk-r::after{content:"";position:absolute;top:-13px;width:24px;height:24px;border-radius:50%;background:var(--notte)}
+.pay-tk-r::before{left:-13px}.pay-tk-r::after{right:-13px}
+.pay-tk-r>b{font:400 1.9rem/1 var(--f-titolo);white-space:nowrap}
+.pay-tk .pay-tk-t{font-size:.9rem;color:#8A4B00}
+.pay-tk-t b{font-variant-numeric:tabular-nums}
+.pay-tk .pay-tk-ok{display:flex;align-items:center;gap:8px;margin-bottom:10px;font-weight:700;color:#14733F}
+.pay-bus{margin-top:14px;padding:10px 14px;border-radius:14px;background:#141C42;color:#C7CEE8;font-size:.85rem;text-align:center}
+.pay-bus>div{display:grid;gap:5px;max-width:260px;margin:6px auto}
+.pay-bus-r{display:grid;gap:5px}
+.pay-bus-s{height:0;border-top:2px dotted rgba(255,255,255,.3);margin:2px 0}
+.pay-bus i{height:24px;border-radius:7px;background:rgba(255,255,255,.14);font:800 .85rem/24px var(--f-ui)}
+.pay-bus .mio{background:#FFB547;color:#1A1200;box-shadow:0 0 16px rgba(255,181,71,.65)}
+.pagata .pay-bus .mio{background:#3BF0A0;color:#05301C;box-shadow:0 0 16px rgba(59,240,160,.65)}
+.pay-bus b{color:#fff}
+.stepper[hidden]{display:none}
+.pay-online #dgPayPal{min-height:48px;margin-bottom:10px}
+.pay-scelta{scroll-margin-top:130px;display:flex;align-items:center;gap:14px;width:100%;min-height:60px;margin:0 0 12px;padding:8px 16px;border:2px solid #C5CCDF;border-radius:10px;background:#fff;color:#141826;font:500 .88rem/1.3 var(--f-ui);text-align:left;cursor:pointer}
+.pay-scelta b{display:block;font-size:1.08rem}
+.pay-scelta::after{content:"";margin-left:auto;width:10px;height:10px;border:solid #4A5168;border-width:0 2.5px 2.5px 0;transform:rotate(45deg) translate(-3px,-3px);transition:transform .2s}
+.pay-scelta[aria-expanded=true]{border-color:#E0A23A;background:#FFF6E6}
+.pay-scelta[aria-expanded=true]::after{transform:rotate(225deg) translate(-3px,-3px)}
+.pay-scelta:focus-visible{outline:3px solid #7A6CFF;outline-offset:2px}
+.pay-form[data-aperta=no]{height:0;margin:0!important;overflow:hidden;visibility:hidden}
 .pay-online{padding-bottom:16px}
 .pay-online h3{margin-bottom:14px}
 .pay-online h3+.muted{margin-top:-8px}
-.pay-online .pay-oppure{display:flex;align-items:center;gap:12px;margin:14px 0 8px}
-.pay-online .pay-oppure::before,.pay-online .pay-oppure::after{content:"";flex:1;height:1px;background:#D5DAEA}
 .pay-online .pay-msg{margin:0 0 14px;padding:12px 14px;border-radius:12px;background:#E3F6EC;box-shadow:none}
 .pay-online .pay-msg.err{background:#FDECEA}
 .pay-online .pay-sicuro{display:flex;gap:8px;align-items:flex-start;margin:0;padding-top:12px;border-top:1px solid #E3E6F0;font-size:.88rem;line-height:1.4;color:#4A5168}

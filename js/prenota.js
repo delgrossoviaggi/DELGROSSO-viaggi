@@ -306,9 +306,11 @@ function doneOnline(result,t,seats){
   const data={riferimento:code,viaggio:t.titolo||t.destinazione||'Viaggio',data:typeof gestFmtDate==='function'?gestFmtDate(t.data_partenza):dLong(t.data_partenza),ora:oraStop(t),nome:S.form.nome,cognome:S.form.cognome,telefono:S.form.telefono,fermataPartenza:S.form.fermata,numeroPosti:posti.length,posti,prezzo:posti.length?tot/posti.length:0,totale:tot,intero:true};
   const bookingId=String(result.id||'').trim(),token=String(result.token||'').trim();
   /* titolo piccolo e adatto al momento: sul telefono i modi per pagare devono stare subito in vista */
-  const titolo=x=>{const h=document.querySelector('.page-top h1');if(h){h.textContent=x;h.style.fontSize='1.7rem'}};
+  const titolo=x=>{const h=document.querySelector('.page-top h1');if(h){h.textContent=x;h.style.fontSize='1.35rem'}};
+  stepper.hidden=true;
   titolo('Paga la tua prenotazione');
-  const gita={gita:tripName(t),dettagli:`${cap(dLong(t.data_partenza))} · ${posti.length===1?'posto':'posti'} ${posti.join(', ')}`,codice:code};
+  const gita={gita:tripName(t),data:cap(dLong(t.data_partenza)),fermata:nice(S.form.fermata),orario:oraStop(t)||'da confermare',posti:posti.join(', '),codice:code,
+    foto:window.DGPagaOnline&&DGPagaOnline.foto?DGPagaOnline.foto(t):'',mappa:{file:S.rows.map(r=>r.cells.map(c=>c.type==='seat'&&c.id?c.id:0)),miei:posti.map(String)}};
   const biglietto=x=>window.DGPagaOnline&&DGPagaOnline.riepilogo?DGPagaOnline.riepilogo({...gita,importo:tot,...x}):'';
   box.innerHTML=`<div class="stack pay-wrap">
    <div id="onlineHead">${biglietto({tempo:'<p class="pay-tk-t" id="payTimer" role="timer" aria-live="off"></p>'})||'<p id="payTimer"></p>'}</div>
@@ -323,15 +325,15 @@ function doneOnline(result,t,seats){
   const el=$('#payOnline'),timer=$('#payTimer'),pdfBtn=$('#pdfBtn'),st=$('#pdfStatus');
   let paid=false,deadline=Date.now()+minuti()*60000,tick=null;
   /* la pagina prende l'indirizzo del pagamento: se si ricarica o si riapre, si torna qui e non a una nuova prenotazione */
-  const rip=window.DGDaPagare,pend={id:bookingId,token,viaggio:tripName(t),posti,fine:deadline,ricevuta:data};
+  const rip=window.DGDaPagare,pend={id:bookingId,token,viaggio:tripName(t),posti,fine:deadline,ricevuta:data,biglietto:gita};
   if(rip&&bookingId&&token){rip.togli();rip.salva(pend);rip.riquadro($('#payLink'),pend);try{history.replaceState(null,'',rip.link(pend))}catch(e){console.warn(e)}}
   notifyOperators(result);
   const expired=()=>{if(paid)return;
     /* il tempo finisce mentre la banca o PayPal stanno rispondendo: la schermata resta finché il pagamento non si conclude */
-    if(window.DGPagaOnline&&DGPagaOnline.inCorso&&DGPagaOnline.inCorso()){timer.innerHTML='<b>Pagamento in corso:</b> non chiudere questa pagina.';return}
+    if(window.DGPagaOnline&&DGPagaOnline.inCorso&&DGPagaOnline.inCorso()){timer.innerHTML='<b>Pagamento in corso</b>, non chiudere';return}
     clearInterval(tick);titolo('Tempo scaduto');if(rip)rip.togli(bookingId);$('#payLink').innerHTML='';timer.textContent='';el.className='err';el.innerHTML='<b>Tempo scaduto.</b> Il pagamento non è arrivato: la prenotazione si annulla e i posti tornano liberi. Puoi prenotare di nuovo.';
     $('#onlineHead').outerHTML='<div class="err"><b>Prenotazione non confermata.</b></div>';$('#payNote').innerHTML=`<a class="btn btn-oro" href="prenota.html?viaggio=${encodeURIComponent(t.id)}">Prenota di nuovo</a>`};
-  const run=()=>{const left=Math.max(0,deadline-Date.now()),h=Math.floor(left/3600000),m=Math.floor(left%3600000/60000),s=Math.floor(left%60000/1000);timer.innerHTML=`Tempo per pagare <b>${h?h+':'+String(m).padStart(2,'0'):m}:${String(s).padStart(2,'0')}</b>`;if(!left)expired()};
+  const run=()=>{const left=Math.max(0,deadline-Date.now()),h=Math.floor(left/3600000),m=Math.floor(left%3600000/60000),s=Math.floor(left%60000/1000);timer.innerHTML=`entro <b>${h?h+':'+String(m).padStart(2,'0'):m}:${String(s).padStart(2,'0')}</b>`;if(!left)expired()};
   run();tick=setInterval(run,1000);
   const onPaid=async p=>{
     paid=true;clearInterval(tick);timer.textContent='';if(rip)rip.togli(bookingId);$('#payLink').innerHTML='';
