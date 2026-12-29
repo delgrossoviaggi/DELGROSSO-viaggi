@@ -1,5 +1,5 @@
 -- DG116, 29/12/2026 — Limiti contro prenotazioni e preventivi falsi inviati dal sito.
--- NON ESEGUITA finché Nicola non dà il via. Vale solo per le richieste senza accesso (ruolo anon):
+-- Approvata da Nicola il 29/12/2026. Vale solo per le richieste senza accesso (ruolo anon):
 -- le prenotazioni inserite dagli operatori nel gestionale non hanno nessun limite.
 -- Soglie scelte sui dati veri: finora al massimo 2 prenotazioni dal sito in un'ora e 1 da pagare per numero.
 -- Per spegnere: drop trigger dg116_limiti_sito on public.prenotazioni; drop trigger dg116_limiti_sito on public.preventivi;
