@@ -1,0 +1,47 @@
+# Prova il gestionale più recente (gestionale-zero) a ogni modifica, solo con dati finti:
+# non usa chiavi e non si collega a Supabase o PayPal.
+name: DG118 Gestionale nuovo
+on:
+  push:
+    paths: &file
+      - "gestionale-zero/**"
+      - "supabase/functions/dg114-paypal-conti/**"
+      - "supabase/patches/dg117_conta_cassa_rifatta_20261229.sql"
+      - "supabase/patches/cassa_per_conto_di_20261221.sql"
+      - "tests/gestionale-zero*.mjs"
+      - "tests/dg114-paypal-conti.mjs"
+      - "tests/dg117-conta-cassa.mjs"
+      - "tests/dati/dg117-funzioni-cassa.sql"
+      - ".github/workflows/dg118-gestionale-nuovo.yml"
+  pull_request:
+    paths: *file
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  gestionale:
+    name: Regole, soldi, posti e salvataggio
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Nessun errore di scrittura nei file
+        run: find gestionale-zero/js gestionale-zero/modelli -name '*.js' -print0 | xargs -0 -n1 -P4 node --check
+      - name: Test del gestionale
+        run: node --test tests/gestionale-zero*.mjs tests/dg114-paypal-conti.mjs
+  cassa:
+    name: Conta di cassa
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: PostgreSQL per la prova
+        run: ls /usr/lib/postgresql/*/bin/initdb || (sudo apt-get update && sudo apt-get install -y postgresql)
+      - name: Test della conta di cassa
+        run: node --test tests/dg117-conta-cassa.mjs
