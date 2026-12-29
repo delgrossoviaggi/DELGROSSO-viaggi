@@ -186,6 +186,24 @@ export const cambiaPosti = (s, d, ctx) => esegui(s, ctx, '', n => {
   const prima = p.posti, bus = d.bus || p.bus; p.posti = controllaPosti(n, g, bus, d.posti, p.id); p.bus = bus;
   return `${p.nome}: posti da ${prima.join(', ')} a ${p.posti.join(', ')}`;
 });
+/* il totale proposto quando cambiano persone o fermata: il prezzo della fermata per le persone, mai sotto a quanto ha già pagato. Un prezzo deciso a mano resta finché non cambiano le persone */
+export function totaleNuovo(s, prenId, fermata, persone) {
+  const p = prenDi(s, prenId), g = gitaDi(s, p.gita), mano = p.totale !== prezzoDi(g, p.fermata) * p.posti.length;
+  return persone === p.posti.length && (mano || fermata === p.fermata) ? p.totale : Math.max(pagato(s, p.id), prezzoDi(g, fermata) * persone);
+}
+/* corregge una prenotazione: nome, telefono, fermata, posti (quindi anche quante persone) e totale. Il pagato non si tocca */
+export const modifica = (s, d, ctx) => esegui(s, ctx, '', n => {
+  const p = prenDi(n, d.pren), g = aperta(gitaDi(n, p.gita)), era = structuredClone(p), nome = String(d.nome || '').trim().replace(/\s+/g, ' '), tel = String(d.tel || '').trim(); if (p.annullata) throw new Error('La prenotazione è annullata.');
+  if (nome.length < 2) throw new Error('Scrivi il nome del cliente.');
+  if (d.fermata !== p.fermata && !g.fermate.some(f => f.nome === d.fermata)) throw new Error('Scegli la fermata.');
+  const no = telKey(tel) !== telKey(p.tel) && bloccato(n, tel); if (no) throw new Error(`${no.nome} è tra i clienti bloccati: ${no.motivo}.`);
+  const posti = controllaPosti(n, g, p.bus, d.posti, p.id); if (!Number.isInteger(d.totale) || d.totale < 0) throw new Error('Scrivi un totale valido.');
+  if (p.gruppo && (posti.join() !== [...p.posti].sort((a, b) => a - b).join() || d.totale !== p.totale)) throw new Error('È un gruppo: persone e prezzo si cambiano dalla scheda del gruppo.');
+  if (d.totale < pagato(n, p.id)) throw new Error('Ha già pagato di più: registra prima il rimborso, oppure lascia il totale a quanto ha pagato.');
+  Object.assign(p, { nome, tel, fermata: d.fermata, posti: p.gruppo ? p.posti : posti, totale: d.totale }); if (posti.length !== era.posti.length) delete p.postiPrima;
+  const e = c => `${c / 100} €`, cosa = [nome !== era.nome && `nome da ${era.nome}`, tel !== era.tel && 'telefono', d.fermata !== era.fermata && `fermata da ${era.fermata} a ${d.fermata}`, posti.join() !== [...era.posti].sort((a, b) => a - b).join() && `posti da ${era.posti.join(', ')} a ${posti.join(', ')}`, d.totale !== era.totale && `totale da ${e(era.totale)} a ${e(d.totale)}`].filter(Boolean);
+  if (!cosa.length) throw new Error('Non hai cambiato niente.'); return `${nome}: ${cosa.join('; ')}`;
+});
 /* sposta su un'altra gita: tiene gli stessi posti se liberi, altrimenti sceglie quelli più vicini tra loro; i pagamenti seguono la prenotazione */
 export const sposta = (s, d, ctx) => esegui(s, ctx, '', n => {
   const p = prenDi(n, d.pren), da = aperta(gitaDi(n, p.gita)), a = aperta(gitaDi(n, d.gita)); if (p.annullata) throw new Error('La prenotazione è annullata.');

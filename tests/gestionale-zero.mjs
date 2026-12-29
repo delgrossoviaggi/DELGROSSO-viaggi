@@ -392,3 +392,18 @@ test('volantino: stessa locandina per due date, una carta sola; prezzo, testo e 
   s.gite[0].annullata = true; assert.equal(VO.carte(s, mese, O28)[0].gite.length, 1); assert.equal(VO.carte(s, mese, '2027-03-15').length, 1);
   for (const [w, h] of [[1000, 950], [1000, 1300]]) for (let n = 1; n <= 9; n++) { const Q = VO.griglia(n, w, h); assert.equal(Q.length, n); for (const [i, q] of Q.entries()) { assert.ok(q.x >= -.01 && q.y >= -.01 && q.x + q.l <= w + .01 && q.y + q.foto + q.fascia <= h + .01); for (const z of Q.slice(i + 1)) assert.ok(z.x >= q.x + q.l - .01 || z.y >= q.y + q.foto + q.fascia - .01); } }
 });
+test('modifica: nome, telefono, fermata, posti e totale; il pagato non si tocca', () => {
+  let [s, id] = pren(base()); s = R.incassa(s, { pren: id, cent: 4000, metodo: 'POS' }, c()); const p = R.prenDi(s, id), d = { pren: id, nome: p.nome, tel: p.tel, fermata: p.fermata, posti: p.posti, totale: p.totale }, fa = o => R.modifica(s, { ...d, ...o }, c());
+  assert.throws(() => fa({}), /niente/); let n = fa({ nome: '  Prova   Nuovo ', tel: '555 0199' }), q = R.prenDi(n, id); assert.deepEqual([q.nome, q.tel, q.totale, R.pagato(n, id)], ['Prova Nuovo', '555 0199', p.totale, 4000]); assert.match(n.registro[0].testo, /nome da Prova Uno; telefono/);
+  n = fa({ posti: [3, 1, 2], totale: 15000 }); assert.deepEqual(R.prenDi(n, id).posti, [1, 2, 3]); assert.equal(R.residuo(n, R.prenDi(n, id)), 11000); n = fa({ posti: [2], totale: 4000 }); assert.deepEqual(R.postiLiberi(n, 'a', 'b1').includes(1), true); assert.equal(R.residuo(n, R.prenDi(n, id)), 0);
+  for (const [o, re] of [[{ nome: 'x' }, /nome/], [{ fermata: 'Marte' }, /fermata/], [{ posti: [] }, /almeno un posto/], [{ posti: [1, 99] }, /inesistente/], [{ totale: 3999 }, /pagato di più/], [{ totale: NaN }, /totale valido/], [{ totale: -1 }, /totale valido/]]) assert.throws(() => fa(o), re);
+  const [due] = pren(s, { nome: 'Prova Due', posti: [3] }); assert.throws(() => R.modifica(due, { ...d, posti: [1, 2, 3], totale: 15000 }, c()), /occupato/);
+  const bl = structuredClone(s); bl.bloccati = [{ k: '5550166', nome: 'Prova Blocco', motivo: 'prova' }]; assert.throws(() => R.modifica(bl, { ...d, tel: '555 0166' }, c()), /bloccati/); assert.throws(() => R.modifica(R.annulla(s, { pren: id }, c()), { ...d, nome: 'Prova Tre' }, c()), /annullata/);
+  const gr = structuredClone(s); R.prenDi(gr, id).gruppo = { nomi: [], su: [] }; assert.throws(() => R.modifica(gr, { ...d, posti: [1], totale: p.totale }, c()), /gruppo/); assert.equal(R.prenDi(R.modifica(gr, { ...d, nome: 'Scuola Prova' }, c()), id).nome, 'Scuola Prova');
+});
+test('modifica: il totale proposto segue persone e fermata, ma non scende sotto il pagato e rispetta un prezzo deciso a mano', () => {
+  let [s, id] = pren(base()); const g = R.gitaDi(s, 'a'), uno = R.prezzoDi(g, 'Foggia'), alto = R.prezzoDi(g, 'Rotondo'); assert.notEqual(uno, alto);
+  assert.equal(R.totaleNuovo(s, id, 'Foggia', 2), uno * 2); assert.equal(R.totaleNuovo(s, id, 'Foggia', 3), uno * 3); assert.equal(R.totaleNuovo(s, id, 'Rotondo', 2), alto * 2);
+  s = R.incassa(s, { pren: id, cent: uno * 2, metodo: 'POS' }, c()); assert.equal(R.totaleNuovo(s, id, 'Foggia', 1), uno * 2);
+  const m = structuredClone(s); R.prenDi(m, id).totale = uno * 2 - 500; assert.equal(R.totaleNuovo(m, id, 'Rotondo', 2), uno * 2 - 500);
+});

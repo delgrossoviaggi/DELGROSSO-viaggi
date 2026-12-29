@@ -105,6 +105,12 @@ const SA = new Map([
   [U.liberaScaduti, ['L’annullamento', async (L, x) => { let k = 0; for (const id of x.d.ids) try { await disdici(L, x.prima, id); k++; } catch (e) { throw k ? ferma(`${k} annullate su ${x.d.ids.length}. ${e.message}`, { parziale: true }) : e; } }]],
   [R.cambiaPosti, ['Il cambio di posto', trasferisci]],
   [R.sposta, ['Lo spostamento', trasferisci]],
+  /* si scrive solo quello che è cambiato: il resto resta com'è scritto nel database */
+  [R.modifica, ['La modifica', async (L, { d, prima, dopo }) => {
+    const era = pren(prima, d.pren), p = pren(dopo, d.pren), { b } = await fresca(L, era), o = { posti: p.posti.length, totale: euro(p.totale) };
+    if (p.nome !== era.nome) o.cliente = o.cliente_nome = p.nome; if (p.tel !== era.tel) o.telefono = p.tel || null; if (p.fermata !== era.fermata) o.fermata_partenza = await fermataVera(L, p.gita, p.fermata);
+    const r = await salva(L, p.id, corpo(b, o), p.posti); return unisci(totale(r, p.totale), await conferma(L, p.id));
+  }]],
   [U.scriviNota, ['La nota', async (L, { d, prima, dopo }) => { const { b, posti } = await fresca(L, pren(prima, d.pren)); await salva(L, d.pren, corpo(b, { note: pren(dopo, d.pren).nota || null }), posti); }]],
   [R.segnaSalito, ['L’appello', async (L, { d, dopo, ctx }) => { const su = pren(dopo, d.pren).salito; await L.cambia('prenotazioni', d.pren, { checkin_effettuato: su, checked_in_at: su ? ctx.ora : null, checkin_stato: su ? 'PRESENTE' : 'NON_PRESENTE', checkin_operatore: su ? ctx.chi : null }); }]],
   [M.registra, ['La registrazione', conto, (d, s) => s.mezzi.find(m => m.id === d.mezzo)?.esterno ? 'Il bus esterno non è nella flotta: togli il bus e scrivilo nella descrizione.' : '']],
