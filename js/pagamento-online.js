@@ -404,7 +404,7 @@
   const FOTO_BUS = 'assets/bus-bianco-reale-1400.jpg';
   const foto = t => {
     const u = String((t && (t.locandina || t.immagine)) || ''), x = /assets\/locandine\/([\w-]+)\.jpg$/.exec(u);
-    return x ? `assets/locandine/${x[1]}${/^(campitello-neve-gennaio-2027-21|epifania-roma-2027-51)$/.test(x[1]) ? '-leggera.webp' : '.jpg'}` : /^https:\/\//.test(u) ? u : FOTO_BUS;
+    return x ? `assets/locandine/${x[1]}${/^(campitello-neve-gennaio-2027-21(?:-foggia)?|epifania-roma-2027-51)$/.test(x[1]) ? '-leggera.webp' : '.jpg'}` : /^https:\/\//.test(u) ? u : FOTO_BUS;
   };
 
   window.DGPagaOnline = { mount, regole, ritorno, manutenzione, riepilogo, foto, inCorso };
