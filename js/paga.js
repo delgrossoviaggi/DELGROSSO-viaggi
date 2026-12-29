@@ -8,6 +8,13 @@
   const esc = s => String(s ?? '').replace(/[&<>'"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[c]));
   /* titoli scritti in maiuscolo nel gestionale: si leggono meglio così («Napoli & Spaccanapoli 25/12/2026 - 3 posti») */
   const nice = t => /[a-zà-ù]/.test(String(t).replace(/posti?$/, '')) ? String(t) : String(t).toLowerCase().replace(/(^|[\s'(&/-])([a-zà-ù])/g, (m, a, c) => a + c.toUpperCase()).replace(/\b(E|Di|De|Del|Della|In|A|Al|Alla|Da|Con|Per|Posto|Posti)\b/g, w => w.toLowerCase());
+  /* «Napoli 17/01/2027 - 2 posti» → titolo, giorno e posti separati; se il testo è diverso resta com'è */
+  const dividi = t => {
+    const m = String(t || '').match(/^(.*?)\s+(\d{2})\/(\d{2})\/(\d{4}) - (\d+ posti?)$/i);
+    if (!m) return { gita: nice(t || '') };
+    const g = new Date(+m[4], m[3] - 1, +m[2], 12).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    return { gita: nice(m[1].replace(/\s*[-–—]?\s*\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}$/, '')), data: g.charAt(0).toUpperCase() + g.slice(1), posti: m[5].toLowerCase().replace(/ posti?$/, ''), giorno: `${m[4]}-${m[3]}-${m[2]}` };
+  };
   const eur = n => new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' }).format(Number(n) || 0);
   const box = document.getElementById('pay');
   /* menu del sito e anno nel piè di pagina (come nelle altre pagine) */
@@ -24,7 +31,7 @@
     PRENOTAZIONE_NON_TROVATA: ['Link non valido', 'Il link è incompleto o non corrisponde a nessuna prenotazione. Chiedi a DELGROSSO di mandartelo di nuovo.', 'err']
   };
   const show = (title, text, kind) => {
-    box.innerHTML = `<div class="${kind === 'ok' ? 'ok-box' : 'err'}"><b>${esc(title)}</b><br>${esc(text)}</div>${CONTATTI}`;
+    box.innerHTML = `<div class="${kind === 'ok' ? 'ok-box' : 'err'}"><b>${esc(title)}</b><br>${esc(text)}</div>${title === MOTIVI.SCADUTA[0] ? '<p style="margin-top:14px"><a class="btn btn-oro btn-largo" href="viaggi.html">Vedi le partenze</a></p>' : ''}${CONTATTI}`;
   };
   const rip = window.DGDaPagare, mia = rip && rip.leggi(), q = new URLSearchParams(location.search);
   /* si torna dalla pagina di PayPal: ?ritorno=1&token=<ordine> oppure ?annullato=1. La prenotazione è quella ricordata su questo telefono. */
@@ -58,28 +65,33 @@
     box.innerHTML = `<div class="pay-sum" id="paySum" hidden></div><div class="pay-online" id="payPanel"><p class="muted">Preparo il pagamento…</p></div><div id="payLink"></div>${CONTATTI}`;
     const panel = document.getElementById('payPanel'), sum = document.getElementById('paySum');
     if (!window.DGPagaOnline) { show('Pagamento non disponibile', 'La pagina non si è caricata del tutto: ricaricala e riprova.', 'err'); return; }
+    let gita = salvata ? salvata.biglietto || { gita: salvata.viaggio, codice: salvata.ricevuta && salvata.ricevuta.riferimento } : {};
     const pagato = d => {
         document.getElementById('payLink').innerHTML = '';
         if (rip) rip.togli(bookingId);
         avvisa();
-        sum.hidden = false;
-        sum.innerHTML = `<p class="pay-done">Grazie! Hai pagato ${esc(eur(d.importo))}${d.ricevuta ? ', ricevuta n. ' + esc(d.ricevuta) : ''}. Puoi chiudere questa pagina: DELGROSSO vede il pagamento subito.</p>`;
+        /* una sola conferma: il riquadro dei pagamenti sparisce e il biglietto diventa «pagato» */
+        panel.hidden = true; sum.hidden = false;
+        sum.innerHTML = window.DGPagaOnline.riepilogo({ ...gita, importo: d.importo, ricevuta: d.ricevuta, pagata: true }) + '<p class="pay-done">Grazie! La prenotazione è confermata. Puoi chiudere questa pagina: DELGROSSO vede il pagamento subito.</p>';
+        const h = document.querySelector('.page-top h1'); if (h) h.textContent = 'Prenotazione pagata';
+        window.scrollTo({ top: 0, behavior: 'smooth' });
         conferma(d, sum);
     };
     /* ordine già approvato su PayPal (ritorno, o pagina chiusa dopo aver pagato): si incassa prima di proporre un altro pagamento */
     const ordine = ordineRitorno || (salvata && salvata.ordine) || '';
     let avviso = annullato ? 'Pagamento interrotto: non è stato preso nulla. Puoi riprovare.' : '';
+    const dinuovo = t => { panel.innerHTML = `<p class="pay-msg">${esc(t)}</p><button type="button" class="pay-card-go">Controlla di nuovo</button>`; panel.querySelector('button').addEventListener('click', () => location.reload()); };
     if (ordine && !annullato) {
       panel.innerHTML = '<p class="muted">Controllo il pagamento con PayPal…</p>';
       let d = null;
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < 4; i++) {
         try { d = await window.DGPagaOnline.ritorno(ordine); } catch (e) { d = null; }
         if (d && d.motivo !== 'IN_CORSO') break;
         await new Promise(ok => setTimeout(ok, 2000));
       }
-      if (!d) { panel.innerHTML = '<p class="err"><b>Non riusciamo a controllare il pagamento.</b> Non pagare di nuovo: ricarica la pagina tra un minuto.</p>'; return; }
+      if (!d) { dinuovo('Non riusciamo a controllare il pagamento. Non pagare di nuovo: aspetta un minuto e tocca il pulsante.'); return; }
       if (d.success) { panel.innerHTML = '<div class="ok-box"><b>Pagamento ricevuto. La prenotazione è confermata.</b></div>'; pagato(d); return; }
-      if (d.attesa || d.fermo) { panel.innerHTML = `<p>${esc(d.error)}</p>`; return; }
+      if (d.attesa || d.fermo || d.motivo === 'IN_CORSO') { dinuovo(d.error); return; }
       if (ordineRitorno) avviso = d.error || '';
     }
     const r = await window.DGPagaOnline.mount(panel, { bookingId, token, intero: true, link: true, onPaid: pagato });
@@ -91,7 +103,19 @@
       return show('Pagamento non disponibile', (r && r.message) || 'Il pagamento online non si è caricato: controlla la connessione e ricarica la pagina.', 'err');
     }
     sum.hidden = false;
-    sum.innerHTML = `${r.descrizione ? `<p class="pay-trip">${esc(nice(r.descrizione))}</p>` : ''}<p class="pay-due">Da pagare <b>${esc(eur(r.importo))}</b></p>${r.codice ? `<p class="muted small">Prenotazione ${esc(r.codice)}</p>` : ''}${r.scadeAlle && rip ? `<p class="pay-fine">Paga entro le <b>${esc(rip.ora(r.scadeAlle))}</b>, poi la prenotazione si annulla.</p>` : ''}`;
+    /* da questo telefono si sa tutto (fermata, posti, piantina); con il link aperto altrove restano gita, giorno, quanti posti e codice */
+    const letto = dividi(r.descrizione);
+    gita = salvata && salvata.biglietto ? { ...salvata.biglietto, codice: r.codice || salvata.biglietto.codice } : { ...letto, posti: '', quanti: letto.posti, codice: r.codice };
+    const mostra = () => {
+    sum.innerHTML = window.DGPagaOnline.riepilogo({ ...gita, importo: r.importo, tempo: r.scadeAlle && rip ? `<p class="pay-tk-t">entro le <b>${esc(rip.ora(r.scadeAlle))}</b></p>` : '' });
+    };
+    mostra();
+    /* foto della gita per chi apre il link da un altro telefono: si cerca tra le partenze pubbliche, senza far aspettare il pagamento */
+    if (!gita.foto && typeof getGestionaleTrips === 'function') getGestionaleTrips().then(tt => {
+      const stesse = (tt || []).filter(t => String(t.data_partenza).slice(0, 10) === letto.giorno), t = stesse.find(x => dividi(`${x.titolo || x.destinazione} ${letto.giorno.split('-').reverse().join('/')} - 1 posto`).gita === letto.gita) || (stesse.length === 1 ? stesse[0] : null);
+      gita.foto = window.DGPagaOnline.foto(t);
+      const f = sum.querySelector('.pay-tk-f'); if (f) { f.querySelector('img').src = gita.foto; f.hidden = false; }
+    }).catch(e => console.warn('Foto della gita', e));
     if (avviso) { const a = document.createElement('p'); a.className = 'pay-msg err'; a.setAttribute('role', 'status'); a.textContent = avviso; panel.prepend(a); }
     if (rip) rip.riquadro(document.getElementById('payLink'), { id: bookingId, token });
   }

@@ -28,6 +28,10 @@
 - Diario dei passaggi nei registri di `dg-paypal` (v8), righe che iniziano con «diario»: pagina-aperta, carta-inviata, banca-chiusa, carta-senza-esito, carta-approvata, finestra-chiusa, errore. Per i passaggi falliti c'è anche lo stato dell'ordine PayPal.
 - Aperto: 3 tentativi con carta su 3 fermati prima dell'incasso; causa non ancora provata, guardare il diario al prossimo tentativo.
 
+**Schermata del pagamento (29/12, approvata da Nicola)**
+- `riepilogo` in `js/pagamento-online.js`: biglietto con gita, importo e scadenza, uguale in `prenota.html` e `paga.html`; dopo il pagamento diventa la conferma con il timbro «Pagato». Idee 1, 2 e 3 scelte da Nicola: foto (locandina della gita, `foto`), carta che si apre al tocco, piantina dei posti (`piantina`, solo sul telefono che ha prenotato). Importi e funzione `dg-paypal` non sono cambiati.
+- Contro i blocchi (`js/pagamento-online.js`): tempo massimo su richieste e script PayPal; esito dell'incasso richiesto di nuovo sullo stesso ordine se cade la rete; dopo 60 s di silenzio della banca compare «Controlla e ricomincia»; il conto alla rovescia aspetta il pagamento in corso (massimo 10 minuti); l'ordine si ricorda sul telefono; neve spenta mentre si paga.
+
 **Attestazione PayPal (28/12)**
 - PDF «pagato / non pagato / rimborsato / in verifica» letto da PayPal in quel momento: azione `attesta` di `dg-paypal` (solo operatori, sola lettura), `GESTIONALE/nuovo/js/attestazione.js`. Pulsante nella scheda prenotazione e in Soldi, riquadro PayPal, elenco «Prenotazioni dal sito». Test `tests/dg113-attestazione-paypal.mjs`.
 - Da fare: eliminare le 9 prenotazioni di prova di Nicola (autorizzato, ma la conferma di Supabase non arriva sul telefono).
@@ -45,7 +49,8 @@
 
 **Sicurezza (29/12)**
 - Funzioni Supabase `send-noleggio-payment-receipt` e `delgrosso-ai360-v3` (non usate dalle pagine): ora solo operatori attivi. Prima bastava la chiave pubblica o un accesso qualsiasi.
-- Approvati da Nicola il 29/12: intestazioni di sicurezza in `vercel.json` e patch `supabase/patches/dg116_limiti_richieste_sito_20261229.sql` (limiti a prenotazioni e preventivi dal sito; gli operatori non sono toccati). Prima di dirla attiva controllare che esistano gli inneschi `dg116_limiti_sito`.
+- Intestazioni di sicurezza in `vercel.json`: online.
+- Patch `supabase/patches/dg116_limiti_richieste_sito_20261229.sql` (limiti a prenotazioni e preventivi dal sito): NON ATTIVA e DA NON ESEGUIRE. Nicola il 29/12 ha scritto che sul sito non vuole limiti. Serve una sua nuova richiesta esplicita.
 - Se il repository diventa privato, su Vercel Hobby vanno online solo i commit di Nicola: pubblicare sempre unendo la PR da GitHub.
 
 **Prezzi e locandine (26/12)**

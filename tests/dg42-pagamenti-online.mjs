@@ -114,7 +114,7 @@ assert.equal(s, 400, 'ordine non valido');
     const win = { ApplePaySession: AP, paypal: { FUNDING: { PAYPAL: 'paypal', CARD: 'card' }, Buttons: c => { ord.push(c.fundingSource); bottoni[c.fundingSource] = c; return { isEligible: () => true, render: async () => { disegnati.push(c.fundingSource); } }; },
       CardFields: modulo && (c => { const f = () => ({ render: async q => { campi.push(q); } }); return { isEligible: () => true, NumberField: f, ExpiryField: f, CVVField: f, NameField: f, getState: async () => ({ isFormValid: cfs.valido }), submit: async () => { if (cfs.guasto) throw new Error('rete'); const id = await c.createOrder(); await c.onApprove({ orderID: id }); } }; }),
       Applepay: () => ({ config: async () => ({ isEligible: apOk, countryCode: 'IT', merchantCapabilities: [], supportedNetworks: [] }), confirmOrder: async () => { confermati++; } }), Googlepay: () => ({ config: async () => ({ isEligible: false }) }) } };
-    const ctx = vm.createContext({ window: win, setTimeout: f => f(), console: { ...console, error() {}, warn() {} }, Intl, ApplePaySession: AP,
+    const ctx = vm.createContext({ window: win, setTimeout: (f, ms) => { if (ms < 8000) f(); }, clearTimeout() {}, console: { ...console, error() {}, warn() {} }, Intl, ApplePaySession: AP,
       document: { createElement: () => ({ setAttribute() {} }), head: { appendChild: x => { caricati.push(x.src); const ko = sdkErrori-- > 0; queueMicrotask(() => ko ? x.onerror() : x.onload()); } } },
       fetch: async (u, i) => { inviati.push(JSON.parse(i.body)); return handle(new Request('https://x/', i)); } });
     assert.ok(site.includes('const CARTA_PAGINA = true;'), 'carta sulla pagina PayPal attiva');
