@@ -525,3 +525,8 @@ body[data-page="home"] .nav a{color:#fff}
 .pay-link-b .btn{flex:1 1 130px;padding:0 12px;white-space:nowrap}
 #book .pay-link{margin:0}
 #book #pdfStatus:empty,#book #payLink:empty{display:none}
+.pay-aiuto{margin:0 0 14px;padding:14px;border-radius:12px;background:#FFF0D6;color:#141826;font-size:.95rem}
+.pay-aiuto[hidden]{display:none}
+.pay-aiuto p{margin:0 0 10px}
+.pay-aiuto .btn{width:100%;background:#141826;color:#fff}
+.pay-online.fermo h3,.pay-online.fermo .pay-oppure{display:none}

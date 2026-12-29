@@ -326,7 +326,10 @@ function doneOnline(result,t,seats){
   const rip=window.DGDaPagare,pend={id:bookingId,token,viaggio:tripName(t),posti,fine:deadline,ricevuta:data};
   if(rip&&bookingId&&token){rip.togli();rip.salva(pend);rip.riquadro($('#payLink'),pend);try{history.replaceState(null,'',rip.link(pend))}catch(e){console.warn(e)}}
   notifyOperators(result);
-  const expired=()=>{if(paid)return;clearInterval(tick);titolo('Tempo scaduto');if(rip)rip.togli(bookingId);$('#payLink').innerHTML='';timer.textContent='';el.className='err';el.innerHTML='<b>Tempo scaduto.</b> Il pagamento non è arrivato: la prenotazione si annulla e i posti tornano liberi. Puoi prenotare di nuovo.';
+  const expired=()=>{if(paid)return;
+    /* il tempo finisce mentre la banca o PayPal stanno rispondendo: la schermata resta finché il pagamento non si conclude */
+    if(window.DGPagaOnline&&DGPagaOnline.inCorso&&DGPagaOnline.inCorso()){timer.innerHTML='<b>Pagamento in corso:</b> non chiudere questa pagina.';return}
+    clearInterval(tick);titolo('Tempo scaduto');if(rip)rip.togli(bookingId);$('#payLink').innerHTML='';timer.textContent='';el.className='err';el.innerHTML='<b>Tempo scaduto.</b> Il pagamento non è arrivato: la prenotazione si annulla e i posti tornano liberi. Puoi prenotare di nuovo.';
     $('#onlineHead').outerHTML='<div class="err"><b>Prenotazione non confermata.</b></div>';$('#payNote').innerHTML=`<a class="btn btn-oro" href="prenota.html?viaggio=${encodeURIComponent(t.id)}">Prenota di nuovo</a>`};
   const run=()=>{const left=Math.max(0,deadline-Date.now()),h=Math.floor(left/3600000),m=Math.floor(left%3600000/60000),s=Math.floor(left%60000/1000);timer.innerHTML=`Tempo per pagare <b>${h?h+':'+String(m).padStart(2,'0'):m}:${String(s).padStart(2,'0')}</b>`;if(!left)expired()};
   run();tick=setInterval(run,1000);

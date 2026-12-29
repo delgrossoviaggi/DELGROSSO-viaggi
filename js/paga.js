@@ -80,17 +80,18 @@
     /* ordine già approvato su PayPal (ritorno, o pagina chiusa dopo aver pagato): si incassa prima di proporre un altro pagamento */
     const ordine = ordineRitorno || (salvata && salvata.ordine) || '';
     let avviso = annullato ? 'Pagamento interrotto: non è stato preso nulla. Puoi riprovare.' : '';
+    const dinuovo = t => { panel.innerHTML = `<p class="pay-msg">${esc(t)}</p><button type="button" class="pay-card-go">Controlla di nuovo</button>`; panel.querySelector('button').addEventListener('click', () => location.reload()); };
     if (ordine && !annullato) {
       panel.innerHTML = '<p class="muted">Controllo il pagamento con PayPal…</p>';
       let d = null;
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < 4; i++) {
         try { d = await window.DGPagaOnline.ritorno(ordine); } catch (e) { d = null; }
         if (d && d.motivo !== 'IN_CORSO') break;
         await new Promise(ok => setTimeout(ok, 2000));
       }
-      if (!d) { panel.innerHTML = '<p class="err"><b>Non riusciamo a controllare il pagamento.</b> Non pagare di nuovo: ricarica la pagina tra un minuto.</p>'; return; }
+      if (!d) { dinuovo('Non riusciamo a controllare il pagamento. Non pagare di nuovo: aspetta un minuto e tocca il pulsante.'); return; }
       if (d.success) { panel.innerHTML = '<div class="ok-box"><b>Pagamento ricevuto. La prenotazione è confermata.</b></div>'; pagato(d); return; }
-      if (d.attesa || d.fermo) { panel.innerHTML = `<p>${esc(d.error)}</p>`; return; }
+      if (d.attesa || d.fermo || d.motivo === 'IN_CORSO') { dinuovo(d.error); return; }
       if (ordineRitorno) avviso = d.error || '';
     }
     const r = await window.DGPagaOnline.mount(panel, { bookingId, token, intero: true, link: true, onPaid: pagato });

@@ -29,7 +29,8 @@
 - Aperto: 3 tentativi con carta su 3 fermati prima dell'incasso; causa non ancora provata, guardare il diario al prossimo tentativo.
 
 **Schermata del pagamento (29/12, in attesa del sì di Nicola)**
-- `riepilogo` in `js/pagamento-online.js`: biglietto con gita, importo e scadenza, uguale in `prenota.html` e `paga.html`; dopo il pagamento diventa la conferma. Solo aspetto: importi, ordini e incasso non sono cambiati.
+- `riepilogo` in `js/pagamento-online.js`: biglietto con gita, importo e scadenza, uguale in `prenota.html` e `paga.html`; dopo il pagamento diventa la conferma. Importi e funzione `dg-paypal` non sono cambiati.
+- Contro i blocchi (`js/pagamento-online.js`): tempo massimo su richieste e script PayPal; esito dell'incasso richiesto di nuovo sullo stesso ordine se cade la rete; dopo 60 s di silenzio della banca compare «Controlla e ricomincia»; il conto alla rovescia aspetta il pagamento in corso (massimo 10 minuti); l'ordine si ricorda sul telefono; neve spenta mentre si paga.
 
 **Attestazione PayPal (28/12)**
 - PDF «pagato / non pagato / rimborsato / in verifica» letto da PayPal in quel momento: azione `attesta` di `dg-paypal` (solo operatori, sola lettura), `GESTIONALE/nuovo/js/attestazione.js`. Pulsante nella scheda prenotazione e in Soldi, riquadro PayPal, elenco «Prenotazioni dal sito». Test `tests/dg113-attestazione-paypal.mjs`.

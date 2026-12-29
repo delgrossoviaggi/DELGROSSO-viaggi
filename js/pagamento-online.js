@@ -48,19 +48,33 @@
   const NOMI = { paypal: 'PayPal', card: 'carta', applepay: 'Apple Pay', googlepay: 'Google Pay' };
 
   async function call(action, body) {
-    let r;
-    try { r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, ...body }), cache: 'no-store', keepalive: action === 'report' }); }
-    catch { throw new Error('Connessione interrotta. Controlla la rete e riprova.'); }
-    const d = await r.json().catch(() => null);
+    /* tempo massimo: con la rete debole una richiesta senza risposta lascerebbe la schermata ferma per sempre */
+    const stop = typeof AbortController === 'function' ? new AbortController() : null, t = stop && setTimeout(() => stop.abort(), action === 'capture' || action === 'ritorno' ? 30000 : 20000);
+    let r, d = null;
+    try {
+      r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, ...body }), cache: 'no-store', keepalive: action === 'report', ...(stop ? { signal: stop.signal } : {}) });
+      d = await r.json().catch(() => null);
+    } catch { throw new Error('Connessione interrotta. Controlla la rete e riprova.'); }
+    finally { if (stop) clearTimeout(t); }
+    if (d && r.status >= 500 && action === 'capture') throw new Error(d.error || 'Servizio non raggiungibile.');
     if (!d) throw new Error('Servizio di pagamento non raggiungibile. Riprova tra qualche secondo.');
     return d;
   }
+  const APPROVA = 'Se la tua banca chiede la conferma, approvala e poi torna qui senza chiudere la pagina.';
+  const ATTESA_SCRIPT = 15000, ATTESA_CAMPI = 12000, ATTESA_BANCA = 60000, ATTESA_RITORNO = 8000, MAX_IN_CORSO = 10 * 60000;
+  /* pagamento avviato e non ancora concluso: finché dura, il conto alla rovescia non deve togliere la schermata al cliente */
+  let inCorsoDa = 0;
+  const inCorso = () => !!inCorsoDa && Date.now() - inCorsoDa < MAX_IN_CORSO;
+  const pausa = ms => new Promise(ok => setTimeout(ok, ms));
   const scripts = {};
   function load(src, attrs) {
     if (!scripts[src]) scripts[src] = new Promise((ok, ko) => {
       const s = document.createElement('script'); s.src = src; s.async = true;
       Object.entries(attrs || {}).forEach(([k, v]) => s.setAttribute(k, v));
-      s.onload = ok; s.onerror = () => { delete scripts[src]; ko(new Error('script')); }; document.head.appendChild(s);
+      const via = e => { delete scripts[src]; if (s.remove) s.remove(); ko(e); };
+      /* se PayPal non risponde non si aspetta all'infinito: si prosegue con la carta sulla pagina di PayPal */
+      const t = setTimeout(() => via(Object.assign(new Error('troppo lento'), { lento: true })), ATTESA_SCRIPT);
+      s.onload = () => { clearTimeout(t); ok(); }; s.onerror = () => { clearTimeout(t); via(new Error('script')); }; document.head.appendChild(s);
     });
     return scripts[src];
   }
@@ -71,17 +85,20 @@
   /* el: contenitore; o: { bookingId, token, onPaid(result), obbligatorio, intero, link (pagamento dal link mandato da DELGROSSO) } */
   async function mount(el, o) {
     if (!el || !o || !o.bookingId || !o.token) return { ok: false };
+    /* niente neve e animazioni mentre si paga: sui telefoni rallentano la pagina e distraggono */
+    if (document.documentElement) document.documentElement.classList.add('festa-leggera');
     let cfg;
-    try { cfg = await call('config', { bookingId: o.bookingId, token: o.token }); } catch (e) { return { ok: false, message: e.message }; }
+    const chiedi = () => call('config', { bookingId: o.bookingId, token: o.token });
+    try { cfg = await chiedi().catch(() => pausa(1000).then(chiedi)); } catch (e) { return { ok: false, message: e.message }; }
     const no = { ok: false, motivo: cfg && cfg.motivo, message: cfg && cfg.message, scadeAlle: cfg && cfg.scadeAlle, enabled: !!(cfg && cfg.enabled) };
     if (!cfg || !cfg.enabled || !cfg.clientId || !cfg.payable || !(cfg.importo > 0)) return no;
     if (manutenzione()) return { ...no, motivo: 'MANUTENZIONE', message: 'I pagamenti online sono in manutenzione.' };
     const amount = Number(cfg.importo);
     const sdk = c => `https://www.paypal.com/sdk/js?client-id=${encodeURIComponent(cfg.clientId)}&currency=EUR&intent=capture&components=${c}&enable-funding=card&locale=it_IT`;
     const tutti = sdk(WALLET ? 'buttons,applepay,googlepay,card-fields' : 'buttons,card-fields'), pt = { 'data-page-type': 'checkout' };
-    try { await load(tutti, pt).catch(() => new Promise(r => setTimeout(r, 700)).then(() => load(tutti, pt))); /* secondo tentativo: a volte PayPal non risponde al primo */ }
-    catch { /* conto non abilitato ad Apple Pay / Google Pay: restano PayPal e carta */
-      try { await load(sdk('buttons'), { 'data-page-type': 'checkout' }); } catch (e) { traccia(o, 'paypal-non-caricato', '', '', e); if (!CARTA_PAGINA) return { ...no, message: 'Il pagamento online non si è caricato: controlla la connessione e riprova.' }; } }
+    try { await load(tutti, pt).catch(e => { if (e.lento) throw e; return new Promise(r => setTimeout(r, 700)).then(() => load(tutti, pt)); }); /* secondo tentativo: a volte PayPal non risponde al primo */ }
+    catch (lento) { /* conto non abilitato ad Apple Pay / Google Pay: restano PayPal e carta */
+      try { if (lento && lento.lento) throw lento; await load(sdk('buttons'), { 'data-page-type': 'checkout' }); } catch (e) { traccia(o, 'paypal-non-caricato', '', '', e); if (!CARTA_PAGINA) return { ...no, message: 'Il pagamento online non si è caricato: controlla la connessione e riprova.' }; } }
     const paypal = window.paypal && window.paypal.Buttons ? window.paypal : null;
     if (!paypal && !CARTA_PAGINA) return { ...no, message: 'Il pagamento online non si è caricato: riprova.' };
 
@@ -91,6 +108,7 @@
         ${paypal ? '<div id="dgPayPal"></div><p class="pay-oppure">oppure con la carta</p>' : ''}
       <div id="dgModulo" hidden></div>
       <p class="pay-msg" id="dgPayMsg" role="status" hidden></p>
+      <div class="pay-aiuto" id="dgAiuto" hidden></div>
       <div id="dgCard" hidden>${GUIDA_CARTA}</div>
       <p class="pay-sicuro">${LUCCHETTO}<span>Pagamento sicuro gestito da PayPal: noi non vediamo i dati della carta. Non serve un conto PayPal.</span></p>`;
     el.hidden = false;
@@ -104,24 +122,61 @@
       say('');
       const d = await call('create', { bookingId: o.bookingId, token: o.token, source, carta: carta === true });
       if (!d.success || !d.orderId) throw new Error(d.error || 'Pagamento non avviato.');
-      ultimo = d.orderId;
+      ultimo = d.orderId; inCorsoDa = Date.now();
+      /* si ricorda l'ordine su questo telefono: se la pagina si ricarica (succede tornando dall'app della banca), prima di riproporre il pagamento si controlla com'è andato */
+      const rip = window.DGDaPagare;
+      if (rip) { const m = rip.leggi(); rip.salva({ ...(m && m.id === o.bookingId ? m : { id: o.bookingId, token: o.token, fine: Date.parse(cfg.scadeAlle || '') || Date.now() + 86400000 }), ordine: d.orderId }); }
       return d.orderId;
     };
     /* gli errori dentro la finestra di PayPal non passano dal server: si segnalano per poterli capire */
     const segnala = (source, e) => traccia(o, 'errore', source, ultimo, e);
     const passo = (evento, source, dettaglio) => traccia(o, evento, source, ultimo, dettaglio);
     const capture = async (orderId, source) => {
-      say('Registro il pagamento…');
-      const d = await call('capture', { bookingId: o.bookingId, token: o.token, orderId, source });
-      return d;
+      say('Registro il pagamento…'); aiuto('');
+      /* tornando dall'app della banca la rete può cadere proprio qui: si richiede l'esito dello stesso ordine, che si incassa una volta sola */
+      for (let i = 0; i < 4; i++) {
+        if (i) { say('Controllo l’esito del pagamento: non chiudere la pagina…'); await pausa(3000); }
+        const d = await call('capture', { bookingId: o.bookingId, token: o.token, orderId, source }).catch(() => null);
+        if (d && d.motivo !== 'IN_CORSO') { inCorsoDa = 0; return d; }
+      }
+      inCorsoDa = 0; passo('esito-incerto', source);
+      return { success: false, incerto: true, orderId, source };
+    };
+    /* aiuto sotto il messaggio: un testo e un pulsante che fa sempre andare avanti il cliente */
+    const aiuto = (testo, pulsante, fai) => {
+      const box = el.querySelector('#dgAiuto'); if (!box) return;
+      box.innerHTML = testo ? `<p>${esc(testo)}</p><button type="button" class="btn btn-chiaro" id="dgAiutoVai">${esc(pulsante)}</button>` : ''; box.hidden = !testo;
+      if (!testo) return;
+      const b = el.querySelector('#dgAiutoVai');
+      b.addEventListener('click', async () => { if (b.disabled) return; b.disabled = true; b.textContent = 'Controllo…'; try { await fai(); } finally { b.disabled = false; b.textContent = pulsante; } });
+    };
+    const blocca = () => { if (el.classList) el.classList.add('fermo'); ['#dgApple', '#dgGoogle', '#dgPayPal', '#dgModulo', '#dgCard'].forEach(q => { const b = el.querySelector(q); if (b) b.hidden = true; }); };
+    /* il cliente chiede di ricominciare: prima si guarda se PayPal ha già il pagamento, poi si riapre la schermata pulita */
+    const ricomincia = async () => {
+      if (ultimo) {
+        const d = await call('ritorno', { orderId: ultimo }).catch(() => null);
+        if (finished) return;
+        if (d && d.success) return paid(d, d.fonte || 'card');
+        if (!d || d.attesa || d.fermo || d.motivo === 'IN_CORSO') { say((d && d.error) || 'Non riusciamo a controllare: verifica la rete e tocca di nuovo il pulsante.', true); return; }
+      }
+      inCorsoDa = 0;
+      try { window.history.replaceState(null, '', `paga.html#${o.bookingId}.${encodeURIComponent(o.token)}`); } catch (e) { console.warn(e); }
+      window.location.reload();
     };
     const paid = (d, source) => {
-      if (finished) return; finished = true;
+      if (finished) return; finished = true; inCorsoDa = 0;
+      if (window.DGDaPagare && DGDaPagare.togli) DGDaPagare.togli(o.bookingId);
       const via = NOMI[d.fonte || source] || 'PayPal';
       el.innerHTML = `<div class="ok-box"><b>Pagamento ricevuto: ${esc(eur(d.importo || amount))} con ${esc(via)}.</b> ${o.link ? 'La prenotazione risulta pagata.' : 'I posti sono bloccati per te.'}${d.ricevuta ? ` Ricevuta n. ${esc(d.ricevuta)}.` : ''}</div>`;
       try { o.onPaid && o.onPaid({ importo: Number(d.importo || amount), ricevuta: d.ricevuta || '', fonte: d.fonte || source }); } catch (e) { console.error(e); }
     };
     const fail = d => {
+      /* esito sconosciuto, oppure denaro arrivato ma non registrato: niente secondo pagamento */
+      if (d && (d.incerto || /non pagare di nuovo/i.test(d.error || ''))) {
+        blocca(); say(d.incerto ? 'Non sappiamo ancora se il pagamento è riuscito. Non pagare di nuovo.' : d.error, true);
+        if (d.incerto) aiuto('Controlla la rete, poi chiedi l’esito.', 'Controlla il pagamento', async () => { const r = await capture(d.orderId, d.source); if (r.success) paid(r, d.source); else if (r.incerto || r.attesa || /non pagare di nuovo/i.test(r.error || '')) fail(r); else await ricomincia(); });
+        return;
+      }
       if (d && d.attesa) say(d.error || 'PayPal sta verificando il pagamento: riceverai la conferma appena è approvato.', false);
       else say((d && d.error) || KO, true);
     };
@@ -136,12 +191,12 @@
           style: { layout: 'vertical', shape: 'rect', height: 48, label: 'pay' },
           createOrder: () => createOrder(source).catch(e => { say(e.message, true); throw e; }),
           onApprove: async (data, actions) => {
-            const d = await capture(data.orderID, source).catch(e => ({ success: false, error: e.message }));
+            const d = await capture(data.orderID, source);
             if (d.retry && actions && actions.restart) { say(d.error, true); return actions.restart(); }
             if (d.success) paid(d, source); else fail(d);
           },
-          onCancel: () => { passo('finestra-chiusa', source); say('Pagamento annullato. Puoi riprovare quando vuoi.'); },
-          onError: e => { console.error('PayPal', e); if (finished) return; segnala(source, e); if (!msgBox.textContent) say(KO, true); },
+          onCancel: () => { inCorsoDa = 0; passo('finestra-chiusa', source); say('Pagamento annullato. Puoi riprovare quando vuoi.'); },
+          onError: e => { console.error('PayPal', e); if (finished) return; inCorsoDa = 0; segnala(source, e); if (!msgBox.textContent) say(KO, true); },
         });
         if (b.isEligible && !b.isEligible()) return;
         const mostra = () => b.render(el.querySelector(sel)).catch(e => console.warn('PayPal render', e));
@@ -163,21 +218,24 @@
     /* Modulo carta sulla pagina */
     const moduloCarta = () => {
       if (!paypal || !paypal.CardFields) return false;
-      let vai, occupato = false, detto = false, incasso = false, approvato = false;
+      let attesa = 0, vai, occupato = false, detto = false, incasso = false, approvato = false;
       /* mentre si registra l'incasso il pulsante resta bloccato: un secondo tocco non deve creare un secondo pagamento */
-      const libero = () => { if (incasso) return; occupato = false; if (vai) { vai.disabled = false; vai.textContent = 'Paga ' + eur(amount); } };
-      const guasto = e => { if (finished || detto) return; detto = true; segnala('card', e); say('Pagamento con la carta non riuscito: il posto non è ancora confermato. Controlla i dati e riprova, oppure usa il pulsante qui sotto.', true); riserva(); };
+      const libero = () => { clearTimeout(attesa); if (incasso) return; aiuto(''); occupato = false; if (vai) { vai.disabled = false; vai.textContent = 'Paga ' + eur(amount); } };
+      const guasto = e => { if (finished || detto) return; detto = true; inCorsoDa = 0; segnala('card', e); say('Pagamento con la carta non riuscito: il posto non è ancora confermato. Controlla i dati e riprova, oppure usa il pulsante qui sotto.', true); riserva(); };
       const cf = paypal.CardFields({
         style: { input: { 'font-size': '16px', 'font-family': 'system-ui, sans-serif', color: '#141826' }, '.invalid': { color: '#A3231B' } },
-        createOrder: () => createOrder('card', true).catch(e => { detto = true; say(e.message, true); throw e; }),
-        onApprove: async data => { incasso = true; approvato = true; passo('carta-approvata', 'card'); const d = await capture(data.orderID, 'card').catch(e => ({ success: false, incerto: true, error: e.message })); if (d.success) return paid(d, 'card'); detto = true; fail(d); if (d.attesa || d.incerto) return; riserva(); incasso = false; libero(); },
-        onCancel: () => { detto = true; passo('banca-chiusa', 'card'); say('La conferma della banca non è arrivata: non è stato pagato nulla. Riprova oppure usa il pulsante qui sotto.', true); riserva(); libero(); },
+        createOrder: () => createOrder('card', true).then(id => { say(APPROVA); return id; }).catch(e => { detto = true; say(e.message, true); throw e; }),
+        onApprove: async data => { incasso = true; approvato = true; passo('carta-approvata', 'card'); clearTimeout(attesa); const d = await capture(data.orderID, 'card'); if (d.success) return paid(d, 'card'); detto = true; fail(d); if (d.attesa || d.incerto || /non pagare di nuovo/i.test(d.error || '')) return; riserva(); incasso = false; libero(); },
+        onCancel: () => { detto = true; inCorsoDa = 0; passo('banca-chiusa', 'card'); say('La conferma della banca non è arrivata: non è stato pagato nulla. Riprova oppure usa il pulsante qui sotto.', true); riserva(); libero(); },
         onError: e => { console.error('Carta', e); guasto(e); libero(); },
       });
       if (!cf.isEligible()) return false;
       const box = el.querySelector('#dgModulo'); box.innerHTML = MODULO_CARTA(esc(eur(amount))); box.hidden = false;
+      /* i campi li disegna PayPal: se non arrivano, compare comunque un modo per pagare */
+      let campi = false; const lenti = setTimeout(() => { if (campi || finished) return; passo('campi-lenti', 'card'); riserva(); }, ATTESA_CAMPI);
       Promise.all([cf.NumberField({ placeholder: '1234 5678 9012 3456' }).render('#dgNumero'), cf.ExpiryField({ placeholder: 'MM/AA' }).render('#dgScadenza'), cf.CVVField({ placeholder: '123' }).render('#dgCvv'), cf.NameField({ placeholder: 'Mario Rossi' }).render('#dgNome')])
-        .catch(e => { console.warn('Modulo carta', e); segnala('card', e); box.hidden = true; riserva(); });
+        .then(() => { campi = true; clearTimeout(lenti); })
+        .catch(e => { clearTimeout(lenti); console.warn('Modulo carta', e); segnala('card', e); box.hidden = true; riserva(); });
       vai = el.querySelector('#dgCardVai');
       vai.addEventListener('click', async () => {
         if (occupato || finished) return;
@@ -186,16 +244,20 @@
           const st = await cf.getState();
           if (st && st.isFormValid === false) { passo('carta-dati-incompleti', 'card', Object.entries(st.fields || {}).filter(([, f]) => f && f.isValid === false).map(([k]) => k).join(' ')); say('Controlla i dati della carta: numero, scadenza, CVV e nome devono essere completi.', true); return; }
           vai.disabled = true; vai.textContent = 'Pagamento in corso…';
-          say('Se la tua banca chiede la conferma, approvala e poi torna qui senza chiudere la pagina.');
+          say(APPROVA);
           passo('carta-inviata', 'card');
+          /* la banca può non rispondere mai: dopo un po', o poco dopo il ritorno dalla sua app, si offre una via d'uscita */
+          const offri = () => { if (finished || incasso || !occupato) return; passo('attesa-banca', 'card'); aiuto('La banca non ha ancora risposto? Apri la sua app e approva il pagamento. Se la richiesta non arriva, ricomincia: prima controlliamo che non risulti già pagato.', 'Controlla e ricomincia', ricomincia); };
+          attesa = setTimeout(offri, ATTESA_BANCA); suRitorno = () => { clearTimeout(attesa); attesa = setTimeout(offri, ATTESA_RITORNO); };
           await cf.submit({});
           if (!approvato && !detto && !finished) { detto = true; passo('carta-senza-esito', 'card'); say('La banca non ha completato il pagamento: non è stato confermato nulla. Riprova oppure usa il pulsante qui sotto.', true); riserva(); }
         } catch (e) { guasto(e); }
-        finally { if (!finished) libero(); }
+        finally { suRitorno = null; clearTimeout(attesa); if (!finished) libero(); }
       });
       return true;
     };
-    let conModulo = false;
+    let conModulo = false, suRitorno = null;
+    if (document.addEventListener) document.addEventListener('visibilitychange', () => { if (!document.hidden && suRitorno) suRitorno(); });
     const riservaCarta = () => { try { conModulo = moduloCarta(); } catch (e) { console.warn('Modulo carta', e); } if (!conModulo && paypal) guidaCarta(); return conModulo || !!paypal; };
     /* Carta sulla pagina di PayPal: si ricorda la prenotazione su questo telefono, poi si va; al ritorno la riprende paga.js */
     const cartaPagina = (dove = '#dgModulo') => {
@@ -247,10 +309,10 @@
               await ap.confirmOrder({ orderId: id, token: e.payment.token, billingContact: e.payment.billingContact });
               const d = await capture(id, 'applepay');
               s.completePayment(d.success ? ApplePaySession.STATUS_SUCCESS : ApplePaySession.STATUS_FAILURE);
-              if (d.success) paid(d, 'applepay'); else if (d.attesa) fail(d); else senza('#dgApple', 'Apple Pay');
-            } catch (err) { console.warn('Apple Pay', err); segnala('applepay', err); s.completePayment(ApplePaySession.STATUS_FAILURE); senza('#dgApple', 'Apple Pay'); }
+              inCorsoDa = 0; if (d.success) paid(d, 'applepay'); else if (d.attesa || d.incerto) fail(d); else senza('#dgApple', 'Apple Pay');
+            } catch (err) { console.warn('Apple Pay', err); inCorsoDa = 0; segnala('applepay', err); s.completePayment(ApplePaySession.STATUS_FAILURE); senza('#dgApple', 'Apple Pay'); }
           };
-          s.oncancel = () => say('Pagamento annullato. Puoi riprovare quando vuoi.');
+          s.oncancel = () => { if (finished) return; inCorsoDa = 0; say('Pagamento annullato. Puoi riprovare quando vuoi.'); };
           s.begin();
         });
       } catch (e) { console.warn('Apple Pay', e); }
@@ -275,10 +337,10 @@
                 if (r && r.status === 'PAYER_ACTION_REQUIRED') await gp.initiatePayerAction({ orderId: id });
                 const d = await capture(id, 'googlepay');
                 if (d.success) { paid(d, 'googlepay'); return { transactionState: 'SUCCESS' }; }
-                if (d.attesa) fail(d); else senza('#dgGoogle', 'Google Pay');
+                if (d.attesa || d.incerto) fail(d); else senza('#dgGoogle', 'Google Pay');
                 return { transactionState: 'ERROR', error: { intent: 'PAYMENT_AUTHORIZATION', message: d.error || 'Pagamento non riuscito', reason: 'PAYMENT_DATA_INVALID' } };
               } catch (err) {
-                console.warn('Google Pay', err); segnala('googlepay', err); senza('#dgGoogle', 'Google Pay');
+                console.warn('Google Pay', err); inCorsoDa = 0; segnala('googlepay', err); senza('#dgGoogle', 'Google Pay');
                 return { transactionState: 'ERROR', error: { intent: 'PAYMENT_AUTHORIZATION', message: 'Pagamento non riuscito', reason: 'PAYMENT_DATA_INVALID' } };
               }
             },
@@ -319,5 +381,5 @@
       ${r.codice ? `<p class="pay-tk-c"><span>Prenotazione</span><b>${esc(r.codice)}</b></p>` : ''}${r.ricevuta ? `<p class="pay-tk-c"><span>Ricevuta</span><b>${esc(r.ricevuta)}</b></p>` : ''}
       ${r.tempo || ''}</div>`;
 
-  window.DGPagaOnline = { mount, regole, ritorno, manutenzione, riepilogo };
+  window.DGPagaOnline = { mount, regole, ritorno, manutenzione, riepilogo, inCorso };
 })();
