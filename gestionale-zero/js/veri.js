@@ -29,6 +29,15 @@ const leggi = async (via, o) => { try { return await chiedi(via, o, await token(
 export const entrato = () => token();
 /* che cosa dice PayPal, adesso, di una prenotazione: funzione del gestionale attuale che legge soltanto. Se non risponde c'è un errore, mai un esito indovinato */
 export const attesta = async id => { const r = await leggi('/functions/v1/dg-paypal', { method: 'POST', body: JSON.stringify({ action: 'attesta', bookingId: id }) }); if (!r?.success || !Array.isArray(r.ordini)) throw new Error(r?.error || 'PayPal non risponde: riprova.'); return r; };
+/* il link per pagare di una prenotazione: si legge il suo codice e si chiede al server se si può pagare e quanto. Non crea ordini, non registra niente */
+export async function codicePaga(id, atteso, chiama = leggi) {
+  const [b] = await chiama('/rest/v1/prenotazioni?' + new URLSearchParams({ select: 'confirmation_token', id: 'eq.' + id, limit: '1' })) || [], codice = b?.confirmation_token;
+  if (!b) throw new Error('Prenotazione non trovata: aggiorna i dati.'); if (!codice) throw new Error('Questa prenotazione non ha ancora il codice per pagare online: apri «Conferma in PDF» nel gestionale di adesso e riprova.');
+  const r = await chiama('/functions/v1/dg-paypal', { method: 'POST', body: JSON.stringify({ action: 'config', bookingId: id, token: codice }) });
+  if (!r?.enabled) throw new Error('Il pagamento online adesso non è attivo.'); if (!r.payable) throw new Error(r.message || 'Per questa prenotazione non si può pagare online.');
+  if (Math.round(Number(r.importo) * 100) !== atteso) throw Object.assign(new Error('Nel frattempo l’importo è cambiato: ho riletto i dati, riapri la prenotazione.'), { cambiata: true });
+  return codice;
+}
 /* un file dell'archivio: è privato, si apre solo con l'accesso */
 export const documento = async via => { const b = await leggi(via, { file: true }); if (!b?.size) throw new Error('File non trovato.'); return b; };
 /* tutte le righe, a pagine da 1000 */

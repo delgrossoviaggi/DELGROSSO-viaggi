@@ -6,7 +6,8 @@ import * as R from '../gestionale-zero/js/regole.js';
 import * as PP from '../gestionale-zero/js/paypal.js';
 import * as E from '../gestionale-zero/js/economia.js';
 import * as U from '../gestionale-zero/js/ufficio.js';
-import { componi, pulisci, bello } from '../gestionale-zero/js/veri.js';
+import * as PO from '../gestionale-zero/js/posti.js';
+import { componi, pulisci, bello, codicePaga } from '../gestionale-zero/js/veri.js';
 import { righe, OGGI } from './gestionale-zero-righe.mjs';
 
 const di = () => componi(righe(), OGGI), P = (s, id) => s.prenotazioni.find(p => p.id === id);
@@ -35,7 +36,7 @@ test('i testi scritti dai clienti non diventano codice', () => {
   assert.doesNotMatch(JSON.stringify(componi(d, OGGI).s.prenotazioni.concat(componi(d, OGGI).s.gite)).replace(/\\?"/g, ''), /[<>`]/);
 });
 test('nessuna scrittura: le sole richieste POST sono accesso, rinnovo, lettura della cassa e lettura di PayPal', () => {
-  const t = readFileSync(new URL('../gestionale-zero/js/veri.js', import.meta.url), 'utf8'); assert.doesNotMatch(t, /'(PATCH|PUT|DELETE)'/); assert.equal(t.match(/method: 'POST'/g).length, 4); assert.deepEqual(t.match(/action: '\w+'/g), ["action: 'attesta'"]); assert.equal(t.match(/fetch\(/g).length, 1);
+  const t = readFileSync(new URL('../gestionale-zero/js/veri.js', import.meta.url), 'utf8'); assert.doesNotMatch(t, /'(PATCH|PUT|DELETE)'/); assert.equal(t.match(/method: 'POST'/g).length, 5); /* «config» con una prenotazione chiede soltanto se si può pagare e quanto */ assert.deepEqual(t.match(/action: '\w+'/g), ["action: 'attesta'", "action: 'config'"]); assert.equal(t.match(/fetch\(/g).length, 1);
 });
 test('gita fatta: chi ha disdetto perde quanto ha pagato; se la gita non parte, si rende', () => {
   const prova = f => { const d = righe(), b = d.prenotazioni.find(p => p.id === 'p1'); b.stato = 'Annullata'; f(d.viaggi.find(v => v.id === b.viaggio_id)); const { s } = componi(d, OGGI); return { p: P(s, 'p1'), q: E.quadroGita(s, P(s, 'p1').gita, OGGI) }; };
@@ -54,4 +55,15 @@ test('operatori: nome di accesso e permessi sono quelli del database', () => {
   assert.deepEqual(U.AREE.map(a => U.puo({ ruolo: 'cassa' }, a)), ['solo vedere', 'tutto', 'tutto', 'niente', 'tutto', 'niente']); assert.deepEqual(U.AREE.map(a => U.puo({ ruolo: 'lettura' }, a)), ['solo vedere', 'solo vedere', 'solo vedere', 'solo vedere', 'solo vedere', 'niente']);
   /* ruolo sconosciuto o mancante: il database non fa passare, la pagina non promette niente */
   assert.equal(U.puo({ ruolo: 'boh', permessi: { cassa: { read: true } } }, 'Soldi e cassa'), 'niente'); assert.equal(U.puo(undefined, 'Bus'), 'niente');
+});
+test('link per pagare: vero, solo per chi deve pagare e con la cifra confermata dal server', async () => {
+  const { s } = di(), id = 'p2', resta = R.residuo(s, P(s, id)), t = PO.testoLink(s, id, 'Nicola', PO.linkPaga(id, 'a+b/c')); assert.ok(resta > 0);
+  assert.match(t, /https:\/\/www\.delgrossoviaggi\.it\/paga\.html#p2\.a%2Bb%2Fc\n/); assert.doesNotMatch(t, /\[|undefined/);
+  assert.equal(PO.noLink(s, id, '2000-01-01'), ''); assert.match(PO.noLink(s, id, '2999-01-01'), /partita/); P(s, id).annullata = true; assert.match(PO.noLink(s, id, '2000-01-01'), /annullata/); P(s, id).annullata = false; P(s, id).totale = R.pagato(s, id); assert.match(PO.noLink(s, id, '2000-01-01'), /già tutto pagato/);
+  const via = [], server = (riga, r) => async (v, o) => { via.push([v, o]); return v.startsWith('/rest/') ? riga : r; }, si = { enabled: true, payable: true, importo: resta / 100 }, C = [{ confirmation_token: 'abc' }];
+  assert.equal(await codicePaga(id, resta, server(C, si)), 'abc');
+  /* si legge e si chiede soltanto: nessun ordine e nessuna registrazione */
+  assert.equal(via.length, 2); assert.equal(via[0][1], undefined); assert.deepEqual(JSON.parse(via[1][1].body), { action: 'config', bookingId: id, token: 'abc' });
+  await assert.rejects(codicePaga(id, resta + 100, server(C, si)), e => e.cambiata === true); await assert.rejects(codicePaga(id, resta, server([], si)), /non trovata/); await assert.rejects(codicePaga(id, resta, server([{ confirmation_token: null }], si)), /codice/);
+  await assert.rejects(codicePaga(id, resta, server(C, { enabled: false })), /non è attivo/); await assert.rejects(codicePaga(id, resta, server(C, { enabled: true, payable: false, message: 'È scaduto.' })), /scaduto/); await assert.rejects(codicePaga(id, resta, async v => { if (v.startsWith('/rest/')) return C; throw new Error('rete'); }), /rete/);
 });
