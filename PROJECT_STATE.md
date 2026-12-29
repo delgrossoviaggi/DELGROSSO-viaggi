@@ -60,7 +60,7 @@
 **Nota test:** `tests/booking-page-smoke.mjs` fallisce da prima (cerca la vecchia pagina di prenotazione).
 
 **Conta di cassa rifatta (29/12)**
-- Patch `supabase/patches/dg117_conta_cassa_rifatta_20261229.sql` pronta e provata con dati finti, NON ESEGUITA: serve il sì di Nicola. Test: `node --test tests/dg117-conta-cassa.mjs` (serve PostgreSQL sul computer).
+- Patch `supabase/patches/dg117_conta_cassa_rifatta_20261229.sql` ESEGUITA con il sì di Nicola: la seconda conta del giorno aggiorna anche `created_at`, quindi il giorno dopo i movimenti non si contano due volte. Conte già salvate invariate. Test: `node --test tests/dg117-conta-cassa.mjs` (serve PostgreSQL sul computer).
 
 ## Nuovo gestionale (`gestionale-zero/`, online dal 28/12/2026)
 - Salvataggio ACCESO e tabella `dg_zero_extra` creata il 28/12/2026 con il sì di Nicola. Per spegnere: `ATTIVO = false` in `js/scrivi.js`. Le righe sotto che dicono «spento» o «non eseguita» sono la storia precedente.

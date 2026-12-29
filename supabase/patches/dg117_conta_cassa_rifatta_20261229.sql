@@ -1,5 +1,5 @@
 -- DG117: conta di cassa rifatta nello stesso giorno (29/12/2026).
--- NON ESEGUITA: serve il sì di Nicola.
+-- ESEGUITA il 29/12/2026 con il sì di Nicola.
 -- Errore: la seconda conta aggiorna l'importo contato ma lascia l'ora della prima (created_at).
 -- Il giorno dopo la cassa riparte da quell'ora e somma di nuovo i movimenti fatti fra le due conte.
 -- Correzione: la seconda conta aggiorna anche created_at. Il resto delle tre funzioni resta uguale.
