@@ -1,5 +1,5 @@
 -- DG120: bus esterno (di un collega) dal gestionale nuovo (29/12/2026).
--- NON ESEGUITA: aspetta il sì di Nicola.
+-- ESEGUITA il 29/12/2026 con il sì di Nicola.
 -- Oggi il bus esterno si mette solo dal gestionale vecchio, con più passaggi separati. Qui ogni richiesta è una: o cambia tutto o non cambia niente.
 --   dg_bus_esterno_v1: la corsa passa su un bus esterno, con i posti dei passeggeri (come dg_cambia_bus_v1).
 --   dg_bis_esterno_v1: si apre un secondo bus, esterno. Lo stesso p_nuovo_id ripetuto non ne apre due.
