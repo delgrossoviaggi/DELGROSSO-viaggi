@@ -1,5 +1,5 @@
 -- DG119: cambio bus in un'operazione sola (29/12/2026).
--- NON ESEGUITA: serve il sì di Nicola.
+-- ESEGUITA il 29/12/2026 con il sì di Nicola.
 -- Oggi la pagina cambia il bus e poi i posti con tante richieste: se la linea cade a metà restano bus e posti sbagliati.
 -- Con questa funzione la richiesta è una: o cambia tutto o non cambia niente.
 -- Aggiunge una funzione nuova; non cambia funzioni esistenti né righe salvate.
