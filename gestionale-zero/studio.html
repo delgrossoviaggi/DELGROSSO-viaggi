@@ -6,6 +6,7 @@
 <meta name="claude:search" content="Prova di gestionale per gite in autobus, con dati finti. Si apre sul pullman vero in uno studio scuro: si apre il tetto, si vedono posti e pagamenti, si prenota e si incassa. Ha calendario, inserimento viaggi con conto dei costi, contabilità, locandine per i social create da sole, flotta, scadenze, clienti, noleggi e un assistente che capisce le frasi scritte e prepara i moduli.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#0a0c10"><meta name="apple-mobile-web-app-title" content="DELGROSSO"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="../GESTIONALE/delgrosso-app-icon-180.png">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Geist:wght@400..900&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:dark;--bg:#0a0c10;--ink:#f4f5f7;--sof:#a4abb6;--v:#ff6a3d;--riga:#ffffff1f}[data-l=bianca]{--v:#f7b733}[data-l=grigia]{--v:#f08fb4}[data-l=limo]{--v:#ff4a63}#app.vetrina :is(.gite,#prossima,.numeri){display:none}#app.vetrina .sotto{padding-bottom:calc(18px + env(safe-area-inset-bottom))}
@@ -52,7 +53,7 @@ header{display:flex;justify-content:space-between;align-items:center;padding:cal
 import * as R from './js/regole.js';
 import * as DB from './js/demo.js';
 import * as AC from './js/accesso.js';
-import * as V from './js/veri.js'; import * as W from './js/scrivi.js';
+import * as V from './js/veri.js'; import * as W from './js/scrivi.js'; import * as TEL from './js/avvisi.js';
 import { daFesteggiare, festa, fotoPosto } from './js/vivo.js';
 import { sezioni, esc, eur, dt, pl } from './js/sezioni.js';
 const $ = q => document.querySelector(q), oggi = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' }), /* sul sito vero si aprono i dati veri; la prova con dati finti resta con ?dati=prova */
@@ -136,7 +137,7 @@ const A = { oggi, chi: vero?.chi || AC.dentro(s.operatori) || 'Nicola', get vero
   vetrina(id) { vet = id; aperto = false; vai(); A.vai('bus', true); },
   vai(k, guarda) { if (B?.seduto) siedi(0); if (!guarda) esci(k); if ($('#foglio').open) $('#foglio').close(); S.mostra(k); if (k === 'bus') mettiFoto(false); if (location.hash.slice(1) !== k) location.hash = k; },
   azzera() { if (VERO) return; DB.azzera(); s = DB.crea(oggi); g = lista()[0]; nb = 0; aperto = false; vai(); A.vai('bus'); S.mostra('bus'); avviso('Dati di prova ripristinati'); } };
-const S = sezioni(A); addEventListener('hashchange', () => { const k = location.hash.slice(1); if (k === S.ora) return; if (B?.seduto) siedi(0); esci(); S.mostra(k); if (S.ora === 'bus') mettiFoto(false); });
+const S = sezioni(A); addEventListener('hashchange', () => { const k = location.hash.slice(1); if (k === S.ora) return; if (/^apri-/.test(k)) return apriAvviso(k); if (B?.seduto) siedi(0); esci(); S.mostra(k); if (S.ora === 'bus') mettiFoto(false); });
 document.addEventListener('keydown', e => { if (e.key === '/' && !$('#foglio').open && !document.documentElement.dataset.web && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); S.piu(); } });
 $('#avviso').addEventListener('click', e => { if (!e.target.closest('[data-indietro]') || !prima) return; s = prima; prima = null; if (!s.gite.some(x => x.id === g.id)) { g = lista()[0] || s.gite.at(-1); nb = 0; vai(); if (S.ora === 'gita') A.vai('bus'); } DB.salva(oggi, s); ridisegna(); avviso('Operazione annullata'); });
 function accedi() { document.body.classList.add('fuori'); AC.schermata($('#accesso'), s.operatori, (o, web) => { A.chi = o; S.suona(); document.body.classList.remove('fuori'); if (web) S.web(); else S.mostra(S.ora); avviso('Ciao ' + o); }); }
@@ -145,7 +146,15 @@ if (!VERO && !AC.dentro(s.operatori)) accedi();
 if (VERO) { let leggo = false, ultima = Date.now(), segno = ''; const rileggi = async (subito) => { if (leggo || salvo || appelli || document.hidden || $('#foglio').open || (!subito && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))) return; leggo = true; try { const x0 = await V.spia(); if (subito !== 1 && x0 === segno && Date.now() - ultima < 6e5) return; segno = x0; const io = ++giro, x = await V.carica(oggi); if (io === giro && !$('#foglio').open) { vero = x; s = x.s; ultima = Date.now(); if (!s.gite.some(y => y.id === g.id)) { g = lista()[0] || s.gite.at(-1); nb = 0; vai(); } ridisegna(); } if (subito === 1) avviso('Dati aggiornati'); } catch (e) { if (e.fuori) return V.esci(); if (subito === 1) avviso(e.message); } finally { leggo = false; } }; A.rileggi = () => rileggi(1); setInterval(rileggi, 60000); document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - ultima > 20000) rileggi(2); }); }
 /* pagina lasciata aperta oltre mezzanotte: si ricarica, o «oggi» resterebbe ieri */
 const nuovoGiorno = () => { if (!document.hidden && !salvo && !appelli && !$('#foglio').open && new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' }) !== oggi) location.reload(); }; setInterval(nuovoGiorno, 60000); document.addEventListener('visibilitychange', nuovoGiorno);
-testi(); S.prossima(); vista(); mettiFoto(true); S.mostra(location.hash.slice(1)); S.suona();
+/* avviso toccato sul telefono: apre la prenotazione, la gita o il preventivo. Se è appena arrivato prima si rilegge; se qualcuno sta scrivendo un modulo non si tocca niente */
+async function apriAvviso(k) {
+  if (!VERO) return A.vai('oggi'); if (salvo || appelli || $('#foglio').open && $('#foglio form')) return avviso('C’è una novità: finisci qui, poi guarda le notifiche.');
+  if ($('#foglio').open) $('#foglio').close(); let m = TEL.meta(s, k); if (!m) { try { await rileggiTutto(); } catch (e) { if (e.fuori) return V.esci(); } m = TEL.meta(s, k); }
+  if (!m) { A.vai('notifiche'); return avviso('Non la trovo: forse è stata annullata.'); } if (m.vai) return A.vai(m.vai);
+  if (m.az !== 'gita') A.vai(m.az === 'preventivo' ? 'preventivi' : 'notifiche'); const b = document.createElement('button'); b.hidden = true; b.dataset.az = m.az; b.dataset.id = m.id; document.body.append(b); b.click(); b.remove();
+}
+if (VERO && 'serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { const k = e.data?.dgVai; if (typeof k === 'string' && /^[a-z0-9-]{2,70}$/i.test(k)) apriAvviso(k); });
+testi(); S.prossima(); vista(); mettiFoto(true); S.mostra(location.hash.slice(1)); S.suona(); if (/^#apri-/.test(location.hash)) apriAvviso(location.hash.slice(1));
 try {
   const [{ bus3d }] = await Promise.all([import('./js/bus3d.js'), document.fonts?.load('800 20px Archivo').catch(() => 0)]);
   B = bus3d($('#tela'), { zona: () => { const r = $('#zona').getBoundingClientRect(), t = $('#tela').getBoundingClientRect(), m = innerWidth < 900 ? 12 : 60; return { x: r.left - t.left + m, y: r.top - t.top + 8, w: r.width - m * 2, h: Math.max(80, r.height - 14) }; },

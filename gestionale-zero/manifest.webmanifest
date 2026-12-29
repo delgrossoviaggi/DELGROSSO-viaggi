@@ -1,0 +1,17 @@
+{
+  "id": "/gestionale-zero/studio.html",
+  "name": "DELGROSSO Gestionale nuovo",
+  "short_name": "DELGROSSO",
+  "description": "Gestionale DELGROSSO Viaggi & Limousine Bus",
+  "lang": "it",
+  "start_url": "./studio.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0a0c10",
+  "theme_color": "#0a0c10",
+  "icons": [
+    { "src": "../GESTIONALE/assets/delgrosso-app-icon-180.png", "sizes": "180x180", "type": "image/png", "purpose": "any" },
+    { "src": "../GESTIONALE/assets/delgrosso-app-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

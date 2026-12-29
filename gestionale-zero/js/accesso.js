@@ -1,7 +1,7 @@
 /* ACCESSO, come nel gestionale attuale: nome operatore e password, si resta dentro finché non si esce.
    Qui è una prova: la password è una parola finta, non si manda niente in rete e quella vera non va scritta.
    Con i dati veri si userà la stessa funzione di adesso (dg2-operator-login) e la stessa sessione vale per la versione app e per quella web. */
-export const GESTIONALE_ATTUALE = 'https://www.delgrossoviaggi.it/GESTIONALE/index.html', AVVISI_TELEFONO = 'https://www.delgrossoviaggi.it/GESTIONALE/nuovo/#/impostazioni';
+export const GESTIONALE_ATTUALE = 'https://www.delgrossoviaggi.it/GESTIONALE/index.html';
 const K = 'dg-zero-dentro', PAROLA = 'prova';
 export const dentro = operatori => { try { const c = localStorage.getItem(K); return operatori.includes(c) ? c : ''; } catch { return ''; } };
 export function verifica(operatori, nome, password) { const o = operatori.find(o => o.toLowerCase() === String(nome).trim().toLowerCase()); if (!o || String(password).trim().toLowerCase() !== PAROLA) throw new Error('Nome o password non corretti.'); return o; }

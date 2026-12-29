@@ -14,8 +14,9 @@ export const salva = (s, d, ctx) => R.esegui(s, ctx, '', n => {
   if (era) Object.assign(era, x); else n.preventivi.push({ id: ctx.id, numero: '', ...x, messaggio: '', stato: 'Nuovo', sito: false, ora: ctx.ora }); return `Preventivo per ${chiE(x)}`;
 });
 export const segna = (s, d, ctx) => R.esegui(s, ctx, '', n => { const q = R.trova(n.preventivi, d.id, 'Preventivo'); if (!STATI.includes(d.stato)) throw new Error('Stato non valido.'); if (q.stato === 'Convertito') throw new Error('È già diventato una prenotazione.'); q.stato = d.stato; return `Preventivo per ${chiE(q)}: ${d.stato.toLowerCase()}`; });
-/* il PDF lo fa il server: gli dà il numero definitivo e ne tiene una copia. Senza prezzo non parte */
-export const emetti = (s, d, ctx) => R.esegui(s, ctx, '', n => { const q = R.trova(n.preventivi, d.id, 'Preventivo'); if (!q.importo) throw new Error('Prima scrivi l’importo: tocca «Prepara».'); return `PDF del preventivo per ${chiE(q)}`; });
+/* il PDF lo fa il server: gli dà il numero definitivo e ne tiene una copia. Senza prezzo non parte; senza offerta nemmeno, perché il server al suo posto metterebbe il messaggio scritto dal cliente */
+export const SENZA = 'Prima scrivi la tua offerta: è il testo che il cliente legge nel PDF.';
+export const emetti = (s, d, ctx) => R.esegui(s, ctx, '', n => { const q = R.trova(n.preventivi, d.id, 'Preventivo'); if (!q.importo) throw new Error('Prima scrivi l’importo: tocca «Prepara».'); if (!q.dettagli) throw new Error(SENZA); return `PDF del preventivo per ${chiE(q)}`; });
 export const testo = (q, chi, giorno) => `Buongiorno ${(q.nome || chiE(q)).split(' ')[0]}, le mando il preventivo${q.numero ? ' ' + q.numero : ''} per ${q.a || 'il servizio richiesto'}${giorno ? ' del ' + giorno : ''}. Resto a disposizione per qualsiasi domanda.\n${chi}, DELGROSSO Viaggi`;
 
 /* ---------- dalla riga del database ---------- */
