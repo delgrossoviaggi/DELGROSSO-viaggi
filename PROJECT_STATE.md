@@ -48,7 +48,8 @@
 
 **Sicurezza (29/12)**
 - Funzioni Supabase `send-noleggio-payment-receipt` e `delgrosso-ai360-v3` (non usate dalle pagine): ora solo operatori attivi. Prima bastava la chiave pubblica o un accesso qualsiasi.
-- Approvati da Nicola il 29/12: intestazioni di sicurezza in `vercel.json` e patch `supabase/patches/dg116_limiti_richieste_sito_20261229.sql` (limiti a prenotazioni e preventivi dal sito; gli operatori non sono toccati). Prima di dirla attiva controllare che esistano gli inneschi `dg116_limiti_sito`.
+- Intestazioni di sicurezza in `vercel.json`: online.
+- Patch `supabase/patches/dg116_limiti_richieste_sito_20261229.sql` (limiti a prenotazioni e preventivi dal sito): NON ATTIVA e DA NON ESEGUIRE. Nicola il 29/12 ha scritto che sul sito non vuole limiti. Serve una sua nuova richiesta esplicita.
 - Se il repository diventa privato, su Vercel Hobby vanno online solo i commit di Nicola: pubblicare sempre unendo la PR da GitHub.
 
 **Prezzi e locandine (26/12)**
