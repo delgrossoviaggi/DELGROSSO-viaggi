@@ -37,18 +37,22 @@ function normalize(bus,trip){
   return tpl.rows.map(r=>({cells:r.map(c=>typeof c==='number'?{type:'seat',id:String(c),label:String(c),status:'available'}:{type:c})}));
 }
 
-const S={pay:null,trips:[],trip:null,rows:[],booked:new Set(),sel:[],max:0,stops:[],prices:{},step:1,form:{nome:'',cognome:'',telefono:'',email:'',note:'',fermata:'',waGite:false},token:0,busName:''};
+const S={info:{},pay:null,trips:[],trip:null,rows:[],booked:new Set(),sel:[],max:0,stops:[],prices:{},step:1,form:{nome:'',cognome:'',telefono:'',email:'',note:'',fermata:'',waGite:false},token:0,busName:''};
 
 function setStep(n){S.step=n;stepper.querySelectorAll('li').forEach(li=>{if(Number(li.dataset.s)<=n)li.dataset.on='';else delete li.dataset.on});window.scrollTo({top:0,behavior:'smooth'})}
 function bar(html){let b=$('#bookBar');if(!html){if(b)b.remove();document.body.classList.remove('has-bar');return}if(!b){b=document.createElement('div');b.id='bookBar';b.className='bar';document.body.appendChild(b)}b.innerHTML=html;document.body.classList.add('has-bar')}
 /* PREZZO PER FERMATA: da alcune fermate si può pagare diverso (es. San Giovanni Rotondo 60 € invece di 50 €).
    S.prices ha solo le fermate con un loro prezzo; le altre pagano il prezzo della gita. Il totale vero lo calcola il gestionale. */
+/* orario e ritrovo della fermata scelta: quello generale della gita vale solo per la prima fermata */
+const infoStop=()=>S.info[S.form.fermata]||{};
+const haOrari=()=>Object.values(S.info).some(x=>x.ora);
+const oraStop=t=>haOrari()?(infoStop().ora||''):hhmm(t.ora_partenza);
 const basePrice=()=>Number(S.trip&&S.trip.prezzo||0);
 const ownP=s=>Object.prototype.hasOwnProperty.call(S.prices,s)&&S.prices[s]!==basePrice()?S.prices[s]:null;
 const anyOwn=()=>S.stops.some(s=>ownP(s)!=null);
 const unit=()=>S.form.fermata&&Object.prototype.hasOwnProperty.call(S.prices,S.form.fermata)?S.prices[S.form.fermata]:basePrice();
 const priceText=t=>S.trip===t&&anyOwn()?`da ${eur(Math.min(basePrice(),...S.stops.map(s=>ownP(s)??basePrice())))} a persona`:`${eur(t.prezzo)} a persona`;
-const tripHead=t=>`<div class="card" style="display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap"><div><h2 style="font-size:1.35rem">${esc(tripName(t))}</h2><p class="muted" style="margin-top:4px">${esc(cap(dLong(t.data_partenza)))}${hhmm(t.ora_partenza)?' · ore '+hhmm(t.ora_partenza):''} · ${priceText(t)}</p></div>${S.trips.length>1?'<button class="btn btn-chiaro btn-piccolo" type="button" data-a="change">Cambia gita</button>':''}</div>`;
+const tripHead=t=>`<div class="card" style="display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap"><div><h2 style="font-size:1.35rem">${esc(tripName(t))}</h2><p class="muted" style="margin-top:4px">${esc(cap(dLong(t.data_partenza)))}${hhmm(t.ora_partenza)?' · dalle ore '+hhmm(t.ora_partenza):''} · ${priceText(t)}</p></div>${S.trips.length>1?'<button class="btn btn-chiaro btn-piccolo" type="button" data-a="change">Cambia gita</button>':''}</div>`;
 function avail(t){return typeof gestTripAvailability==='function'?gestTripAvailability(t):{soldOut:false,known:false,free:0}}
 
 /* ---------- passo 1a: scelta gita ---------- */
@@ -63,7 +67,7 @@ function viewPick(){
 
 /* ---------- passo 1b: posti ---------- */
 async function loadTrip(t){
-  const tok=++S.token;S.trip=t;S.sel=[];S.booked=new Set();S.rows=[];S.max=0;S.stops=[];S.prices={};
+  const tok=++S.token;S.trip=t;S.sel=[];S.booked=new Set();S.rows=[];S.max=0;S.stops=[];S.prices={};S.info={};
   setStep(1);bar('');
   box.innerHTML=tripHead(t)+'<div class="skeleton" style="height:420px;margin-top:16px"></div>';
   history.replaceState(null,'',`prenota.html?viaggio=${encodeURIComponent(t.id)}`);
@@ -78,6 +82,7 @@ async function loadTrip(t){
     let st=(stops||[]).map(x=>typeof x==='string'?x:String(x&&x.nome||'')).map(x=>x.trim()).filter(Boolean);
     if(!st.length)st=String(t.luogo_partenza||'').split(/\s*(?:\||;|,|\n|\/|•|\s+-\s+)\s*/).map(x=>x.trim()).filter(Boolean);
     S.stops=[...new Set(st)];
+    (stops||[]).forEach(x=>{if(x&&typeof x==='object'&&x.nome)S.info[String(x.nome).trim()]={ora:hhmm(x.orario),dove:String(x.punto_incontro||'').trim()}});
     (stops||[]).forEach(x=>{if(x&&typeof x==='object'&&x.prezzo!=null&&x.prezzo!==''&&Number.isFinite(Number(x.prezzo)))S.prices[String(x.nome||'').trim()]=Number(x.prezzo)});
     if(S.form.fermata&&!S.stops.includes(S.form.fermata))S.form.fermata='';
     const seats=seatList(),cap=Number(t.posti_totali||0);
@@ -159,9 +164,9 @@ function viewData(){
    <form class="card form" id="dataForm" novalidate>
     <h2 style="font-size:1.35rem">I tuoi dati</h2>
     <div class="two"><label class="field">Nome<input name="nome" required autocomplete="given-name" value="${esc(f.nome)}"></label><label class="field">Cognome<input name="cognome" required autocomplete="family-name" value="${esc(f.cognome)}"></label></div>
-    <label class="field">Telefono <small>ti chiamiamo solo per questa prenotazione</small><input name="telefono" type="tel" inputmode="tel" required autocomplete="tel" value="${esc(f.telefono)}"></label>
+    <label class="field">Telefono <small>ti contattiamo solo per questa prenotazione</small><input name="telefono" type="tel" inputmode="tel" required autocomplete="tel" value="${esc(f.telefono)}"></label>
     <fieldset class="field" style="border:0;padding:0;margin:0"><legend style="margin-bottom:8px">Da dove sali?</legend>
-     <div class="filters" style="flex-wrap:wrap;overflow:visible">${S.stops.map(s=>`<button class="chip" type="button" data-stop="${esc(s)}" aria-pressed="${f.fermata===s}">${esc(nice(s))}</button>`).join('')||'<span class="muted">Fermate da confermare con noi.</span>'}</div>
+     <div class="filters" style="flex-wrap:wrap;overflow:visible">${S.stops.map(s=>`<button class="chip" type="button" data-stop="${esc(s)}" aria-pressed="${f.fermata===s}">${esc(nice(s))}${S.info[s]&&S.info[s].ora?` · ${S.info[s].ora}`:''}</button>`).join('')||'<span class="muted">Fermate da confermare con noi.</span>'}</div>
     </fieldset>
     <label class="field">E-mail <small>(facoltativa)</small><input name="email" type="email" autocomplete="email" value="${esc(f.email)}"></label>
     <label class="field">Note <small>(facoltative: esigenze, bambini, posti vicini…)</small><textarea name="note" rows="3">${esc(f.note)}</textarea></label>
@@ -182,7 +187,7 @@ function checkData(){
 }
 
 /* ---------- passo 3: conferma ---------- */
-function contacts(){return window.DGReceipt&&DGReceipt.stopContacts?DGReceipt.stopContacts(S.form.fermata):[{nome:'Raffaele DELGROSSO',tel:'320 573 0466'},{nome:'Nicola',tel:'366 212 7916'}]}
+function contacts(){return window.DGReceipt&&DGReceipt.stopContacts?DGReceipt.stopContacts(S.form.fermata):[{nome:'WhatsApp',tel:'320 881 5899'}]}
 const intero=()=>typeof dgPagamentoIntero==='function'&&dgPagamentoIntero(S.trip);
 /* pagamento online obbligatorio (come Trenitalia): vale quando PayPal è collegato e la regola è attiva nel gestionale */
 const obbl=()=>!!(S.pay&&S.pay.enabled&&S.pay.obbligatorio);
@@ -195,15 +200,16 @@ function viewConfirm(){
    <h2>Controlla e conferma</h2>
    <div>
     <div class="sum-line"><span>Gita</span><b>${esc(tripName(t))}</b></div>
-    <div class="sum-line"><span>Data</span><b>${esc(cap(dLong(t.data_partenza)))}${hhmm(t.ora_partenza)?' · ore '+hhmm(t.ora_partenza):''}</b></div>
-    <div class="sum-line"><span>Fermata</span><b>${esc(nice(f.fermata))}</b></div>
+    <div class="sum-line"><span>Data</span><b>${esc(cap(dLong(t.data_partenza)))}</b></div>
+    <div class="sum-line"><span>Fermata</span><b>${esc(nice(f.fermata))}${infoStop().dove?' · '+esc(infoStop().dove):''}</b></div>
+    <div class="sum-line"><span>Orario</span><b>${oraStop(t)?'ore '+oraStop(t):'da confermare'}</b></div>
     <div class="sum-line"><span>Posti</span><b>${S.sel.slice().sort((a,b)=>a-b).join(', ')}</b></div>
     ${anyOwn()?`<div class="sum-line"><span>A persona</span><b>${eur(unit())}</b></div>`:''}
     <div class="sum-line"><span>Nome</span><b>${esc(f.nome+' '+f.cognome)}</b></div>
     <div class="sum-line"><span>Telefono</span><b>${esc(f.telefono)}</b></div>
    </div>
    <div class="sum-total">${eur(total())} <small class="muted" style="font:500 .95rem var(--f-ui)">totale</small></div>
-   <div class="note-box">${obbl()?`<b>Si paga solo online, non in contanti.</b> Dopo la conferma paghi subito ${eur(total())} con carta (anche prepagata), Apple Pay, Google Pay o PayPal. Hai ${durata()} di tempo: se non paghi, la prenotazione si annulla da sola e i posti tornano liberi. ${typeof dgTestoMinimo==='function'?dgTestoMinimo():''} Per informazioni: ${contacts().map(c=>`<b>${esc(c.nome)}</b> (${esc(c.tel)})`).join(' o ')}.`:intero()?`<b>I posti si bloccano solo con il pagamento.</b> Finché non paghi non sono garantiti e possono essere dati ad altri. Appena confermi, chiama e paga subito ${eur(total())} in contanti a `:'<b>Acconto entro 2 giorni.</b> Trascorsi 2 giorni dalla prenotazione, se i posti non sono stati bloccati con un acconto, verranno svincolati immediatamente. L’acconto si versa in contanti a '}${obbl()?'':contacts().map(c=>`<b>${esc(c.nome)}</b> (${esc(c.tel)})`).join(' o ')+'.'}</div>
+   <div class="note-box">${obbl()?`<b>Si paga solo online, non in contanti.</b> Dopo la conferma paghi subito ${eur(total())} con carta (anche prepagata), Apple Pay, Google Pay o PayPal. Hai ${durata()} di tempo: se non paghi, la prenotazione si annulla da sola e i posti tornano liberi. ${typeof dgTestoMinimo==='function'?dgTestoMinimo():''} Per informazioni scrivici: ${contacts().map(c=>`<b>${esc(c.nome)}</b> (${esc(c.tel)})`).join(' o ')}.`:intero()?`<b>I posti si bloccano solo con il pagamento.</b> Finché non paghi non sono garantiti e possono essere dati ad altri. Appena confermi, scrivici e paga subito ${eur(total())} in contanti a `:'<b>Acconto entro 2 giorni.</b> Trascorsi 2 giorni dalla prenotazione, se i posti non sono stati bloccati con un acconto, verranno svincolati immediatamente. L’acconto si versa in contanti a '}${obbl()?'':contacts().map(c=>`<b>${esc(c.nome)}</b> (${esc(c.tel)})`).join(' o ')+'.'}</div>
    <p class="err" id="sendErr" hidden></p>
    <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn btn-chiaro" type="button" data-a="back2">Modifica</button><button class="btn btn-oro" type="button" data-a="send" id="sendBtn" style="flex:1">${obbl()?'Conferma e paga':'Conferma la prenotazione'}</button></div>
   </div>`;
@@ -259,15 +265,15 @@ async function done(result,t,seats){
   const posti=(result.posti||seats).map(Number).filter(Number.isFinite).sort((a,b)=>a-b);
   const tot=Number.isFinite(Number(result.totale))&&Number(result.totale)>=0?Number(result.totale):Number(t.prezzo||0)*posti.length;
   const code=String(result.numero||result.confirmationNumber||result.id_prenotazione||result.codice||'');
-  const data={riferimento:code,viaggio:t.titolo||t.destinazione||'Viaggio',data:typeof gestFmtDate==='function'?gestFmtDate(t.data_partenza):dLong(t.data_partenza),ora:hhmm(t.ora_partenza),nome:S.form.nome,cognome:S.form.cognome,telefono:S.form.telefono,fermataPartenza:S.form.fermata,numeroPosti:posti.length,posti,prezzo:posti.length?tot/posti.length:0,totale:tot,intero:intero()};
+  const data={riferimento:code,viaggio:t.titolo||t.destinazione||'Viaggio',data:typeof gestFmtDate==='function'?gestFmtDate(t.data_partenza):dLong(t.data_partenza),ora:oraStop(t),nome:S.form.nome,cognome:S.form.cognome,telefono:S.form.telefono,fermataPartenza:S.form.fermata,numeroPosti:posti.length,posti,prezzo:posti.length?tot/posti.length:0,totale:tot,intero:intero()};
   box.innerHTML=`<div class="card stack" style="max-width:720px">
    <div class="ok-box">${data.intero?`<b>Richiesta registrata.</b> Posti ${esc(posti.join(', '))}: paga subito per bloccarli.`:`<b>Prenotazione registrata.</b> I posti ${esc(posti.join(', '))} sono riservati per te.`}</div>
    <div><span class="muted small">Codice prenotazione</span><div class="done-code">${esc(code||'—')}</div></div>
    <section class="pay-online" id="payOnline" hidden></section>
    <a class="btn btn-oro" id="pdfBtn" aria-disabled="true">Preparo la conferma in PDF…</a>
    <p class="muted small" id="pdfStatus" role="status"></p>
-   <div class="note-box">${data.intero?`<b>Paga subito ${eur(tot)} per bloccare i posti.</b> Chiama ora uno dei numeri qui sotto e paga l’intero importo in contanti. Finché non paghi, i posti non sono garantiti e possono essere dati ad altri.`:'<b>Ora manca solo l’acconto.</b> Versalo in contanti entro 2 giorni dalla prenotazione. Trascorsi 2 giorni, se i posti non sono stati bloccati con un acconto, verranno svincolati immediatamente.'}</div>
-   <div class="people">${contacts().map(c=>`<a class="person" href="tel:+39${esc(c.tel.replace(/\s+/g,''))}"><b>${esc(c.nome)}</b><span class="tel">${esc(c.tel)}</span><span>Tocca per chiamare</span></a>`).join('')}</div>
+   <div class="note-box">${data.intero?`<b>Paga subito ${eur(tot)} per bloccare i posti.</b> Scrivici ora su WhatsApp e paga l’intero importo in contanti. Finché non paghi, i posti non sono garantiti e possono essere dati ad altri.`:'<b>Ora manca solo l’acconto.</b> Versalo in contanti entro 2 giorni dalla prenotazione. Trascorsi 2 giorni, se i posti non sono stati bloccati con un acconto, verranno svincolati immediatamente.'}</div>
+   <div class="people">${contacts().map(c=>`<a class="person wa" href="${WA}" target="_blank" rel="noopener"><b>${esc(c.nome)}</b><span class="tel">${esc(c.tel)}</span><span>Solo messaggi, niente chiamate</span></a>`).join('')}</div>
    <p style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn btn-chiaro" href="viaggi.html">Torna alle partenze</a><a class="btn btn-wa" href="${WA}?text=${encodeURIComponent('Buongiorno, ho prenotato online. Codice '+code+', posti '+posti.join(', ')+'.')}" target="_blank" rel="noopener">Scrivici su WhatsApp</a></p>
   </div>`;
   const pdfBtn=$('#pdfBtn'),st=$('#pdfStatus');
@@ -284,11 +290,11 @@ function payOnline(result,data,posti,tot,pdfBtn,st){
   DGPagaOnline.mount(el,{bookingId,token,intero:data.intero,onPaid:async p=>{
     const ok=box.querySelector('.ok-box'),nb=box.querySelector('.note-box');
     if(ok)ok.innerHTML=`<b>Prenotazione pagata.</b> I posti ${esc(posti.join(', '))} sono bloccati per te.`;
-    if(nb)nb.innerHTML=`<b>Hai pagato ${eur(p.importo)} online.</b> Non devi versare altro in contanti. Conserva la conferma in PDF; per qualsiasi domanda chiamaci o scrivici su WhatsApp.`;
+    if(nb)nb.innerHTML=`<b>Hai pagato ${eur(p.importo)} online.</b> Non devi versare altro in contanti. Conserva la conferma in PDF; per qualsiasi domanda scrivici su WhatsApp.`;
     try{const b=await DGReceipt.generate({...data,pagatoOnline:p});pdfBtn.href=URL.createObjectURL(b);pdfBtn.removeAttribute('aria-disabled');pdfBtn.textContent='Scarica la conferma in PDF';st.textContent='Conferma aggiornata con il pagamento: salvala.'}catch(e){console.error(e)}
   }}).then(r=>{
     if(!r||!r.ok)return;const nb=box.querySelector('.note-box');if(!nb||!data.intero)return;
-    nb.innerHTML=`<b>Paga subito ${eur(tot)} per bloccare i posti:</b> online qui sopra, oppure in contanti chiamando uno dei numeri qui sotto. Finché non paghi, i posti non sono garantiti e possono essere dati ad altri.`;
+    nb.innerHTML=`<b>Paga subito ${eur(tot)} per bloccare i posti:</b> online qui sopra, oppure in contanti scrivendoci su WhatsApp. Finché non paghi, i posti non sono garantiti e possono essere dati ad altri.`;
   }).catch(e=>console.warn('Pagamento online',e));
 }
 /* ---------- pagamento online obbligatorio: posti bloccati per pochi minuti, conferma e PDF solo a pagamento fatto ---------- */
@@ -297,7 +303,7 @@ function doneOnline(result,t,seats){
   const posti=(result.posti||seats).map(Number).filter(Number.isFinite).sort((a,b)=>a-b);
   const tot=Number.isFinite(Number(result.totale))&&Number(result.totale)>=0?Number(result.totale):Number(t.prezzo||0)*posti.length;
   const code=String(result.numero||result.confirmationNumber||result.id_prenotazione||result.codice||'');
-  const data={riferimento:code,viaggio:t.titolo||t.destinazione||'Viaggio',data:typeof gestFmtDate==='function'?gestFmtDate(t.data_partenza):dLong(t.data_partenza),ora:hhmm(t.ora_partenza),nome:S.form.nome,cognome:S.form.cognome,telefono:S.form.telefono,fermataPartenza:S.form.fermata,numeroPosti:posti.length,posti,prezzo:posti.length?tot/posti.length:0,totale:tot,intero:true};
+  const data={riferimento:code,viaggio:t.titolo||t.destinazione||'Viaggio',data:typeof gestFmtDate==='function'?gestFmtDate(t.data_partenza):dLong(t.data_partenza),ora:oraStop(t),nome:S.form.nome,cognome:S.form.cognome,telefono:S.form.telefono,fermataPartenza:S.form.fermata,numeroPosti:posti.length,posti,prezzo:posti.length?tot/posti.length:0,totale:tot,intero:true};
   const bookingId=String(result.id||'').trim(),token=String(result.token||'').trim();
   box.innerHTML=`<div class="card stack" style="max-width:720px">
    <div class="ok-box" id="onlineHead"><b>Posti ${esc(posti.join(', '))} bloccati per te.</b> Completa il pagamento per confermare la prenotazione.</div>
@@ -308,7 +314,7 @@ function doneOnline(result,t,seats){
    <p class="muted small" id="pdfStatus" role="status"></p>
    <div id="payLink"></div>
    <div class="note-box" id="payNote"><b>La prenotazione è confermata solo dopo il pagamento online.</b> Non si accettano contanti. Se non paghi entro il tempo indicato, la prenotazione si annulla da sola e i posti tornano liberi.</div>
-   <div class="people">${contacts().map(c=>`<a class="person" href="tel:+39${esc(c.tel.replace(/\s+/g,''))}"><b>${esc(c.nome)}</b><span class="tel">${esc(c.tel)}</span><span>Per informazioni</span></a>`).join('')}</div>
+   <div class="people">${contacts().map(c=>`<a class="person wa" href="${WA}" target="_blank" rel="noopener"><b>${esc(c.nome)}</b><span class="tel">${esc(c.tel)}</span><span>Solo messaggi, niente chiamate</span></a>`).join('')}</div>
    <p style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn btn-chiaro" href="viaggi.html">Torna alle partenze</a><a class="btn btn-wa" href="${WA}?text=${encodeURIComponent('Buongiorno, ho prenotato online. Codice '+code+', posti '+posti.join(', ')+'.')}" target="_blank" rel="noopener">Scrivici su WhatsApp</a></p>
   </div>`;
   const el=$('#payOnline'),timer=$('#payTimer'),pdfBtn=$('#pdfBtn'),st=$('#pdfStatus');

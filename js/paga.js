@@ -15,10 +15,10 @@
   if (mb && hdr) mb.addEventListener('click', () => { const o = hdr.classList.toggle('open'); mb.setAttribute('aria-expanded', String(o)); mb.setAttribute('aria-label', o ? 'Chiudi il menu' : 'Apri il menu'); });
   document.querySelectorAll('[data-year]').forEach(x => { x.textContent = new Date().getFullYear(); });
   if (!box) return;
-  const CONTATTI = `<p class="muted small">Per informazioni: <a href="tel:+393205730466">Raffaele 320 573 0466</a> · <a href="tel:+393662127916">Nicola 366 212 7916</a> · <a href="https://wa.me/393208815899" target="_blank" rel="noopener">WhatsApp 320 881 5899</a></p>`;
+  const CONTATTI = `<p class="muted small">Per informazioni: <a href="https://wa.me/393208815899" target="_blank" rel="noopener">WhatsApp 320 881 5899</a> (solo messaggi)</p>`;
   const MOTIVI = {
     GIA_PAGATA: ['Questa prenotazione è già pagata', 'Non devi pagare altro. Grazie e buon viaggio con DELGROSSO!', 'ok'],
-    ANNULLATA: ['Questa prenotazione non è più attiva', 'Risulta annullata: se pensi che sia un errore scrivici o chiamaci.', 'err'],
+    ANNULLATA: ['Questa prenotazione non è più attiva', 'Risulta annullata: se pensi che sia un errore scrivici su WhatsApp.', 'err'],
     SCADUTA: ['Il tempo per pagare è scaduto', 'La prenotazione si è annullata e i posti sono tornati liberi. Puoi prenotare di nuovo dal sito.', 'err'],
     PARTITA: ['La gita è già partita', 'Per questa prenotazione non si può più pagare online.', 'err'],
     PRENOTAZIONE_NON_TROVATA: ['Link non valido', 'Il link è incompleto o non corrisponde a nessuna prenotazione. Chiedi a DELGROSSO di mandartelo di nuovo.', 'err']

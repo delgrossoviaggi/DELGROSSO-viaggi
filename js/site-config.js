@@ -2,9 +2,9 @@
 window.DG_CONFIG={
  brand:'DELGROSSO Viaggi & Limousine Bus',
  contactsReady:true,
- contacts:{phone:'366 212 7916',whatsapp:'320 881 5899',email:'info@delgrossoviaggi.it',address:'',instagram:'https://www.instagram.com/delgrosso_viaggi_/',facebook:'https://www.facebook.com/profile.php?id=61585620590672'},
+ contacts:{phone:'',whatsapp:'320 881 5899',email:'info@delgrossoviaggi.it',address:'',instagram:'https://www.instagram.com/delgrosso_viaggi_/',facebook:'https://www.facebook.com/profile.php?id=61585620590672'},
  contactsExtra:{
-  phones:[{name:'Raffaele',number:'320 573 0466'},{name:'Nicola',number:'366 212 7916'}],
+  phones:[],
   social:[
    {network:'Facebook',label:'DELGROSSO VIAGGI & LIMOUSINE BUS',url:'https://www.facebook.com/profile.php?id=61585620590672'},
    {network:'Facebook',label:'LIMOUSINE BUS',url:'https://www.facebook.com/profile.php?id=61552174581411'},

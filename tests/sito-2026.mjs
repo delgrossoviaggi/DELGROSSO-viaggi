@@ -9,7 +9,7 @@ for(const p of pages){
   assert(h.includes('assets/sito.css?v='),p+': manca il foglio di stile');
   assert(h.includes('lang="it"'),p);
   assert(!/fonts\.googleapis|fonts\.gstatic/.test(h),p+': niente font da Google');
-  assert(h.includes('320 573 0466')&&h.includes('366 212 7916'),p+': contatti nel piè di pagina');
+  assert(h.includes('320 881 5899')&&!/320 ?573 ?0466|366 ?212 ?7916|href="tel:/.test(h),p+': contatti nel piè di pagina');
 }
 for(const p of ['index.html','viaggi.html','viaggio.html'])assert(fs.readFileSync(p,'utf8').includes('js/gestionale.js?v='),p);
 const pren=fs.readFileSync('prenota.html','utf8');

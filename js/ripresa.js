@@ -6,7 +6,7 @@
   /* MANUTENZIONE DEI PAGAMENTI, per tutto il sito: «true» = non si prenota e non si paga, si scrive su WhatsApp. «false» = tutto attivo.
      Prova durante la manutenzione: prenota.html?prova=pagamenti riapre tutto per 24 ore, solo su quel telefono. */
   const MANUTENZIONE = false;
-  const NUMERI = [['393662127916', '366 212 7916'], ['393208815899', '320 881 5899']];
+  const NUMERI = [['393208815899', '320 881 5899']];
   window.DGManutenzione = {
     attiva() {
       if (!MANUTENZIONE) return false;
