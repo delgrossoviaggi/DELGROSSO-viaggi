@@ -7,6 +7,7 @@ import * as PP from './paypal.js';
 import { completa, doppie, TIPI_FORNITORE } from './ufficio.js';
 import { CARTELLE } from './posti.js';
 import { daRiga } from './preventivi.js';
+import { daRighe } from './gruppi-wa.js';
 import { applica, chiaveDoppia, CONTROLLI, PUBBLICATA } from './extra.js';
 export const API = 'https://chkuayhbmitdmzmmvona.supabase.co', CHIAVE = 'sb_publishable_H29K1BV5ZE1rT8xo0PIzVA_wF6zC7je', KS = 'dg-zero-sessione', KL = 'dg-zero-lette-vere';
 
@@ -63,6 +64,7 @@ const TABELLE = {
   dg_whatsapp_contatti: { select: 'chiave,telefono,consenso,aggiornato_il', order: 'chiave.asc', forse: 1 }, dg_rientro_appello: { select: 'prenotazione_id', order: 'prenotazione_id.asc', forse: 1 }, fornitori: { select: 'id,ragione_sociale,categoria,telefono', attivo: 'eq.true', forse: 1 }, dg11_costi_viaggio: { select: 'id,viaggio_id,fornitore_id,descrizione,importo_previsto,stato,data_costo,movimento_id,updated_at', forse: 1 },
   checklist_mezzi: { select: 'id,flotta_id,viaggio_id,luci,pneumatici,climatizzazione,porte,bagagliaio,estintore,documentazione,pulizia,carburante,note,created_by,created_at', forse: 1 }, dg3_anomalie_verifiche: { select: 'id,chiave,updated_at', tipo: 'eq.doppia', stato: 'eq.risolta', forse: 1 },
   dg2_layout_library: { select: 'id,nome,configurazione,updated_at', attivo: 'eq.true', forse: 1 }, documenti_gestionali: { select: 'id,categoria,titolo,viaggio_id,flotta_id,storage_bucket,storage_path,mime_type,created_by,created_at', forse: 1 },
+  dg_whatsapp_trip_invites_v61: { select: 'trip_id,invite_url,updated_at', order: 'trip_id.asc', forse: 1 }, dg_trip_group_consents_v65: { select: 'booking_id,trip_id,accepted_at,revoked_at', order: 'booking_id.asc', forse: 1 },
   preventivi: { select: 'id,numero_preventivo,nome,cognome,azienda,telefono,email,origine,servizio,servizio_richiesto,luogo_partenza,partenza,destinazione,data_partenza,data_viaggio,numero_passeggeri,passeggeri,messaggio,note_cliente,importo_preventivo,importo,dettagli_offerta,stato,created_at,updated_at', forse: 1 },
   /* tabella nuova (supabase/patches/dg_zero_extra_20261228.sql): finché non c'è, quello che sta lì non si può salvare */
   dg_zero_extra: { select: 'chiave,valore,versione', order: 'chiave.asc', forse: 1, nuova: 1 }
@@ -161,6 +163,7 @@ export function componi(d, oggi, lette = {}) {
   for (const q of d.dg_quote_transfers_v61) if (pagGita.get(q.pagamento_id) && chi(q.da_operatore_user_id) && chi(q.a_operatore_user_id)) s.passaggi.push({ id: q.id, gita: pagGita.get(q.pagamento_id), da: chi(q.da_operatore_user_id), a: chi(q.a_operatore_user_id), cent: cent(q.importo), ora: q.created_at, pag: q.pagamento_id });
   const nicola = s.operatori.find(o => /nicola/i.test(o)); if (nicola) for (const c of d.dg_compensi_nicola) s.compensi.push({ id: c.id, per: nicola, testo: pulisci(c.descrizione) || 'Compenso', cent: cent(c.importo_compenso), data: c.data_compenso, gita: gitaDi.get(c.viaggio_id) || '' });
   for (const a of d.lista_attesa) if (gitaDi.has(a.viaggio_id)) s.attesa.push({ id: a.id, gita: gitaDi.get(a.viaggio_id), nome: bello(`${a.nome || ''} ${a.cognome || ''}`) || 'Cliente', tel: pulisci(a.telefono), quanti: num(a.posti) || 1, ora: a.created_at, ...(a.contattato_at ? { avvisato: a.contattato_at } : {}) });
+  daRighe(s, d.dg_whatsapp_trip_invites_v61, d.dg_trip_group_consents_v65);
   for (const r of d.preventivi || []) s.preventivi.push(daRiga(r, { pulisci, bello, cent }));
   for (const x of d.scadenze_gestionale) if (x.data_scadenza && !/complet|chius|annull/i.test(x.stato || '')) { const tipo = Object.keys(M.TIPI_SCADENZA).find(t => t.toLowerCase() === String(x.tipo || '').toLowerCase()) || 'Altro'; s.scadenze.push({ id: x.id, tipo, ...(x.riferimento_tipo === 'flotta' && mezzi.has(x.riferimento_id) ? { mezzo: x.riferimento_id } : {}), data: x.data_scadenza, ogni: num(/ogni (\d+) mesi/.exec(x.descrizione || '')?.[1]), nota: pulisci(x.titolo) || 'Scadenza', ...(cent(x.importo) > 0 ? { importo: cent(x.importo) } : {}), storico: [] }); }
   for (const b of d.dg_clienti_bloccati) { const k = R.telKey(b.telefono); if (k) s.bloccati.push({ k, nome: bello(b.nome) || 'Cliente', motivo: pulisci(b.motivo) || 'senza motivo', ora: b.creato_il, chi: '' }); }
