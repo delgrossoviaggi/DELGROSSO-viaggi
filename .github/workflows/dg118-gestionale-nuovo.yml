@@ -12,6 +12,9 @@ on:
       - "tests/dg114-paypal-conti.mjs"
       - "tests/dg117-conta-cassa.mjs"
       - "tests/dati/dg117-funzioni-cassa.sql"
+      - "supabase/patches/dg119_cambio_bus_unico_20261229.sql"
+      - "tests/dg119-cambio-bus.mjs"
+      - "tests/dati/dg119-funzioni-posti.sql"
       - ".github/workflows/dg118-gestionale-nuovo.yml"
   pull_request:
     paths: *file
@@ -33,7 +36,7 @@ jobs:
       - name: Test del gestionale
         run: node --test tests/gestionale-zero*.mjs tests/dg114-paypal-conti.mjs
   cassa:
-    name: Conta di cassa
+    name: Conta di cassa e cambio bus
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -45,3 +48,5 @@ jobs:
         run: ls /usr/lib/postgresql/*/bin/initdb || (sudo apt-get update && sudo apt-get install -y postgresql)
       - name: Test della conta di cassa
         run: node --test tests/dg117-conta-cassa.mjs
+      - name: Test del cambio bus
+        run: node --test tests/dg119-cambio-bus.mjs

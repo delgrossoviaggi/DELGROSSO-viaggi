@@ -50,18 +50,21 @@ export function gestione({ ferma, cent, euro, VECCHIA, conto }) {
     }
     return unisci(...new Set(note), await costo(L, g.id, g.costi, era.costi), nonSalvati(g, era, dopo.extra));
   }
-  /* CAMBIO BUS: il bus e poi i posti, o i posti e poi il bus se quello nuovo è più piccolo. Ogni prenotazione si sposta quando i suoi posti nuovi sono liberi;
-     se due si scambiano, la prima lascia i suoi per un momento. Nel database non è un'operazione sola: se si ferma a metà lo dice */
+  /* CAMBIO BUS: bus e posti in una richiesta sola (dg_cambia_bus_v1): nel database cambia tutto o niente.
+     Se la risposta non arriva si rilegge, per dire che cosa è successo davvero */
   async function sostituisci(L, { d, prima, dopo }) {
-    const era = R.gitaDi(prima, d.gita), b = R.busDi(era, d.bus), ora = R.busDi(R.gitaDi(dopo, d.gita), d.bus), v = await viaggio(L, b.id, b.id === era.id ? era : null), nuovo = await bus(L, d.mezzo), mosse = new Map(), adesso = new Map(), num = x => String(x).split(/[,;\s]+/).map(Number).filter(n => n > 0).sort((a, b) => a - b), S = await L.leggi('prenotazione_posti', { viaggio_id: 'eq.' + b.id, select: 'prenotazione_id,posto' });
-    for (const x of S) adesso.set(x.prenotazione_id, num([...(adesso.get(x.prenotazione_id) || []), x.posto].join()));
-    for (const p of R.sulBus(prima, era.id, b.id)) { if ((adesso.get(p.id) || []).join() !== [...p.posti].sort((a, b) => a - b).join()) throw ferma('Nel frattempo i posti sono cambiati: ho riletto i dati, riprova.', { rileggi: true }); const q = R.prenDi(dopo, p.id).posti; if (q.join() !== p.posti.join()) mosse.set(p.id, q); }
-    (b.riservati || []).forEach((r, i) => { const q = ora.riservati[i].n; if (q !== r.n && r.pren) mosse.set(r.pren, []); }); for (const id of mosse.keys()) if (!mosse.get(id).length) mosse.set(id, b.riservati.map((r, i) => r.pren === id ? ora.riservati[i].n : 0).filter(Boolean));
-    let fatto = false; const segna = (id, posti) => L.rpc('dg_sync_booking_seats', { p_booking_id: id, p_seats: posti.map(String) }).then(() => { fatto = true; adesso.set(id, posti); });
-    const siedi = async () => { while (mosse.size) { const libera = posti => ![...adesso].some(([id, q]) => q.some(n => posti.includes(n) && !(mosse.get(id) === posti))), pronta = [...mosse].find(([, q]) => libera(q)); if (pronta) { await segna(...pronta); mosse.delete(pronta[0]); } else { const id = [...mosse.keys()].find(id => adesso.get(id)?.length); if (!id) throw ferma('Un posto è appena stato preso da un’altra prenotazione.'); await segna(id, []); } } };
-    const cambia = async () => { if (b.id === era.id) { const n = await salvaViaggio(L, b.id, corpo(v, nuovo), (await fermate(L, b.id)).map(f => ({ scritta: f.nome, sito: f.sul_sito !== false, ora: ora5(f.orario), punto: f.punto_incontro || '', prezzo: cent(f.prezzo) || undefined }))); if (/senza bus/.test(n)) throw ferma('Il bus nuovo risulta già impegnato: la gita è rimasta senza bus, assegnalo subito.', { parziale: true }); return n; } await L.rpc('dg_update_trip_bis_v1', { p_bis_trip_id: b.id, p_bus_id: d.mezzo, p_publish: /si/i.test(v.pubblicato || '') }); return ''; };
-    try { if (nuovo.posti_totali >= Number(v.posti_totali)) { const n = await cambia(); fatto = true; await siedi(); return n; } await siedi(); return await cambia(); }
-    catch (e) { throw fatto && !e.parziale ? ferma(`Cambio fatto solo a metà: controlla subito bus e posti di questa gita. ${e.message}`, { parziale: true, fuori: e.fuori }) : e; }
+    const era = R.gitaDi(prima, d.gita), b = R.busDi(era, d.bus), ora = R.busDi(R.gitaDi(dopo, d.gita), d.bus), v = await viaggio(L, b.id, b.id === era.id ? era : null), num = X => X.map(Number).sort((x, y) => x - y), testo = X => num(X).map(String);
+    const siedono = async () => { const x = {}; for (const r of await L.leggi('prenotazione_posti', { viaggio_id: 'eq.' + b.id, select: 'prenotazione_id,posto' })) (x[r.prenotazione_id] ||= []).push(String(r.posto).trim()); return x; }, adesso = await siedono(), nuovi = {};
+    /* un bus tolto dalla flotta qui risulta «da assegnare»: si può sostituire lo stesso */ if (b.mezzo !== v.autobus_id && !b.mezzo.startsWith('est-')) throw ferma(VECCHIA, { rileggi: true });
+    for (const p of R.sulBus(prima, era.id, b.id)) { if (num(adesso[p.id] || []).join() !== num(p.posti).join()) throw ferma('Nel frattempo i posti sono cambiati: ho riletto i dati, riprova.', { rileggi: true }); const q = R.prenDi(dopo, p.id).posti; if (num(q).join() !== num(p.posti).join()) nuovi[p.id] = testo(q); }
+    /* i posti DELGROSSO: una prenotazione può tenerne più di uno */
+    const ris = {}; (b.riservati || []).forEach((r, i) => { if (r.pren) (ris[r.pren] ||= []).push(ora.riservati[i].n); }); for (const [id, q] of Object.entries(ris)) if (num(q).join() !== num(adesso[id] || []).join()) nuovi[id] = testo(q);
+    try { await L.rpc('dg_cambia_bus_v1', { p_trip_id: b.id, p_bus_id: d.mezzo, p_bus_prima: v.autobus_id || null, p_prima: adesso, p_posti: nuovi }); }
+    catch (e) {
+      if (!e.incerto) throw e; let x, s; try { [x] = await L.leggi('viaggi', { id: 'eq.' + b.id, select: 'id,autobus_id' }); s = await siedono(); } catch { throw e; }
+      if (x?.autobus_id === d.mezzo && Object.entries({ ...adesso, ...nuovi }).every(([id, q]) => num(s[id] || []).join() === num(q).join())) return '';
+      throw ferma('La linea è caduta e il cambio non risulta fatto: bus e posti sono quelli di prima. Aspetta un minuto, aggiorna e riprova.', { incerto: true, rete: true });
+    }
   }
   const forzate = new Set();
   const daChiudere = async (L, g) => { const P = []; for (const b of g.bus) P.push(await L.rpc('dg_trip_closure_preview_v1', { p_trip_id: b.id })); return P; };
