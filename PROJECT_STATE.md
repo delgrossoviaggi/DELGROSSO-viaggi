@@ -28,7 +28,7 @@
 - Diario dei passaggi nei registri di `dg-paypal` (v8), righe che iniziano con «diario»: pagina-aperta, carta-inviata, banca-chiusa, carta-senza-esito, carta-approvata, finestra-chiusa, errore. Per i passaggi falliti c'è anche lo stato dell'ordine PayPal.
 - Aperto: 3 tentativi con carta su 3 fermati prima dell'incasso; causa non ancora provata, guardare il diario al prossimo tentativo.
 
-**Schermata del pagamento (29/12, in attesa del sì di Nicola)**
+**Schermata del pagamento (29/12, approvata da Nicola)**
 - `riepilogo` in `js/pagamento-online.js`: biglietto con gita, importo e scadenza, uguale in `prenota.html` e `paga.html`; dopo il pagamento diventa la conferma con il timbro «Pagato». Idee 1, 2 e 3 scelte da Nicola: foto (locandina della gita, `foto`), carta che si apre al tocco, piantina dei posti (`piantina`, solo sul telefono che ha prenotato). Importi e funzione `dg-paypal` non sono cambiati.
 - Contro i blocchi (`js/pagamento-online.js`): tempo massimo su richieste e script PayPal; esito dell'incasso richiesto di nuovo sullo stesso ordine se cade la rete; dopo 60 s di silenzio della banca compare «Controlla e ricomincia»; il conto alla rovescia aspetta il pagamento in corso (massimo 10 minuti); l'ordine si ricorda sul telefono; neve spenta mentre si paga.
 
