@@ -47,3 +47,11 @@ test('una prova PayPal chiusa con metodo Altro va a zero senza toccare cassa e c
   const prima = di().s, d = righe(); d.pagamenti.push({ id: 'chiusura', prenotazione_id: 'p3', viaggio_id: 'v2', importo: -20, tipo: 'Rimborso', stato: 'Registrato', metodo: 'Altro', data_pagamento: OGGI, created_at: OGGI + 'T10:00:00Z', incassato_da_user_id: d.pagamenti[0].incassato_da_user_id });
   const { s } = componi(d, OGGI); assert.equal(R.pagato(s, 'p3'), 0); assert.equal(PP.saldo(s), PP.saldo(prima)); for (const c of ['Nicola', 'Raffaele']) assert.equal(R.cassa(s, c), R.cassa(prima, c));
 });
+test('operatori: nome di accesso e permessi sono quelli del database', () => {
+  const d = righe(); Object.assign(d.operatori_gestionale[0], { ruolo: 'admin', permessi: {} }); Object.assign(d.operatori_gestionale[1], { ruolo: 'operatore', permessi: { cassa: { write: false, delete: false }, flotta: { delete: false } } });
+  const { s } = componi(d, OGGI), puo = n => U.AREE.map(a => U.puo(s.ruoli[n], a)); assert.equal(s.ruoli.Nicola.accesso, 'nicola'); assert.deepEqual(puo('Nicola'), U.AREE.map(() => 'tutto'));
+  assert.deepEqual(puo('Raffaele'), ['tutto', 'solo vedere', 'tutto', 'tutto, ma non cancellare', 'tutto', 'niente']);
+  assert.deepEqual(U.AREE.map(a => U.puo({ ruolo: 'cassa' }, a)), ['solo vedere', 'tutto', 'tutto', 'niente', 'tutto', 'niente']); assert.deepEqual(U.AREE.map(a => U.puo({ ruolo: 'lettura' }, a)), ['solo vedere', 'solo vedere', 'solo vedere', 'solo vedere', 'solo vedere', 'niente']);
+  /* ruolo sconosciuto o mancante: il database non fa passare, la pagina non promette niente */
+  assert.equal(U.puo({ ruolo: 'boh', permessi: { cassa: { read: true } } }, 'Soldi e cassa'), 'niente'); assert.equal(U.puo(undefined, 'Bus'), 'niente');
+});

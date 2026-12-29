@@ -143,6 +143,14 @@ export function anno(s, a, oggi) { const mesi = Array.from({ length: 12 }, (_, i
 
 /* ---------- operatori ---------- */
 export const AREE = ['Gite e prenotazioni', 'Soldi e cassa', 'Clienti', 'Bus', 'Documenti', 'Amministrazione'];
+/* le stesse regole di dg_private.has_permission nel database: qui si leggono soltanto, a decidere è il database */
+const MODULI = ['operazioni', 'cassa', 'crm', 'flotta', 'documenti', 'admin'], SCRIVE = { operatore: ['operazioni', 'cassa', 'flotta', 'crm', 'documenti'], cassa: ['cassa', 'crm', 'documenti'] }, LEGGE = { operatore: SCRIVE.operatore, cassa: ['operazioni', ...SCRIVE.cassa], lettura: MODULI.filter(m => m !== 'admin') };
+export const RUOLI = { admin: 'Amministratore', operatore: 'Operatore', cassa: 'Cassa', lettura: 'Sola lettura' };
+export function puo(o, area) {
+  if (!RUOLI[o?.ruolo]) return 'niente';
+  const m = MODULI[AREE.indexOf(area)], si = a => { const x = o.permessi?.[m]?.[a]; return x != null ? String(x) === 'true' : o.ruolo === 'admin' || !!(a === 'read' ? LEGGE : SCRIVE)[o.ruolo]?.includes(m); }, [r, w, d] = ['read', 'write', 'delete'].map(si);
+  return r && w && d ? 'tutto' : !r && !w && !d ? 'niente' : r && !w && !d ? 'solo vedere' : r && w ? 'tutto, ma non cancellare' : 'in parte';
+}
 
 /* ---------- esportazione ---------- */
 export function archivio(s, k) {

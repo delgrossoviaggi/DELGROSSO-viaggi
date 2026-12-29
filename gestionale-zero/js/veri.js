@@ -36,7 +36,7 @@ async function tutte(tab, q) { const out = []; for (let k = 0; ; k += 1000) { co
 
 /* solo le colonne che servono. `forse`: se non si legge la pagina va avanti lo stesso e lo dice */
 const TABELLE = {
-  operatori_gestionale: { select: 'user_id,username,nome,attivo', order: 'user_id.asc' }, flotta: { select: 'id,titolo,marca,modello,categoria,posti,attivo' },
+  operatori_gestionale: { select: 'user_id,username,nome,attivo,ruolo,permessi', order: 'user_id.asc' }, flotta: { select: 'id,titolo,marca,modello,categoria,posti,attivo' },
   viaggi: { select: 'id,titolo,destinazione,luogo_partenza,descrizione,data_partenza,ora_partenza,prezzo,stato,posti_totali,autobus_id,bis_parent_id,bis_numero,minimo_partecipanti,costo_totale,archiviato_at,pubblicato,locandina' },
   viaggi_fermate: { select: 'id,viaggio_id,nome,orario,punto_incontro,ordine,attiva,prezzo' },
   prenotazioni: { select: 'id,viaggio_id,cliente,cliente_nome,telefono,posti,totale,pagato,stato,posti_selezionati,fermata_partenza,created_at,checkin_effettuato,checkin_stato,riserva_aziendale,request_id,note' },
@@ -85,7 +85,7 @@ const LIVREE = { '36b63883-d331-499c-8a32-78757ff0c556': ['rossa', 'GT 63 rosso'
 
 export function componi(d, oggi, lette = {}) {
   const op = new Map(d.operatori_gestionale.filter(o => o.attivo !== false).map(o => [o.user_id, nomeOperatore(o)])), chi = id => op.get(id) || '', note = [];
-  const s = completa({ operatori: [...op.values()].sort(), mezzi: [], noleggi: [], scadenze: [], fermi: [], imp: {}, gite: [], prenotazioni: [], movimenti: [], attesa: [], consensi: {}, registro: [], pp: { vero: true, partenza: 0, conto: [] }, lette });
+  const s = completa({ operatori: [...op.values()].sort(), ruoli: Object.fromEntries(d.operatori_gestionale.filter(o => o.attivo !== false).map(o => [nomeOperatore(o), { accesso: pulisci(o.username), ruolo: o.ruolo || '', permessi: o.permessi || {} }])), mezzi: [], noleggi: [], scadenze: [], fermi: [], imp: {}, gite: [], prenotazioni: [], movimenti: [], attesa: [], consensi: {}, registro: [], pp: { vero: true, partenza: 0, conto: [] }, lette });
   const lay = new Map(d.dg28_bus_layouts.map(x => [x.autobus_id, piantina(x.configurazione)])), layV = new Map(d.dg28_trip_layouts.map(x => [x.viaggio_id, x])), est = new Map(d.dg3_autobus_esterni_viaggio.map(x => [x.viaggio_id, x]));
   for (const f of d.flotta) { if (f.attivo === false) continue; const [livrea, nome, breve] = LIVREE[f.id] || ['', bello(f.titolo || `${f.marca} ${f.modello}`), bello(f.titolo || f.modello)], gt = /gt/i.test(f.categoria || ''); s.mezzi.push({ id: f.id, nome, breve, livrea, ...(gt ? {} : { soloNoleggio: true, postiDichiarati: num(f.posti) }), ...(gt ? lay.get(f.id) || { file: semplice(num(f.posti)) } : { file: [] }) }); }
   const mezzi = new Set(s.mezzi.map(m => m.id)), chiuse = new Set(d.dg_viaggi_chiusure.map(x => x.viaggio_id)), gitaDi = new Map(), corse = new Map(), tolti = new Set();
