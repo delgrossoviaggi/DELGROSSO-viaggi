@@ -37,18 +37,22 @@ function normalize(bus,trip){
   return tpl.rows.map(r=>({cells:r.map(c=>typeof c==='number'?{type:'seat',id:String(c),label:String(c),status:'available'}:{type:c})}));
 }
 
-const S={pay:null,trips:[],trip:null,rows:[],booked:new Set(),sel:[],max:0,stops:[],prices:{},step:1,form:{nome:'',cognome:'',telefono:'',email:'',note:'',fermata:'',waGite:false},token:0,busName:''};
+const S={info:{},pay:null,trips:[],trip:null,rows:[],booked:new Set(),sel:[],max:0,stops:[],prices:{},step:1,form:{nome:'',cognome:'',telefono:'',email:'',note:'',fermata:'',waGite:false},token:0,busName:''};
 
 function setStep(n){S.step=n;stepper.querySelectorAll('li').forEach(li=>{if(Number(li.dataset.s)<=n)li.dataset.on='';else delete li.dataset.on});window.scrollTo({top:0,behavior:'smooth'})}
 function bar(html){let b=$('#bookBar');if(!html){if(b)b.remove();document.body.classList.remove('has-bar');return}if(!b){b=document.createElement('div');b.id='bookBar';b.className='bar';document.body.appendChild(b)}b.innerHTML=html;document.body.classList.add('has-bar')}
 /* PREZZO PER FERMATA: da alcune fermate si può pagare diverso (es. San Giovanni Rotondo 60 € invece di 50 €).
    S.prices ha solo le fermate con un loro prezzo; le altre pagano il prezzo della gita. Il totale vero lo calcola il gestionale. */
+/* orario e ritrovo della fermata scelta: quello generale della gita vale solo per la prima fermata */
+const infoStop=()=>S.info[S.form.fermata]||{};
+const haOrari=()=>Object.values(S.info).some(x=>x.ora);
+const oraStop=t=>haOrari()?(infoStop().ora||''):hhmm(t.ora_partenza);
 const basePrice=()=>Number(S.trip&&S.trip.prezzo||0);
 const ownP=s=>Object.prototype.hasOwnProperty.call(S.prices,s)&&S.prices[s]!==basePrice()?S.prices[s]:null;
 const anyOwn=()=>S.stops.some(s=>ownP(s)!=null);
 const unit=()=>S.form.fermata&&Object.prototype.hasOwnProperty.call(S.prices,S.form.fermata)?S.prices[S.form.fermata]:basePrice();
 const priceText=t=>S.trip===t&&anyOwn()?`da ${eur(Math.min(basePrice(),...S.stops.map(s=>ownP(s)??basePrice())))} a persona`:`${eur(t.prezzo)} a persona`;
-const tripHead=t=>`<div class="card" style="display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap"><div><h2 style="font-size:1.35rem">${esc(tripName(t))}</h2><p class="muted" style="margin-top:4px">${esc(cap(dLong(t.data_partenza)))}${hhmm(t.ora_partenza)?' · ore '+hhmm(t.ora_partenza):''} · ${priceText(t)}</p></div>${S.trips.length>1?'<button class="btn btn-chiaro btn-piccolo" type="button" data-a="change">Cambia gita</button>':''}</div>`;
+const tripHead=t=>`<div class="card" style="display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap"><div><h2 style="font-size:1.35rem">${esc(tripName(t))}</h2><p class="muted" style="margin-top:4px">${esc(cap(dLong(t.data_partenza)))}${hhmm(t.ora_partenza)?' · dalle ore '+hhmm(t.ora_partenza):''} · ${priceText(t)}</p></div>${S.trips.length>1?'<button class="btn btn-chiaro btn-piccolo" type="button" data-a="change">Cambia gita</button>':''}</div>`;
 function avail(t){return typeof gestTripAvailability==='function'?gestTripAvailability(t):{soldOut:false,known:false,free:0}}
 
 /* ---------- passo 1a: scelta gita ---------- */
@@ -63,7 +67,7 @@ function viewPick(){
 
 /* ---------- passo 1b: posti ---------- */
 async function loadTrip(t){
-  const tok=++S.token;S.trip=t;S.sel=[];S.booked=new Set();S.rows=[];S.max=0;S.stops=[];S.prices={};
+  const tok=++S.token;S.trip=t;S.sel=[];S.booked=new Set();S.rows=[];S.max=0;S.stops=[];S.prices={};S.info={};
   setStep(1);bar('');
   box.innerHTML=tripHead(t)+'<div class="skeleton" style="height:420px;margin-top:16px"></div>';
   history.replaceState(null,'',`prenota.html?viaggio=${encodeURIComponent(t.id)}`);
@@ -78,6 +82,7 @@ async function loadTrip(t){
     let st=(stops||[]).map(x=>typeof x==='string'?x:String(x&&x.nome||'')).map(x=>x.trim()).filter(Boolean);
     if(!st.length)st=String(t.luogo_partenza||'').split(/\s*(?:\||;|,|\n|\/|•|\s+-\s+)\s*/).map(x=>x.trim()).filter(Boolean);
     S.stops=[...new Set(st)];
+    (stops||[]).forEach(x=>{if(x&&typeof x==='object'&&x.nome)S.info[String(x.nome).trim()]={ora:hhmm(x.orario),dove:String(x.punto_incontro||'').trim()}});
     (stops||[]).forEach(x=>{if(x&&typeof x==='object'&&x.prezzo!=null&&x.prezzo!==''&&Number.isFinite(Number(x.prezzo)))S.prices[String(x.nome||'').trim()]=Number(x.prezzo)});
     if(S.form.fermata&&!S.stops.includes(S.form.fermata))S.form.fermata='';
     const seats=seatList(),cap=Number(t.posti_totali||0);
@@ -161,7 +166,7 @@ function viewData(){
     <div class="two"><label class="field">Nome<input name="nome" required autocomplete="given-name" value="${esc(f.nome)}"></label><label class="field">Cognome<input name="cognome" required autocomplete="family-name" value="${esc(f.cognome)}"></label></div>
     <label class="field">Telefono <small>ti chiamiamo solo per questa prenotazione</small><input name="telefono" type="tel" inputmode="tel" required autocomplete="tel" value="${esc(f.telefono)}"></label>
     <fieldset class="field" style="border:0;padding:0;margin:0"><legend style="margin-bottom:8px">Da dove sali?</legend>
-     <div class="filters" style="flex-wrap:wrap;overflow:visible">${S.stops.map(s=>`<button class="chip" type="button" data-stop="${esc(s)}" aria-pressed="${f.fermata===s}">${esc(nice(s))}</button>`).join('')||'<span class="muted">Fermate da confermare con noi.</span>'}</div>
+     <div class="filters" style="flex-wrap:wrap;overflow:visible">${S.stops.map(s=>`<button class="chip" type="button" data-stop="${esc(s)}" aria-pressed="${f.fermata===s}">${esc(nice(s))}${S.info[s]&&S.info[s].ora?` · ${S.info[s].ora}`:''}</button>`).join('')||'<span class="muted">Fermate da confermare con noi.</span>'}</div>
     </fieldset>
     <label class="field">E-mail <small>(facoltativa)</small><input name="email" type="email" autocomplete="email" value="${esc(f.email)}"></label>
     <label class="field">Note <small>(facoltative: esigenze, bambini, posti vicini…)</small><textarea name="note" rows="3">${esc(f.note)}</textarea></label>
@@ -195,8 +200,9 @@ function viewConfirm(){
    <h2>Controlla e conferma</h2>
    <div>
     <div class="sum-line"><span>Gita</span><b>${esc(tripName(t))}</b></div>
-    <div class="sum-line"><span>Data</span><b>${esc(cap(dLong(t.data_partenza)))}${hhmm(t.ora_partenza)?' · ore '+hhmm(t.ora_partenza):''}</b></div>
-    <div class="sum-line"><span>Fermata</span><b>${esc(nice(f.fermata))}</b></div>
+    <div class="sum-line"><span>Data</span><b>${esc(cap(dLong(t.data_partenza)))}</b></div>
+    <div class="sum-line"><span>Fermata</span><b>${esc(nice(f.fermata))}${infoStop().dove?' · '+esc(infoStop().dove):''}</b></div>
+    <div class="sum-line"><span>Orario</span><b>${oraStop(t)?'ore '+oraStop(t):'da confermare'}</b></div>
     <div class="sum-line"><span>Posti</span><b>${S.sel.slice().sort((a,b)=>a-b).join(', ')}</b></div>
     ${anyOwn()?`<div class="sum-line"><span>A persona</span><b>${eur(unit())}</b></div>`:''}
     <div class="sum-line"><span>Nome</span><b>${esc(f.nome+' '+f.cognome)}</b></div>
@@ -259,7 +265,7 @@ async function done(result,t,seats){
   const posti=(result.posti||seats).map(Number).filter(Number.isFinite).sort((a,b)=>a-b);
   const tot=Number.isFinite(Number(result.totale))&&Number(result.totale)>=0?Number(result.totale):Number(t.prezzo||0)*posti.length;
   const code=String(result.numero||result.confirmationNumber||result.id_prenotazione||result.codice||'');
-  const data={riferimento:code,viaggio:t.titolo||t.destinazione||'Viaggio',data:typeof gestFmtDate==='function'?gestFmtDate(t.data_partenza):dLong(t.data_partenza),ora:hhmm(t.ora_partenza),nome:S.form.nome,cognome:S.form.cognome,telefono:S.form.telefono,fermataPartenza:S.form.fermata,numeroPosti:posti.length,posti,prezzo:posti.length?tot/posti.length:0,totale:tot,intero:intero()};
+  const data={riferimento:code,viaggio:t.titolo||t.destinazione||'Viaggio',data:typeof gestFmtDate==='function'?gestFmtDate(t.data_partenza):dLong(t.data_partenza),ora:oraStop(t),nome:S.form.nome,cognome:S.form.cognome,telefono:S.form.telefono,fermataPartenza:S.form.fermata,numeroPosti:posti.length,posti,prezzo:posti.length?tot/posti.length:0,totale:tot,intero:intero()};
   box.innerHTML=`<div class="card stack" style="max-width:720px">
    <div class="ok-box">${data.intero?`<b>Richiesta registrata.</b> Posti ${esc(posti.join(', '))}: paga subito per bloccarli.`:`<b>Prenotazione registrata.</b> I posti ${esc(posti.join(', '))} sono riservati per te.`}</div>
    <div><span class="muted small">Codice prenotazione</span><div class="done-code">${esc(code||'—')}</div></div>
@@ -297,7 +303,7 @@ function doneOnline(result,t,seats){
   const posti=(result.posti||seats).map(Number).filter(Number.isFinite).sort((a,b)=>a-b);
   const tot=Number.isFinite(Number(result.totale))&&Number(result.totale)>=0?Number(result.totale):Number(t.prezzo||0)*posti.length;
   const code=String(result.numero||result.confirmationNumber||result.id_prenotazione||result.codice||'');
-  const data={riferimento:code,viaggio:t.titolo||t.destinazione||'Viaggio',data:typeof gestFmtDate==='function'?gestFmtDate(t.data_partenza):dLong(t.data_partenza),ora:hhmm(t.ora_partenza),nome:S.form.nome,cognome:S.form.cognome,telefono:S.form.telefono,fermataPartenza:S.form.fermata,numeroPosti:posti.length,posti,prezzo:posti.length?tot/posti.length:0,totale:tot,intero:true};
+  const data={riferimento:code,viaggio:t.titolo||t.destinazione||'Viaggio',data:typeof gestFmtDate==='function'?gestFmtDate(t.data_partenza):dLong(t.data_partenza),ora:oraStop(t),nome:S.form.nome,cognome:S.form.cognome,telefono:S.form.telefono,fermataPartenza:S.form.fermata,numeroPosti:posti.length,posti,prezzo:posti.length?tot/posti.length:0,totale:tot,intero:true};
   const bookingId=String(result.id||'').trim(),token=String(result.token||'').trim();
   box.innerHTML=`<div class="card stack" style="max-width:720px">
    <div class="ok-box" id="onlineHead"><b>Posti ${esc(posti.join(', '))} bloccati per te.</b> Completa il pagamento per confermare la prenotazione.</div>

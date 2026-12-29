@@ -489,3 +489,8 @@ body[data-page="home"] .nav a{color:#fff}
 .pay-sum .pay-due{margin:0 0 2px;font-size:1.05rem}.pay-sum .pay-due b{font-size:1.4rem}
 .pay-sum .pay-done{margin:0;font-weight:600}
 #pay>.muted{margin-top:14px}
+
+/* fermate con orario, ritrovo e prezzo */
+.stops li.con-ora{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 12px;align-items:baseline}
+.stops .so{font-variant-numeric:tabular-nums;color:#fff;min-width:3.1em}.stops .so.vuoto{color:var(--grigio);font-weight:500;font-size:.85rem;max-width:4.4em;line-height:1.25}
+.stops .sn small{display:block;color:var(--grigio);font-weight:500;font-size:.88rem;line-height:1.35}.stops .sp{color:var(--sodio);white-space:nowrap}

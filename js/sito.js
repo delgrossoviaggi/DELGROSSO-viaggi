@@ -21,7 +21,7 @@ const nice=s=>{s=small(s).replace(/\s*\(\s*[A-Za-z]{2}\s*\)\s*$/,'').replace(/\s
   return s};
 const stopsOf=t=>[...new Set(String(t.luogo_partenza||'').split(/\s*(?:\||;|,|\n|\/|•|\s-\s|\s-|-\s)\s*/).map(x=>nice(x)).filter(Boolean))];
 const tripName=t=>nice(t.titolo||t.destinazione||'Gita');
-const poster=t=>{const u=String(t.locandina||t.immagine||'');return /^https:\/\//.test(u)?u:''};
+const poster=t=>{const u=String(t.locandina||t.immagine||'');return /^https:\/\//.test(u)?locLeggera(u):''};
 
 /* ---------- menu e anno ---------- */
 const hdr=$('.site-header'),mb=$('.menu-btn');
@@ -38,6 +38,12 @@ async function rows(table,query){
 const okUrl=u=>/^https:\/\/bhsanrbadsqcpbtxupmr\.supabase\.co\/storage\/v1\/object\/public\/site-media\//.test(String(u||''));
 const urlsOf=x=>{const g=(Array.isArray(x&&x.gallery_urls)?x.gallery_urls:[]).filter(okUrl);return g.length?g:(okUrl(x&&x.cover_url)?[x.cover_url]:[])};
 
+/* FOTO LEGGERE: copie ridotte in assets/foto (s = miniatura, l = grande). Gli originali restano nell'archivio.
+   Una foto nuova, non ancora in elenco, si vede con l'originale. */
+const FOTO={"carousel-viaggi/8fc05b22-ee54-4df5-82dc-373f7d51f8fc.JPEG":"5080cb30","carousel-viaggi/IMG_4065.jpg":"1016cdf2","carousel-viaggi/IMG_4066.jpg":"bb06670c","carousel-viaggi/IMG_4069.jpg":"9a9930b9","carousel-viaggi/IMG_4320.jpeg":"0778d4ab","carousel/1789053737474-1f0d0ed3-5738-486a-bb2b-d107a9b32360.jpeg":"51834825","carousel/1789053738979-904088f7-c955-4619-89ea-f3a7a5522d41.jpeg":"1a458b8b","carousel/1789053740300-ab6b67fb-dee3-4199-8863-8ea118227a89.jpg":"bb06670c","carousel/1789053746399-e6cc8d56-5893-449e-8b94-698918464fd6.jpg":"9a9930b9","carousel/1789053751378-da8130e9-fcbe-4315-a767-70e37006c532.jpeg":"a8c250e6","carousel/1789053759578-2286b569-1499-4c5f-9ce6-e39593a93d5f.jpeg":"0778d4ab","carousel/1789053763361-35050ce4-6095-4034-bf3f-587273dba008.jpeg":"65977767","carousel/1789053763949-6dbb1d84-3199-4eda-8f52-36cfc9f00185.jpeg":"9b6e4c04","carousel/1789053764630-46506892-0273-4edf-9a41-5e3f3d4407a2.jpeg":"25e46da2","carousel/1789053765552-37bddb54-18bb-427f-85a7-b2a68bb8c500.jpeg":"5080cb30","carousel/1789053766290-26fdf123-33b6-4f2c-b0b4-90811435b0af.jpg":"609d65e3","carousel/1789053766892-2ae19f6a-412f-41bc-9f57-f620e5b35b37.jpg":"9b3488b7","carousel/1789053767531-bedec702-e912-4ccd-b9f9-c89f0d6ba1c1.jpeg":"b2ad8c77","carousel/1789053768224-9abee05b-d939-434c-b551-3d7dbff96db2.jpeg":"7b15f407","carousel/1789053770236-f935fa09-8e99-420f-b86b-afe369d3ac93.jpg":"eb6b7ace","carousel/1789053770798-021a0953-cd57-4d4c-99f2-a525254918a9.jpeg":"c051d3ca","carousel/1789053771377-8ba02b89-544d-49e5-af48-c2de29461eda.jpg":"2e896276","carousel/1789053771985-6fbedff4-f0ed-4b74-baa2-906c88f5539e.jpg":"e339b523","carousel/1789053772587-48c508e7-7222-4ac8-837a-fe74b19d1860.jpeg":"2ba07f0e","carousel/1789053773692-5828476e-60d3-4e0d-acdb-7e8d308fc8f0.png":"094665bb","carousel/1789053776097-9c5b4fbb-9f60-469c-9844-6dd1b9205ef9.jpg":"ea4d9277","carousel/1789053776785-f11de405-3886-476f-aa70-cb58c8f9a31b.jpeg":"609d65e3","carousel/1789053777355-24843810-314b-4031-a0e4-a996ce89676d.jpeg":"27e2d2c2","carousel/1789053778301-ad1552a7-9cdd-424a-ab72-c60cd74e7665.jpeg":"fa065514","carousel/1789053779579-7959bbad-1e2f-4668-9cee-d3c470011dea.jpeg":"ddceb06c","carousel/1789392757975-970eccef-9c68-424e-a95f-80254c9f8024.jpeg":"4f61037d","carousel/1789392853785-c2bc3972-2fd3-4b0c-b5df-31948294d135.jpeg":"f9102d12","carousel/1789392857981-3450d3f6-5efe-4ddb-ac31-037e0c19a4a5.jpeg":"7e79ceae","carousel/1789392858644-e86e6414-24b8-40bc-a04d-c7bdc0ffc2d1.jpeg":"a6422cc6","carousel/1789392859189-1512f1e2-802c-4e1e-82c1-11111cc250a1.jpeg":"27e2d2c2","carousel/1789392859953-59f3a61d-aaa7-4b36-9fc0-abbdc7df3ea7.jpeg":"cf534a95","carousel/1789392861091-ebc52fd2-a9c9-449d-8826-45a469366fd6.jpeg":"cbd5b7fb","carousel/1789392931386-9f40ccdc-77ba-4476-8301-7f2474484268.jpeg":"6be78aef","carousel/1789392931949-51d70667-8006-40a5-8f55-947c1f169c87.jpeg":"2cbb2471","carousel/1789392932288-3057ba5e-e8c1-4fd3-8fc6-53bfa4647356.jpeg":"f3c5c3a3","carousel/1789392933095-dd4502e1-6d9e-4313-8682-d30a4ec391eb.jpeg":"9ebcf9cd","carousel/1789392933904-4c488187-f0de-4b8e-b837-cd01eb24b419.jpeg":"212299c9","carousel/1795729349651-ca04aee3-6a1f-43ac-964e-9c42d41db8f7.png":"59498292","carousel/1795729352292-396d0647-bcc5-4198-8bd9-d06fb42c5afe.jpeg":"ecff71e3","carousel/1795729354867-048de50f-368e-4a53-9ec1-7f744bee45cb.jpeg":"ec5f9dfd","flotta/0b7c6757-7505-4ebb-bf23-0ffca9a64b34.JPEG":"65977767","flotta/1772043756480-34940dfbcd74f.jpeg":"7e79ceae","flotta/1968908b-4581-4416-a876-41a4d11b3dc4-1-.JPEG":"b2ad8c77","flotta/21B0357C-1C72-4F2C-AEC5-5CC9C1955E92.JPG":"1ed94840","flotta/6df26bb6-7786-4a96-9334-122fe97bd9cc.JPEG":"25e46da2","flotta/703285E5-6EF8-4231-BEC6-A8B8C6660275.jpg":"9b3488b7","flotta/72831195-8671-4b2e-9e61-482c5dcb206e-1.JPEG":"a1482323","flotta/72831195-8671-4b2e-9e61-482c5dcb206e.JPEG":"7b15f407","flotta/74ef90e9-306e-4fa4-9514-50e7fc11177a.jpg":"609d65e3","flotta/8fc05b22-ee54-4df5-82dc-373f7d51f8fc.JPEG":"5080cb30","flotta/9556aaf8-f017-4b1b-8379-05a754462120.jpeg":"cc8df286","flotta/FB6F1017-7065-4DC1-9C64-63595E20F92B-2.png":"094665bb","flotta/IMG_0259.JPEG":"ad92e25f","flotta/IMG_0262.JPEG":"656abbf8","flotta/IMG_0797.jpeg":"6be78aef","flotta/IMG_0932.JPEG":"ed9fdab8","flotta/IMG_0939.JPEG":"2a235047","flotta/IMG_0956.JPEG":"2be4eb73","flotta/IMG_0958.JPEG":"84780ccd","flotta/IMG_1239.JPEG":"ddceb06c","flotta/IMG_1582.JPEG":"586227af","flotta/IMG_3227.JPEG":"fa184ce6","flotta/IMG_3658.JPEG":"51834825","flotta/IMG_3664.JPEG":"1a458b8b","flotta/IMG_4065.jpg":"1016cdf2","flotta/IMG_4069.jpg":"9a9930b9","flotta/IMG_4320.jpeg":"0778d4ab","flotta/a86d5b87-fdda-45bc-a588-8b6c1d30ac94.JPEG":"c051d3ca","flotta/bd480af6-edc7-40ac-9a40-f3a719e4d400.jpeg":"c3f3f40b","flotta/ea5082b6-a292-42fa-a979-5c0c00cfa267.jpeg":"f3c5c3a3","flotta/ea5082b6-a292-42fa-a979-5c0c00cfa267.jpg":"2e896276","flotta/gt.JPEG":"609d65e3","flotta/v26044gc0000d9eapmnog65qe6dtrq60_still.jpeg":"fd27c4f6","posts/5F0FFFF7-E1EB-4447-B1A1-075F04B7A391.png":"bd257c58"};
+const leggera=(u,t='s')=>{const k=String(u||'').split('/site-media/')[1],h=k&&FOTO[k];return h?`assets/foto/${h}-${t}.webp`:u};
+const locLeggera=u=>{const x=/\/assets\/locandine\/(campitello-neve-gennaio-2027-21|epifania-roma-2027-51)\.jpg$/.exec(String(u||''));return x?`assets/locandine/${x[1]}-leggera.webp`:u};
+
 /* ---------- foto (gite, pullman, limousine) ---------- */
 let PHOTOS=null;
 const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
@@ -48,7 +54,7 @@ async function photos(){
     rows('site_carousel_viaggi','select=image_url&published=eq.true&order=sort_order.asc').catch(()=>[]),
     rows('site_fleet','select=title,cover_url,gallery_urls&published=eq.true&order=sort_order.asc,created_at.asc').catch(()=>[]),
     rows('site_party_events','select=cover_url,gallery_urls&published=eq.true').catch(()=>[])]);
-  const uniq=a=>[...new Set(a.filter(okUrl))];
+  const uniq=a=>[...new Map(a.filter(okUrl).map(u=>[leggera(u),u])).values()]; // la stessa foto caricata due volte si vede una volta sola
   const gite=uniq(car.flatMap(r=>r.foto_urls||[]).concat(cv.map(r=>r.image_url)));
   const pullman=uniq(fl.filter(x=>!/limo/i.test(x.title)).flatMap(urlsOf));
   const limo=uniq(fl.filter(x=>/limo/i.test(x.title)).flatMap(urlsOf).concat(pa.flatMap(urlsOf)));
@@ -56,12 +62,12 @@ async function photos(){
 }
 const FALLBACK=['assets/bus-extra-1400.jpg','assets/bus-bianco-reale-1400.jpg'];
 function mosaic(box,urls){
-  box.innerHTML=urls.map((u,i)=>`<button type="button" data-g="${i}" aria-label="Ingrandisci la foto ${i+1}"><img src="${esc(u)}" alt="" loading="lazy" decoding="async"></button>`).join('');
+  box.innerHTML=urls.map((u,i)=>`<button type="button" data-g="${i}" aria-label="Ingrandisci la foto ${i+1}"><img src="${esc(leggera(u))}" alt="" loading="lazy" decoding="async"></button>`).join('');
   box.onclick=e=>{const b=e.target.closest('[data-g]');if(b)lightbox(urls,Number(b.dataset.g))};
 }
 function windowShow(box,urls){
   if(!box||!urls.length)return;
-  const list=urls.slice(0,8);let i=0;
+  const list=urls.slice(0,8).map(u=>leggera(u,'l'));let i=0;
   box.innerHTML=`<img src="${esc(list[0])}" alt="" fetchpriority="high"><img class="out" alt="" decoding="async"><div class="dots">${list.map((_,k)=>`<i class="${k?'':'on'}"></i>`).join('')}</div>`;
   if(list.length<2||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
   const [a,b]=box.querySelectorAll('img'),dots=box.querySelectorAll('.dots i');let front=a,back=b;
@@ -73,7 +79,7 @@ async function pageTopPhoto(){
   let p;try{p=await photos()}catch{return}
   const pool=(kind==='fleet'?p.pullman:kind==='limo'?(p.limo.length?p.limo:p.pullman):p.gite);
   const u=pool.length?shuffle(pool)[0]:null;if(!u)return;
-  const img=new Image();img.className='pt-photo';img.alt='';img.decoding='async';img.src=u;top.prepend(img);
+  const img=new Image();img.className='pt-photo';img.alt='';img.decoding='async';img.src=leggera(u,'l');top.prepend(img);
 }
 async function galleria(){
   const grid=$('#photoGrid'),more=$('#moreFoto'),f=$('#photoFilters');
@@ -116,7 +122,7 @@ function ticket(t){
 }
 /* scheda della gita con foto (locandina, oppure una foto dei nostri viaggi) */
 function card(t,photo){
-  const p=dparts(t.data_partenza),a=avail(t),img=poster(t)||photo||FALLBACK[0],st=stopsOf(t);
+  const p=dparts(t.data_partenza),a=avail(t),img=poster(t)||leggera(photo)||FALLBACK[0],st=stopsOf(t);
   return `<a class="tcard${a.sold?' sold':''}" href="viaggio.html?id=${encodeURIComponent(t.id)}">
    <div class="ph"><img src="${esc(img)}" alt="" loading="lazy" decoding="async"><span class="dt"><b>${p.d}</b>${p.m.slice(0,3)}</span>${statusPill(t)}</div>
    <div class="in"><h3>${esc(tripName(t))}</h3><span class="meta">${esc(p.w.charAt(0).toUpperCase()+p.w.slice(1))}${hhmm(t.ora_partenza)&&hhmm(t.ora_partenza)!=='00:00'?' · ore '+hhmm(t.ora_partenza):''}${st.length?' · da '+esc(st[0])+(st.length>1?' +'+(st.length-1):''):''}</span>
@@ -155,7 +161,7 @@ async function home(){
   }).catch(()=>mosaic($('#homeMosaic'),FALLBACK));
   rows('site_fleet','select=title,cover_url,gallery_urls&published=eq.true&order=sort_order.asc,created_at.asc').then(r=>{
     const limo=r.find(x=>/limo/i.test(x.title)),gt=r.find(x=>!/limo/i.test(x.title));
-    const set=(k,x)=>{const u=x&&urlsOf(x)[0],img=document.querySelector(`[data-fleet-img="${k}"]`);if(u&&img)img.src=u};
+    const set=(k,x)=>{const u=x&&urlsOf(x)[0],img=document.querySelector(`[data-fleet-img="${k}"]`);if(u&&img)img.src=leggera(u)};
     set('gt',gt);set('limo',limo);
   }).catch(()=>{});
   rows('site_posts','select=id,title,excerpt,cover_url,category,published_at&published=eq.true&order=published_at.desc&limit=3').then(r=>{
@@ -246,7 +252,7 @@ async function detail(){
   if(!t){$('#tripTitle').textContent='Gita non disponibile';host.innerHTML=`<div class="empty">Questa gita non è più in programma o è già partita. <a href="viaggi.html">Guarda le prossime partenze</a>.</div>`;return}
   const a=avail(t),img=poster(t),st=stopsOf(t),name=tripName(t);
   document.title=`${name} · ${dLong(t.data_partenza)} | DELGROSSO Viaggi`;
-  $('#tripTitle').textContent=name;$('#tripLead').textContent=dLong(t.data_partenza).replace(/^./,c=>c.toUpperCase())+(hhmm(t.ora_partenza)&&hhmm(t.ora_partenza)!=='00:00'?' · partenza ore '+hhmm(t.ora_partenza):'');
+  $('#tripTitle').textContent=name;$('#tripLead').textContent=dLong(t.data_partenza).replace(/^./,c=>c.toUpperCase())+(hhmm(t.ora_partenza)&&hhmm(t.ora_partenza)!=='00:00'?' · prima partenza ore '+hhmm(t.ora_partenza):'');
   const msg=encodeURIComponent(`Buongiorno, vorrei informazioni sulla gita ${name} del ${dLong(t.data_partenza)}.`);
   const cta=a.sold
     ?waitForm(t,st,msg)
@@ -258,9 +264,9 @@ async function detail(){
      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><span class="sum-total">${eur(t.prezzo)} <small class="muted" style="font:500 .95rem var(--f-ui)">a persona</small></span>${statusPill(t)}</div>
      <div class="facts">
       <div class="fact"><span>Data</span><b>${esc(dLong(t.data_partenza).replace(/^./,c=>c.toUpperCase()))}</b></div>
-      <div class="fact"><span>Partenza</span><b>${hhmm(t.ora_partenza)&&hhmm(t.ora_partenza)!=='00:00'?'ore '+hhmm(t.ora_partenza):'Orario da confermare'}</b></div>
+      <div class="fact"><span>Prima partenza</span><b>${hhmm(t.ora_partenza)&&hhmm(t.ora_partenza)!=='00:00'?'ore '+hhmm(t.ora_partenza):'Orario da confermare'}</b></div>
      </div>
-     ${st.length?`<div><h3 style="margin-bottom:8px">Fermate di partenza</h3><ul class="stops">${st.map(s=>`<li>${esc(s)}</li>`).join('')}</ul></div>`:''}
+     ${st.length?`<div><h3 style="margin-bottom:8px">Fermate di partenza</h3><ul class="stops" id="tripStops">${st.map(s=>`<li>${esc(s)}</li>`).join('')}</ul></div>`:''}
      ${cta}
     </div>
     ${t.descrizione&&small(t.descrizione).length>3?`<div class="card desc">${prog(t.descrizione)}</div>`:''}
@@ -273,13 +279,17 @@ async function detail(){
   // prezzo per fermata: se da qualche fermata si paga diverso, il prezzo diventa «da € X» (accanto ai paesi non si scrive)
   if(typeof getTripStops==='function')getTripStops(String(t.active_viaggio_id||t.id)).then(rows=>{
     const base=Number(t.prezzo)||0,list=(Array.isArray(rows)?rows:[]).filter(r=>r&&r.nome);
+    // orario, ritrovo e prezzo di ogni fermata, come sono scritti nel gestionale
+    const ul=host.querySelector('#tripStops');
+    if(ul&&list.length)ul.innerHTML=list.map(r=>{const o=hhmm(r.orario),p=r.prezzo!=null&&r.prezzo!==''&&Number.isFinite(Number(r.prezzo))?Number(r.prezzo):base;
+      return `<li class="con-ora"><span class="so${o?'':' vuoto'}">${o||'Orario in arrivo'}</span><span class="sn">${esc(nice(r.nome))}${small(r.punto_incontro)?`<small>${esc(small(r.punto_incontro))}</small>`:''}</span><span class="sp">${eur(p)}</span></li>`}).join('');
     const pOf=r=>r.prezzo!=null&&r.prezzo!==''&&Number.isFinite(Number(r.prezzo))?Number(r.prezzo):base;
     if(!list.some(r=>pOf(r)!==base))return;
     const min=Math.min(base,...list.map(pOf)),da=`<small class="muted" style="font:500 .95rem var(--f-ui)">da</small> `;
     const tot=host.querySelector('.sum-total');if(tot)tot.innerHTML=`${da}${eur(min)} <small class="muted" style="font:500 .95rem var(--f-ui)">a persona</small>`;
     const bi=b.querySelector('.info b');if(bi)bi.textContent=`da ${eur(min)} a persona`;
   }).catch(()=>{});
-  photos().then(p=>{const u=shuffle(p.gite).slice(0,8);if(!u.length)return;const st=$('#tripPhotos');st.innerHTML=u.map((x,i)=>`<button type="button" data-g="${i}" style="border:0;padding:0;background:none;cursor:zoom-in" aria-label="Ingrandisci la foto ${i+1}"><img src="${esc(x)}" alt="" loading="lazy" decoding="async"></button>`).join('');st.onclick=e=>{const k=e.target.closest('[data-g]');if(k)lightbox(u,Number(k.dataset.g))};$('#tripPhotosWrap').hidden=false}).catch(()=>{});
+  photos().then(p=>{const u=shuffle(p.gite).slice(0,8);if(!u.length)return;const st=$('#tripPhotos');st.innerHTML=u.map((x,i)=>`<button type="button" data-g="${i}" style="border:0;padding:0;background:none;cursor:zoom-in" aria-label="Ingrandisci la foto ${i+1}"><img src="${esc(leggera(x))}" alt="" loading="lazy" decoding="async"></button>`).join('');st.onclick=e=>{const k=e.target.closest('[data-g]');if(k)lightbox(u,Number(k.dataset.g))};$('#tripPhotosWrap').hidden=false}).catch(()=>{});
 }
 
 /* ---------- flotta, limousine, party, news ---------- */
@@ -289,11 +299,11 @@ function lightbox(urls,start){
     LB.innerHTML='<img alt=""><button class="x" type="button" aria-label="Chiudi">×</button><button class="prev" type="button" aria-label="Foto precedente">‹</button><button class="next" type="button" aria-label="Foto successiva">›</button>';document.body.appendChild(LB);
     LB.addEventListener('click',e=>{if(e.target===LB||e.target.classList.contains('x'))LB.hidden=true});
     document.addEventListener('keydown',e=>{if(LB.hidden)return;if(e.key==='Escape')LB.hidden=true;if(e.key==='ArrowRight')LB.querySelector('.next').click();if(e.key==='ArrowLeft')LB.querySelector('.prev').click()})}
-  let i=start;const show=()=>{LB.querySelector('img').src=urls[i]};
+  let i=start;const show=()=>{LB.querySelector('img').src=leggera(urls[i],'l')};
   LB.querySelector('.prev').onclick=()=>{i=(i-1+urls.length)%urls.length;show()};LB.querySelector('.next').onclick=()=>{i=(i+1)%urls.length;show()};
   LB.querySelector('.prev').hidden=LB.querySelector('.next').hidden=urls.length<2;show();LB.hidden=false;LB.querySelector('.x').focus();
 }
-const galleryHtml=(urls,name)=>`<div class="gallery">${urls.map((u,i)=>`<button type="button" data-g="${i}" aria-label="Ingrandisci la foto ${i+1} di ${esc(name)}"><img src="${esc(u)}" alt="" loading="lazy"></button>`).join('')}</div>`;
+const galleryHtml=(urls,name)=>`<div class="gallery">${urls.map((u,i)=>`<button type="button" data-g="${i}" aria-label="Ingrandisci la foto ${i+1} di ${esc(name)}"><img src="${esc(leggera(u))}" alt="" loading="lazy"></button>`).join('')}</div>`;
 function bindGallery(root,urls){root.addEventListener('click',e=>{const b=e.target.closest('[data-g]');if(b)lightbox(urls,Number(b.dataset.g))})}
 async function fleet(){
   const box=$('#fleetList');
@@ -302,7 +312,7 @@ async function fleet(){
     if(!r.length){box.innerHTML='<div class="empty">Le foto dei mezzi arrivano a breve.</div>';return}
     box.innerHTML='';
     r.forEach(x=>{const u=urlsOf(x),el=document.createElement('article');el.className='card';
-      el.innerHTML=`${u[0]?`<button type="button" data-g="0" style="border:0;padding:0;width:100%;border-radius:12px;overflow:hidden;cursor:zoom-in"><img src="${esc(u[0])}" alt="${esc(nice(x.title))}" style="width:100%;aspect-ratio:4/3;object-fit:cover" loading="lazy"></button>`:''}
+      el.innerHTML=`${u[0]?`<button type="button" data-g="0" style="border:0;padding:0;width:100%;border-radius:12px;overflow:hidden;cursor:zoom-in"><img src="${esc(leggera(u[0]))}" alt="${esc(nice(x.title))}" style="width:100%;aspect-ratio:4/3;object-fit:cover" loading="lazy"></button>`:''}
        <h2 style="margin-top:14px;font-size:1.4rem">${esc(nice(x.title))}</h2>${x.seats?`<span class="pill info" style="margin-top:8px">${x.seats} posti</span>`:''}${x.description?`<p class="muted" style="margin-top:10px">${esc(x.description)}</p>`:''}${u.length>1?galleryHtml(u.slice(1),nice(x.title)).replace(/data-g="(\d+)"/g,(m,n)=>`data-g="${Number(n)+1}"`):''}`;
       bindGallery(el,u);box.appendChild(el)});
   }catch(e){box.innerHTML='<div class="empty">Non riesco a caricare la flotta in questo momento.</div>'}
@@ -320,12 +330,12 @@ async function party(){
       el.innerHTML=`<h2 style="font-size:1.35rem">${esc(x.title)}</h2>${x.event_date?`<p class="muted small" style="margin-top:4px">${esc(dLong(x.event_date))}</p>`:''}${x.description?`<p style="margin-top:8px">${esc(x.description)}</p>`:''}${u.length?galleryHtml(u,x.title):''}`;bindGallery(el,u);box.appendChild(el)});
   }catch{box.innerHTML='<div class="empty">Non riesco a caricare gli eventi in questo momento.</div>'}
 }
-function newsCard(x){const d=x.published_at?dparts(x.published_at):null;return `<a class="card news-card" href="news.html?id=${encodeURIComponent(x.id)}" style="text-decoration:none;color:inherit;display:flex;flex-direction:column;gap:6px">${okUrl(x.cover_url)?`<img src="${esc(x.cover_url)}" alt="" loading="lazy">`:''}<span class="small muted">${d?`${d.d} ${d.m} ${d.y}`:''}${x.category?' · '+esc(x.category):''}</span><h3>${esc(x.title)}</h3>${x.excerpt?`<p class="muted">${esc(x.excerpt)}</p>`:''}</a>`}
+function newsCard(x){const d=x.published_at?dparts(x.published_at):null;return `<a class="card news-card" href="news.html?id=${encodeURIComponent(x.id)}" style="text-decoration:none;color:inherit;display:flex;flex-direction:column;gap:6px">${okUrl(x.cover_url)?`<img src="${esc(leggera(x.cover_url))}" alt="" loading="lazy">`:''}<span class="small muted">${d?`${d.d} ${d.m} ${d.y}`:''}${x.category?' · '+esc(x.category):''}</span><h3>${esc(x.title)}</h3>${x.excerpt?`<p class="muted">${esc(x.excerpt)}</p>`:''}</a>`}
 async function news(){
   const list=$('#newsList'),det=$('#newsDetail'),id=new URLSearchParams(location.search).get('id');
   try{const r=await rows('site_posts','select=id,title,excerpt,body,category,cover_url,published_at&published=eq.true&order=published_at.desc&limit=30');
     const x=id&&r.find(y=>String(y.id)===id);
-    if(x){document.title=x.title+' | DELGROSSO Viaggi';det.innerHTML=`<article class="card prose" style="margin-bottom:26px;max-width:none">${okUrl(x.cover_url)?`<img src="${esc(x.cover_url)}" alt="" style="width:100%;max-height:460px;object-fit:cover;border-radius:12px;margin-bottom:16px">`:''}<h2 style="margin-top:0">${esc(x.title)}</h2>${x.body?prog(x.body):x.excerpt?`<p>${esc(x.excerpt)}</p>`:''}<p><a class="link-freccia" href="news.html">Tutte le news</a></p></article>`}
+    if(x){document.title=x.title+' | DELGROSSO Viaggi';det.innerHTML=`<article class="card prose" style="margin-bottom:26px;max-width:none">${okUrl(x.cover_url)?`<img src="${esc(leggera(x.cover_url,'l'))}" alt="" style="width:100%;max-height:460px;object-fit:cover;border-radius:12px;margin-bottom:16px">`:''}<h2 style="margin-top:0">${esc(x.title)}</h2>${x.body?prog(x.body):x.excerpt?`<p>${esc(x.excerpt)}</p>`:''}<p><a class="link-freccia" href="news.html">Tutte le news</a></p></article>`}
     const rest=r.filter(y=>!x||y.id!==x.id);list.innerHTML=rest.length?rest.map(newsCard).join(''):(x?'':'<div class="empty">Nessuna news al momento.</div>');
   }catch{list.innerHTML='<div class="empty">Non riesco a caricare le news in questo momento.</div>'}
 }
