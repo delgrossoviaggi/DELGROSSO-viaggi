@@ -20,7 +20,7 @@
   const PAGINA_CARTA = eur => `<div class="pay-form"><button type="button" class="pay-card-go" id="dgCartaVai">Paga ${eur} con la carta</button>
       <p class="muted small">Anche prepagata, senza conto PayPal. Si apre la pagina sicura di PayPal: scrivi email e dati della carta, conferma e torni qui da solo. Se ti chiede di accedere, scegli <b>«Paga con una carta»</b>.</p></div>`;
   /* Carta scritta direttamente sulla pagina: i quattro campi sono riquadri di PayPal, il sito non vede i dati. */
-  const MODULO_CARTA = eur => `<div class="pay-form"><h4>Paga con la carta</h4>
+  const MODULO_CARTA = eur => `<div class="pay-form">
       <label>Numero della carta</label><div class="pf" id="dgNumero"></div>
       <div class="pf-due"><div><label>Scadenza</label><div class="pf" id="dgScadenza"></div></div><div><label>CVV <span class="small">(sul retro)</span></label><div class="pf" id="dgCvv"></div></div></div>
       <label>Nome e cognome sulla carta</label><div class="pf" id="dgNome"></div>
@@ -44,6 +44,7 @@
       <div id="dgCardBtn"></div>
       <p class="muted small">Se la pagina di PayPal non si apre, tocca «Continua» nella schermata scura.</p>
     </div>`;
+  const LUCCHETTO = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>';
   const NOMI = { paypal: 'PayPal', card: 'carta', applepay: 'Apple Pay', googlepay: 'Google Pay' };
 
   async function call(action, body) {
@@ -84,15 +85,19 @@
     const paypal = window.paypal && window.paypal.Buttons ? window.paypal : null;
     if (!paypal && !CARTA_PAGINA) return { ...no, message: 'Il pagamento online non si è caricato: riprova.' };
 
-    el.innerHTML = `<h3>${o.obbligatorio ? 'Paga ' + esc(eur(amount)) + ' per confermare' : o.intero ? 'Paga ora online ' + esc(eur(amount)) : 'Vuoi pagare subito tutto online? ' + esc(eur(amount))}</h3>
-      <p class="muted small">${o.intero || o.obbligatorio ? '' : 'Così non devi versare l’acconto in contanti. '}Pagamento sicuro gestito da PayPal: noi non vediamo i dati della carta. Non serve un conto PayPal.</p>
+    el.innerHTML = `<h3>${o.intero || o.obbligatorio ? 'Scegli come pagare' : 'Vuoi pagare subito tutto online? ' + esc(eur(amount))}</h3>
+      ${o.intero || o.obbligatorio ? '' : '<p class="muted small">Così non devi versare l’acconto in contanti.</p>'}
       <div class="pay-wallets"><div id="dgApple" hidden></div><div id="dgGoogle" hidden></div></div>
         ${paypal ? '<div id="dgPayPal"></div><p class="pay-oppure">oppure con la carta</p>' : ''}
-      <div id="dgModulo" hidden></div><div id="dgCard" hidden>${GUIDA_CARTA}</div>
-      <p class="pay-msg" id="dgPayMsg" role="status" hidden></p>`;
+      <div id="dgModulo" hidden></div>
+      <p class="pay-msg" id="dgPayMsg" role="status" hidden></p>
+      <div id="dgCard" hidden>${GUIDA_CARTA}</div>
+      <p class="pay-sicuro">${LUCCHETTO}<span>Pagamento sicuro gestito da PayPal: noi non vediamo i dati della carta. Non serve un conto PayPal.</span></p>`;
     el.hidden = false;
     const msgBox = el.querySelector('#dgPayMsg');
-    const say = (t, bad) => { msgBox.textContent = t; msgBox.className = 'pay-msg' + (bad ? ' err' : ''); msgBox.hidden = !t; };
+    const say = (t, bad) => { msgBox.textContent = t; msgBox.className = 'pay-msg' + (bad ? ' err' : ''); msgBox.hidden = !t;
+      /* sul telefono il messaggio può restare fuori schermo: lo si porta in vista */
+      if (t && bad && msgBox.scrollIntoView) msgBox.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
     let finished = false, ultimo = '';
     const KO = o.obbligatorio ? 'Pagamento non riuscito. Riprova o usa un altro metodo.' : 'Pagamento non riuscito. Riprova o paga in contanti.';
     const createOrder = async (source, carta) => {
@@ -122,7 +127,7 @@
     };
 
     /* Apple Pay / Google Pay rifiutati: si nasconde il pulsante, il cliente continua con carta o PayPal */
-    const senza = (sel, nome) => { const b = el.querySelector(sel); if (b) b.hidden = true; say(nome + ' non è riuscito: nessun posto confermato. Paga con la carta o con PayPal qui sotto.', true); };
+    const senza = (sel, nome) => { const b = el.querySelector(sel); if (b) b.hidden = true; say(nome + ' non è riuscito: nessun posto confermato. Paga con la carta o con PayPal.', true); };
     /* Carta (per prima: commissione più bassa) e PayPal: pulsanti ufficiali PayPal, stesso prezzo per il cliente */
     const button = (fundingSource, sel, source, quando) => {
       try {
@@ -306,5 +311,13 @@
   /* ritorno dalla pagina di PayPal: la funzione chiede a PayPal com'è andata e, se il cliente ha approvato, incassa */
   const ritorno = orderId => call('ritorno', { orderId });
 
-  window.DGPagaOnline = { mount, regole, ritorno, manutenzione };
+  /* biglietto in cima alla schermata, uguale in prenota.html e paga.html. «tempo» è HTML già pronto, il resto è testo */
+  const riepilogo = r => `<div class="pay-tk${r.pagata ? ' pagata' : ''}">
+      ${r.pagata ? '<p class="pay-tk-ok"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Pagamento ricevuto</p>' : ''}
+      ${r.gita ? `<h2>${esc(r.gita)}</h2>` : ''}${r.dettagli ? `<p class="pay-tk-d">${esc(r.dettagli)}</p>` : ''}
+      <div class="pay-tk-r"><span>${r.pagata ? 'Hai pagato' : 'Da pagare'}</span><b>${esc(eur(r.importo))}</b></div>
+      ${r.codice ? `<p class="pay-tk-c"><span>Prenotazione</span><b>${esc(r.codice)}</b></p>` : ''}${r.ricevuta ? `<p class="pay-tk-c"><span>Ricevuta</span><b>${esc(r.ricevuta)}</b></p>` : ''}
+      ${r.tempo || ''}</div>`;
+
+  window.DGPagaOnline = { mount, regole, ritorno, manutenzione, riepilogo };
 })();

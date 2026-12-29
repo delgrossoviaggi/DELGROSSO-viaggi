@@ -305,17 +305,20 @@ function doneOnline(result,t,seats){
   const code=String(result.numero||result.confirmationNumber||result.id_prenotazione||result.codice||'');
   const data={riferimento:code,viaggio:t.titolo||t.destinazione||'Viaggio',data:typeof gestFmtDate==='function'?gestFmtDate(t.data_partenza):dLong(t.data_partenza),ora:oraStop(t),nome:S.form.nome,cognome:S.form.cognome,telefono:S.form.telefono,fermataPartenza:S.form.fermata,numeroPosti:posti.length,posti,prezzo:posti.length?tot/posti.length:0,totale:tot,intero:true};
   const bookingId=String(result.id||'').trim(),token=String(result.token||'').trim();
-  box.innerHTML=`<div class="card stack" style="max-width:720px">
-   <div class="ok-box" id="onlineHead"><b>Posti ${esc(posti.join(', '))} bloccati per te.</b> Completa il pagamento per confermare la prenotazione.</div>
-   <div><span class="muted small">Codice prenotazione</span><div class="done-code">${esc(code||'—')}</div></div>
-   <p class="pay-timer" id="payTimer" role="timer" aria-live="off"></p>
+  /* titolo piccolo e adatto al momento: sul telefono i modi per pagare devono stare subito in vista */
+  const titolo=x=>{const h=document.querySelector('.page-top h1');if(h){h.textContent=x;h.style.fontSize='1.7rem'}};
+  titolo('Paga la tua prenotazione');
+  const gita={gita:tripName(t),dettagli:`${cap(dLong(t.data_partenza))} · ${posti.length===1?'posto':'posti'} ${posti.join(', ')}`,codice:code};
+  const biglietto=x=>window.DGPagaOnline&&DGPagaOnline.riepilogo?DGPagaOnline.riepilogo({...gita,importo:tot,...x}):'';
+  box.innerHTML=`<div class="stack pay-wrap">
+   <div id="onlineHead">${biglietto({tempo:'<p class="pay-tk-t" id="payTimer" role="timer" aria-live="off"></p>'})||'<p id="payTimer"></p>'}</div>
    <section class="pay-online" id="payOnline"><p class="muted">Preparo il pagamento sicuro…</p></section>
-   <a class="btn btn-oro" id="pdfBtn" hidden>Scarica la conferma in PDF</a>
+   <a class="btn btn-oro btn-largo" id="pdfBtn" hidden>Scarica la conferma in PDF</a>
    <p class="muted small" id="pdfStatus" role="status"></p>
+   <div class="note-box" id="payNote"><b>La prenotazione è confermata solo dopo il pagamento online.</b> Non si accettano contanti. Se non paghi in tempo si annulla da sola e i posti tornano liberi.</div>
    <div id="payLink"></div>
-   <div class="note-box" id="payNote"><b>La prenotazione è confermata solo dopo il pagamento online.</b> Non si accettano contanti. Se non paghi entro il tempo indicato, la prenotazione si annulla da sola e i posti tornano liberi.</div>
-   <div class="people">${contacts().map(c=>`<a class="person wa" href="${WA}" target="_blank" rel="noopener"><b>${esc(c.nome)}</b><span class="tel">${esc(c.tel)}</span><span>Solo messaggi, niente chiamate</span></a>`).join('')}</div>
-   <p style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn btn-chiaro" href="viaggi.html">Torna alle partenze</a><a class="btn btn-wa" href="${WA}?text=${encodeURIComponent('Buongiorno, ho prenotato online. Codice '+code+', posti '+posti.join(', ')+'.')}" target="_blank" rel="noopener">Scrivici su WhatsApp</a></p>
+   <p class="muted small">Hai bisogno di aiuto? <a href="${WA}?text=${encodeURIComponent('Buongiorno, ho prenotato online. Codice '+code+', posti '+posti.join(', ')+'.')}" target="_blank" rel="noopener">WhatsApp 320 881 5899</a> (solo messaggi)</p>
+   <p><a class="btn btn-chiaro" href="viaggi.html">Torna alle partenze</a></p>
   </div>`;
   const el=$('#payOnline'),timer=$('#payTimer'),pdfBtn=$('#pdfBtn'),st=$('#pdfStatus');
   let paid=false,deadline=Date.now()+minuti()*60000,tick=null;
@@ -323,14 +326,14 @@ function doneOnline(result,t,seats){
   const rip=window.DGDaPagare,pend={id:bookingId,token,viaggio:tripName(t),posti,fine:deadline,ricevuta:data};
   if(rip&&bookingId&&token){rip.togli();rip.salva(pend);rip.riquadro($('#payLink'),pend);try{history.replaceState(null,'',rip.link(pend))}catch(e){console.warn(e)}}
   notifyOperators(result);
-  const expired=()=>{if(paid)return;clearInterval(tick);if(rip)rip.togli(bookingId);$('#payLink').innerHTML='';timer.textContent='';el.className='err';el.innerHTML='<b>Tempo scaduto.</b> Il pagamento non è arrivato: la prenotazione si annulla e i posti tornano liberi. Puoi prenotare di nuovo.';
+  const expired=()=>{if(paid)return;clearInterval(tick);titolo('Tempo scaduto');if(rip)rip.togli(bookingId);$('#payLink').innerHTML='';timer.textContent='';el.className='err';el.innerHTML='<b>Tempo scaduto.</b> Il pagamento non è arrivato: la prenotazione si annulla e i posti tornano liberi. Puoi prenotare di nuovo.';
     $('#onlineHead').outerHTML='<div class="err"><b>Prenotazione non confermata.</b></div>';$('#payNote').innerHTML=`<a class="btn btn-oro" href="prenota.html?viaggio=${encodeURIComponent(t.id)}">Prenota di nuovo</a>`};
-  const run=()=>{const left=Math.max(0,deadline-Date.now()),h=Math.floor(left/3600000),m=Math.floor(left%3600000/60000),s=Math.floor(left%60000/1000);timer.innerHTML=`Tempo per pagare: <b>${h?h+':'+String(m).padStart(2,'0'):m}:${String(s).padStart(2,'0')}</b>`;if(!left)expired()};
+  const run=()=>{const left=Math.max(0,deadline-Date.now()),h=Math.floor(left/3600000),m=Math.floor(left%3600000/60000),s=Math.floor(left%60000/1000);timer.innerHTML=`Tempo per pagare <b>${h?h+':'+String(m).padStart(2,'0'):m}:${String(s).padStart(2,'0')}</b>`;if(!left)expired()};
   run();tick=setInterval(run,1000);
   const onPaid=async p=>{
     paid=true;clearInterval(tick);timer.textContent='';if(rip)rip.togli(bookingId);$('#payLink').innerHTML='';
-    $('#onlineHead').innerHTML=`<b>Prenotazione confermata e pagata.</b> I posti ${esc(posti.join(', '))} sono tuoi.`;
-    $('#payNote').innerHTML=`<b>Hai pagato ${eur(p.importo)} online.</b> Non devi versare altro. Conserva la conferma in PDF; la ricevuta del pagamento è la n. ${esc(p.ricevuta||'—')}. ${typeof dgTestoMinimo==='function'?esc(dgTestoMinimo()):''}`;
+    $('#onlineHead').innerHTML=biglietto({importo:p.importo,ricevuta:p.ricevuta,pagata:true});titolo('Prenotazione pagata');el.hidden=true;window.scrollTo({top:0,behavior:'smooth'});
+    $('#payNote').innerHTML=`<b>Prenotazione confermata.</b> Non devi versare altro: conserva la conferma in PDF. ${typeof dgTestoMinimo==='function'?esc(dgTestoMinimo()):''}`;
     notifyOperators(result,'pagata');
     try{const blob=await DGReceipt.generate({...data,pagatoOnline:p});pdfBtn.href=URL.createObjectURL(blob);pdfBtn.download='conferma-'+(code||'prenotazione')+'.pdf';pdfBtn.hidden=false;st.textContent='Salva il PDF: è la tua conferma di prenotazione.';archive(result,blob,st)}
     catch(e){console.error(e);st.textContent='Prenotazione pagata. Per il PDF contattaci indicando il codice.'}

@@ -230,7 +230,7 @@ p{margin:0}
 .pay-online .muted{color:#4A5168;margin:0 0 14px}
 .pay-online .pay-wallets{display:grid;gap:10px;margin-bottom:10px}
 .pay-online .pay-wallets:empty,.pay-online .pay-wallets:not(:has(>:not([hidden]))){display:none}
-.pay-online #dgGoogle,.pay-online apple-pay-button{display:block;height:48px;width:100%}
+.pay-online #dgGoogle:not([hidden]),.pay-online apple-pay-button{display:block;height:48px;width:100%}
 .pay-online apple-pay-button{--apple-pay-button-width:100%;--apple-pay-button-height:48px;--apple-pay-button-border-radius:6px}
 .pay-online .pay-msg{margin:6px 0 8px;font-size:.95rem;font-weight:600;color:#1F5E3B}
 .pay-online .pay-msg.err{color:#A3231B}
@@ -485,9 +485,8 @@ body[data-page="home"] .nav a{color:#fff}
 /* PAGA CON IL LINK (paga.html) */
 .pay-wrap{max-width:560px}
 .pay-sum{margin:0 0 14px}
-.pay-sum .pay-trip{font-weight:700;font-size:1.1rem;margin:0 0 4px}
-.pay-sum .pay-due{margin:0 0 2px;font-size:1.05rem}.pay-sum .pay-due b{font-size:1.4rem}
-.pay-sum .pay-done{margin:0;font-weight:600}
+.pay-sum .pay-done{margin:14px 0;font-weight:600}
+.pay-sum .btn{width:100%}
 #pay>.muted{margin-top:14px}
 
 /* fermate con orario, ritrovo e prezzo */
@@ -496,3 +495,33 @@ body[data-page="home"] .nav a{color:#fff}
 .stops .sn small{display:block;color:var(--grigio);font-weight:500;font-size:.88rem;line-height:1.35}.stops .sp{color:var(--sodio);white-space:nowrap}
 /* un solo contatto: il riquadro WhatsApp occupa tutta la larghezza */
 .people:has(>:only-child){grid-template-columns:1fr}
+
+/* SCHERMATA DEL PAGAMENTO (prenota.html dopo la conferma e paga.html): biglietto della gita, poi i modi per pagare */
+.pay-tk{background:var(--pannello);border-radius:18px;padding:18px;box-shadow:inset 0 0 0 1px var(--linea)}
+.pay-tk h2{font-size:1.25rem;line-height:1.2}
+.pay-tk p{margin:0}
+.pay-tk .pay-tk-d{margin-top:6px;color:var(--grigio)}
+.pay-tk-r{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:14px 0 10px;padding-top:14px;border-top:1px dashed rgba(255,255,255,.25);font-weight:600}
+.pay-tk-r b{font:400 1.9rem/1 var(--f-titolo);color:#fff;white-space:nowrap}
+.pay-tk .pay-tk-c{display:flex;justify-content:space-between;gap:12px;margin-top:4px;font-size:.92rem;color:var(--grigio)}
+.pay-tk-c b{color:var(--testo);text-align:right;overflow-wrap:anywhere}
+.pay-tk .pay-tk-t{margin-top:14px;padding:10px 12px;border-radius:12px;background:rgba(255,181,71,.12);color:#FFE2B5;font-size:.95rem}
+.pay-tk .pay-tk-t:empty{display:none}
+.pay-tk-t b{color:var(--sodio);font-variant-numeric:tabular-nums}
+.pay-tk .pay-tk-ok{display:flex;align-items:center;gap:8px;margin-bottom:12px;font-weight:700;color:var(--acqua)}
+.pay-online{padding-bottom:16px}
+.pay-online h3{margin-bottom:14px}
+.pay-online h3+.muted{margin-top:-8px}
+.pay-online .pay-oppure{display:flex;align-items:center;gap:12px;margin:14px 0 8px}
+.pay-online .pay-oppure::before,.pay-online .pay-oppure::after{content:"";flex:1;height:1px;background:#D5DAEA}
+.pay-online .pay-msg{margin:0 0 14px;padding:12px 14px;border-radius:12px;background:#E3F6EC;box-shadow:none}
+.pay-online .pay-msg.err{background:#FDECEA}
+.pay-online .pay-sicuro{display:flex;gap:8px;align-items:flex-start;margin:0;padding-top:12px;border-top:1px solid #E3E6F0;font-size:.88rem;line-height:1.4;color:#4A5168}
+.pay-sicuro svg{flex:none;margin-top:1px}
+.pay-link{margin:14px 0;background:var(--vetro);color:var(--testo);box-shadow:inset 0 0 0 1px var(--linea)}
+.pay-link .btn-chiaro{background:rgba(255,255,255,.1);color:#fff;border:0}
+.pay-link.forte{background:#FFF0D6;color:#141826}
+.pay-link.forte .btn-chiaro{background:#fff;color:#141826;border:1px solid #9AA3BF}
+.pay-link-b .btn{flex:1 1 130px;padding:0 12px;white-space:nowrap}
+#book .pay-link{margin:0}
+#book #pdfStatus:empty,#book #payLink:empty{display:none}

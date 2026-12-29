@@ -28,6 +28,9 @@
 - Diario dei passaggi nei registri di `dg-paypal` (v8), righe che iniziano con «diario»: pagina-aperta, carta-inviata, banca-chiusa, carta-senza-esito, carta-approvata, finestra-chiusa, errore. Per i passaggi falliti c'è anche lo stato dell'ordine PayPal.
 - Aperto: 3 tentativi con carta su 3 fermati prima dell'incasso; causa non ancora provata, guardare il diario al prossimo tentativo.
 
+**Schermata del pagamento (29/12, in attesa del sì di Nicola)**
+- `riepilogo` in `js/pagamento-online.js`: biglietto con gita, importo e scadenza, uguale in `prenota.html` e `paga.html`; dopo il pagamento diventa la conferma. Solo aspetto: importi, ordini e incasso non sono cambiati.
+
 **Attestazione PayPal (28/12)**
 - PDF «pagato / non pagato / rimborsato / in verifica» letto da PayPal in quel momento: azione `attesta` di `dg-paypal` (solo operatori, sola lettura), `GESTIONALE/nuovo/js/attestazione.js`. Pulsante nella scheda prenotazione e in Soldi, riquadro PayPal, elenco «Prenotazioni dal sito». Test `tests/dg113-attestazione-paypal.mjs`.
 - Da fare: eliminare le 9 prenotazioni di prova di Nicola (autorizzato, ma la conferma di Supabase non arriva sul telefono).
