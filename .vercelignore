@@ -2,3 +2,12 @@ CLAUDE.md
 PROJECT_STATE.md
 .claude
 gestionale-zero/strumenti
+.github
+/supabase
+/tests
+/docs
+/scripts
+/GESTIONALE/tests
+/GESTIONALE/INSTALLAZIONE_DG82
+/GESTIONALE/*.md
+/ISTRUZIONI_CARICAMENTO_MANUALE_GITHUB.txt

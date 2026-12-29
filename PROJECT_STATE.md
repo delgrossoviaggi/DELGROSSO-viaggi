@@ -43,6 +43,11 @@
 
 **Pagamenti riaperti il 28/12.** Per rimettere la manutenzione: `MANUTENZIONE = true` in `js/ripresa.js` e cambiare `?v=`. Contatti dell'avviso: solo WhatsApp 366 212 7916 e 320 881 5899.
 
+**Sicurezza (29/12)**
+- Funzioni Supabase `send-noleggio-payment-receipt` e `delgrosso-ai360-v3` (non usate dalle pagine): ora solo operatori attivi. Prima bastava la chiave pubblica o un accesso qualsiasi.
+- Approvati da Nicola il 29/12: intestazioni di sicurezza in `vercel.json` e patch `supabase/patches/dg116_limiti_richieste_sito_20261229.sql` (limiti a prenotazioni e preventivi dal sito; gli operatori non sono toccati). Prima di dirla attiva controllare che esistano gli inneschi `dg116_limiti_sito`.
+- Se il repository diventa privato, su Vercel Hobby vanno online solo i commit di Nicola: pubblicare sempre unendo la PR da GitHub.
+
 **Prezzi e locandine (26/12)**
 - +1 € su tutte le fermate: Campitello 3 e 10/1 a 21/31 €, Roma 6/1 a 51/61 €. Prenotazioni precedenti invariate.
 - Locandine aggiornate in `assets/locandine/`, collegate alle tre gite (`viaggi.locandina`).
