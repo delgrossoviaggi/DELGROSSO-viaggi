@@ -43,7 +43,7 @@ export function ricevuta(s, m, r) {
   }
   const p = m.pren && R.prenDi(s, m.pren), n = m.noleggio && s.noleggi.find(n => n.id === m.noleggio);
   return { nome: reso ? 'ricevuta-rimborso.pdf' : 'ricevuta-pagamento.pdf', titolo: reso ? 'Ricevuta di rimborso' : 'Ricevuta di pagamento', sotto: p ? p.nome : n ? n.cliente : '', k: reso ? 'reso' : 'si', fascia: `${reso ? 'RESTITUITI' : 'INCASSATI'} ${eur(m.cent)}`,
-    righe: [...(p ? BASE(s, p) : n ? [['Cliente', n.cliente], ['Noleggio', `${n.percorso}, ${giorno(n.da)}`]] : []), [reso ? 'Restituito il' : 'Pagato il', quando], ...(conferma.length ? conferma : [[reso ? 'Restituito con' : 'Pagato con', m.metodo]]), ...(p && !p.annullata ? [['Totale prenotazione', eur(p.totale)], ['Resta da pagare', eur(R.residuo(s, p))]] : [])], note: NOTA(s, nota) };
+    righe: [...(m.num ? [['Ricevuta numero', m.num]] : []), ...(p ? BASE(s, p) : n ? [['Cliente', n.cliente], ['Noleggio', `${n.percorso}, ${giorno(n.da)}`]] : []), [reso ? 'Restituito il' : 'Pagato il', quando], ...(conferma.length ? conferma : [[reso ? 'Restituito con' : 'Pagato con', m.metodo]]), ...(p && !p.annullata ? [['Totale prenotazione', eur(p.totale)], ['Resta da pagare', eur(R.residuo(s, p))]] : [])], note: NOTA(s, nota) };
 }
 /* PAGATO O NON PAGATO: la situazione di una prenotazione, qualunque sia il metodo. `r` manca quando PayPal non c'entra */
 export function situazione(s, id, r) {

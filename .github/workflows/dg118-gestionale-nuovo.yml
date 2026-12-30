@@ -15,6 +15,8 @@ on:
       - "supabase/patches/dg119_cambio_bus_unico_20261229.sql"
       - "tests/dg119-cambio-bus.mjs"
       - "tests/dati/dg119-funzioni-posti.sql"
+      - "tests/dg121-gruppi-bus.mjs"
+      - "tests/dati/dg121-funzione-gruppi.sql"
       - "supabase/patches/dg120_bus_esterno_20261229.sql"
       - "tests/dg120-bus-esterno.mjs"
       - ".github/workflows/dg118-gestionale-nuovo.yml"
@@ -54,3 +56,5 @@ jobs:
         run: node --test tests/dg119-cambio-bus.mjs
       - name: Test del bus esterno
         run: node --test tests/dg120-bus-esterno.mjs
+      - name: Test dei gruppi tra i bus
+        run: node --test tests/dg121-gruppi-bus.mjs

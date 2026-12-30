@@ -10,6 +10,7 @@ import * as VV from './vivo.js';
 import { riparti } from './partenza.js';
 import { nomeOperatore } from './veri.js';
 import { salvataggi as gruppiWa } from './gruppi-wa.js';
+import { salvataggi as correzioni } from './correzioni.js';
 import { CONTROLLI, PUBBLICATA, chiaveDoppia } from './extra.js';
 
 /* la piantina come la vuole il database */
@@ -65,11 +66,12 @@ export function altro({ ferma, cent, euro, VECCHIA, fresca, adesso, salva, corpo
       const [m] = await L.leggi('economia_movimenti', { id: 'eq.' + d.id, select: '*' }); if (!m) throw ferma('Registrazione non trovata: aggiorna.', { rileggi: true }); if (m.origine !== 'manuale') throw ferma(m.origine === 'dg11_costo_viaggio' ? 'È il pagamento di un fornitore: correggilo dal gestionale attuale.' : 'Questa registrazione è automatica: non si annulla da qui.');
       if (m.operatore_user_id && m.operatore_user_id !== await chiE(L, ctx.chi)) throw ferma('L’ha registrata il collega: deve annullarla dal suo accesso.'); if ((await L.leggi('economia_movimenti', { riferimento: 'eq.' + m.id, origine: 'eq.storno', select: 'id' })).length) throw ferma('È già annullata: ho riletto i dati.', { rileggi: true });
       await L.metti('economia_movimenti', { id: uuid(), tipo: /entrata/i.test(m.tipo) ? 'Uscita' : 'Entrata', categoria: m.categoria, descrizione: ('Annullata: ' + (m.descrizione || m.categoria)).slice(0, 400), importo: m.importo, data_movimento: R.giornoDi(ctx.ora), metodo: m.metodo, viaggio_id: m.viaggio_id, flotta_id: m.flotta_id, origine: 'storno', riferimento: m.id, note: 'Annullata dal nuovo gestionale' });
-    }, (d, s) => { const m = s.movimenti.find(m => m.id === d.id); return m?.pren ? 'Un incasso non si annulla: registra il rimborso.' : m?.noleggio ? 'L’incasso di un noleggio si corregge dal gestionale attuale.' : m?.categoria === 'Differenza di cassa' ? 'Una conta di cassa non si annulla.' : ''; }]],
+    }, (d, s) => { const m = s.movimenti.find(m => m.id === d.id); return m?.pren ? 'Un incasso si corregge o si cancella dalla sua scheda.' : m?.noleggio ? 'L’incasso di un noleggio si corregge dal gestionale attuale.' : m?.categoria === 'Differenza di cassa' ? 'Una conta di cassa non si annulla.' : ''; }]],
 
     [U.salvaControllo, ['Il controllo', async (L, { dopo, ctx }) => { const c = dopo.controlliBus.find(c => c.id === ctx.id), K = Object.keys(CONTROLLI); await L.metti('checklist_mezzi', { id: c.id, flotta_id: c.mezzo, viaggio_id: c.gita || null, data_check: R.giornoDi(ctx.ora), ...Object.fromEntries(K.map(k => [CONTROLLI[k], c.ok.includes(k)])), note: c.note || null, esito: c.ok.length === K.length ? 'OK' : 'Incompleta', created_by: await chiE(L, ctx.chi) }); }]],
     [R.consenso, ['Il consenso', async (L, { d, prima }) => { const c = R.clienti(prima).find(c => c.k === d.k); if (R.telKey(c.tel).length < 9) throw ferma('Manca il telefono completo: scrivilo nella prenotazione.'); await L.rpc('dg_whatsapp_consenso', { p_telefono: c.tel, p_nome: c.nome, p_consenso: d.si ? 'si' : 'no' }); }]],
     ...gruppiWa({ ferma, chiE }),
+    ...correzioni({ ferma, cent, euro, chiE, fresca, conferma }),
     [U.doppiaOk, ['Il controllo', async (L, { d, ctx }) => vuoto(L.metti('dg3_anomalie_verifiche', { chiave: chiaveDoppia(d.k), tipo: 'doppia', note: 'Doppia prenotazione controllata: va bene così', stato: 'risolta', created_by: await chiE(L, ctx.chi) }))]],
 
     [P.pubblica, ['La piantina', (L, { d, prima, ctx }) => vuoto(piantina(L, d, d.pianta, d.gita ? R.gitaDi(prima, d.gita).nome : R.mezzoDi(prima, d).nome, ctx.chi, d.gita ? [] : prima.gite.filter(g => !g.chiusa && !g.annullata && g.data >= R.giornoDi(ctx.ora)).flatMap(g => g.bus.filter(b => b.mezzo === d.mezzo && b.copia).map(b => b.id))))]],
